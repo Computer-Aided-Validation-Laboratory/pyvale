@@ -9,6 +9,7 @@
 import runpy
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -97,3 +98,42 @@ def test_temporal_interpolation_example(
     rmses = [np.sqrt(np.mean(errors**2)) for errors in example["errors"].values()]
     np.testing.assert_allclose(rmses, [1.495, 0.333, 0.259], atol=5e-4)
     assert (example["output_path"] / "temporal_interpolation.png").stat().st_size > 0
+
+
+@pytest.mark.parametrize("method", list(sens.ETimeInterp))
+def test_single_time_history_returns_constant(method: sens.ETimeInterp) -> None:
+    values = np.array([[[3.0], [7.0]], [[-2.0], [np.nan]]])
+    samples = sens.interp_to_sample_time(
+        values, np.array([2.0]), np.array([-1.0, 2.0, 5.0]), method=method
+    )
+    np.testing.assert_array_equal(samples, np.repeat(values, 3, axis=-1))
+
+
+@pytest.mark.parametrize("method", list(sens.ETimeInterp))
+def test_interp_with_partially_missing_history(method: sens.ETimeInterp) -> None:
+    times = np.arange(4.0)
+    values = np.array([[[0.0, 2.0, np.nan, 6.0], [0.0, 2.0, 4.0, 6.0]]])
+    requests = np.array([0.5, 1.5, 2.0, 2.5, 3.0])
+    first_sample = 1.0 if method is sens.ETimeInterp.LINEAR else np.nan
+    expected = [[[first_sample, np.nan, np.nan, np.nan, 6.0], [1, 3, 4, 5, 6]]]
+
+    result = sens.interp_to_sample_time(values, times, requests, method=method)
+    np.testing.assert_allclose(result, expected)
+
+
+@pytest.mark.parametrize("sampler_module", ["fieldinterpmesh", "fieldinterppoints"])
+def test_native_times_bypass_temporal_interpolation(sampler_module: str) -> None:
+    sim_data, _ = scalar_linear_2d()
+    if sampler_module == "fieldinterppoints":
+        sim_data.connect = None
+    field = sens.FieldScalar(
+        sim_data, "temperature", sens.EDim.TWOD, time_interp=sens.ETimeInterp.PCHIP
+    )
+    positions = np.array([[1.0, 1.0, 0.0]])
+    array = sens.SensorsPoint(sens.SensorData(positions=positions), field)
+    assert sim_data.time is not None
+    expected = field.sample_field(positions, sim_data.time)
+
+    with patch(f"pyvale.sensorsim.{sampler_module}.interp_to_sample_time") as interp:
+        np.testing.assert_array_equal(array.get_truth(), expected)
+        interp.assert_not_called()

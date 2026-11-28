@@ -322,3 +322,31 @@ def test_degenerate_delaunay_invariants() -> None:
     sample_grid = field_interp.sample(sens_grid)
     assert not np.isnan(sample_grid).any()
 
+
+
+@pytest.mark.parametrize("use_mesh", [True, False], ids=["mesh", "point_cloud"])
+def test_affine_interpolation_inside_and_outside_3d_domain(use_mesh: bool) -> None:
+    coords = np.vstack((np.zeros(3), np.eye(3)))
+    times = np.array([0.0, 2.0])
+    gradients = np.array([2.0, -3.0, 5.0])
+    nodal_values = 10.0 + (coords @ gradients)[:, None] + 4.0 * times
+    simulation = io.SimData(
+        coords=coords,
+        time=times,
+        connect={"connect1": np.array([[0, 1, 2, 3]])} if use_mesh else None,
+        node_vars={"temperature": nodal_values},
+    )
+    field = sens.FieldScalar(simulation, "temperature", sens.EDim.THREED)
+    points = np.array([[0.2, 0.3, 0.1], [0.1, 0.1, 0.6], [1.0, 1.0, 1.0]])
+    sample_times = np.array([0.5, 1.5])
+    array = sens.SensorsPoint(
+        sens.SensorData(positions=points, sample_times=sample_times), field
+    )
+
+    expected_interior = (
+        10.0 + (points[:2] @ gradients)[:, None, None] + 4.0 * sample_times
+    )
+    truth = array.get_truth()
+    np.testing.assert_allclose(truth[:2], expected_interior)
+    # VTK returns zero outside the mesh, while the point backend returns NaN.
+    np.testing.assert_array_equal(truth[2], [[0.0, 0.0]] if use_mesh else [[np.nan] * 2])

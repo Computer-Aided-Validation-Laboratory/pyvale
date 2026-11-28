@@ -1,0 +1,68 @@
+# ==============================================================================
+# pyvale: the python validation engine
+# License: MIT
+# Copyright (C) 2025 The Computer Aided Validation Team
+# ==============================================================================
+
+"""Analytic checks for spatial averaging over rectangular sensor footprints."""
+
+import numpy as np
+import pytest
+from scipy.spatial.transform import Rotation
+
+import pyvale.sensorsim as sens
+
+
+def evaluate_quadratic_field(points: np.ndarray, times: np.ndarray) -> np.ndarray:
+    return points[:, 0, None, None] ** 2 + times[None, None, :]
+
+
+@pytest.mark.parametrize(
+    "spatial_averager", [sens.EIntSpatialType.QUAD4PT, sens.EIntSpatialType.QUAD9PT]
+)
+def test_quadrature_matches_rotated_rectangle_mean(
+    spatial_averager: sens.EIntSpatialType,
+) -> None:
+    times = np.array([0.0, 2.0])
+    sampler = sens.FieldSampleAnalytic(
+        evaluate=evaluate_quadratic_field, default_times=times, num_components=1
+    )
+    field = sens.FieldScalar(sampler, "temperature", sens.EDim.TWOD)
+    width, height = 4.0, 2.0
+    sensor_data = sens.SensorData(
+        positions=np.array([[0.0, 0.0, 0.0], [3.0, 1.0, 0.0]]),
+        angles=(Rotation.identity(), Rotation.from_euler("z", 90, degrees=True)),
+        spatial_averager=spatial_averager,
+        spatial_dims=np.array([width, height, 0.0]),
+    )
+    array = sens.SensorsPoint(sensor_data, field)
+
+    expected_means = np.array([width**2 / 12.0, 3.0**2 + height**2 / 12.0])
+    expected = expected_means[:, None, None] + times[None, None, :]
+    np.testing.assert_allclose(array.get_truth(), expected)
+
+
+def test_one_footprint_rotation_applies_to_all_sensors() -> None:
+    sampler = sens.FieldSampleAnalytic(
+        evaluate=evaluate_quadratic_field, default_times=np.array([0.0]), num_components=1
+    )
+    field = sens.FieldScalar(sampler, "temperature", sens.EDim.TWOD)
+    rotation = Rotation.from_euler("z", 90, degrees=True)
+    positions = np.array([[0.0, 0.0, 0.0], [3.0, 1.0, 0.0]])
+    spatial_dims = np.array([4.0, 2.0, 0.0])
+    shared_rotation = sens.SensorData(
+        positions=positions,
+        angles=(rotation,),
+        spatial_averager=sens.EIntSpatialType.QUAD4PT,
+        spatial_dims=spatial_dims,
+    )
+    individual_rotations = sens.SensorData(
+        positions=positions,
+        angles=(rotation, rotation),
+        spatial_averager=sens.EIntSpatialType.QUAD4PT,
+        spatial_dims=spatial_dims,
+    )
+
+    shared = sens.SensorsPoint(shared_rotation, field).get_truth()
+    individual = sens.SensorsPoint(individual_rotations, field).get_truth()
+    np.testing.assert_allclose(shared, individual)

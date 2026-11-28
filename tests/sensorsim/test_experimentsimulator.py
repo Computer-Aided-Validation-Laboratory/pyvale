@@ -1,11 +1,13 @@
 """Verify the SensorSim experiment export contains nominal metadata."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 import pyvale.sensorsim as sens
+from pyvale.dataio import SimData
 from pyvale.verif import pointsensscalar
 
 
@@ -52,3 +54,72 @@ def test_experiment_archive_saves_nominal_positions_and_requested_truth(
     )
     truth = np.broadcast_to(sensor.get_truth(), loaded[("sim", "temp", "meas")].shape)
     np.testing.assert_array_equal(loaded[("sim", "temp", "truth")], truth)
+
+
+@pytest.mark.parametrize("parallel_mode", list(sens.EExpSimPara))
+def test_experiment_values_and_axes_for_multiple_scenarios_and_arrays(
+    parallel_mode: sens.EExpSimPara,
+) -> None:
+    reference = pointsensscalar.simdata_2d_analytic()
+    assert reference.coords is not None
+    scenario_times = {"cold": np.array([0.0, 2.0]), "hot": np.array([0.0, 1.0, 3.0])}
+    scenario_offsets = {"cold": 10.0, "hot": 40.0}
+    simulations: dict[str, SimData] = {}
+    for scenario, times in scenario_times.items():
+        temperature = scenario_offsets[scenario] + reference.coords[:, :1] + 2.0 * times
+        simulations[scenario] = replace(
+            reference, time=times, node_vars={"temperature": temperature}
+        )
+
+    positions_by_array = {
+        "native": np.array([[1.0, 1.0, 0.0]]),
+        "fixed": np.array([[1.0, 1.0, 0.0], [2.0, 1.0, 0.0]]),
+    }
+    fixed_times = np.array([0.5, 1.0, 1.5])
+    num_experiments = 3
+
+    def run_experiments(workers: int | None) -> dict[tuple[str, ...], np.ndarray]:
+        field = sens.FieldScalar(simulations["cold"], "temperature", sens.EDim.TWOD)
+        arrays: dict[str, sens.ISensorArray] = {}
+        for name, positions in positions_by_array.items():
+            array = sens.SensorsPoint(
+                sens.SensorData(
+                    positions=positions,
+                    sample_times=fixed_times if name == "fixed" else None,
+                ),
+                field,
+            )
+            array.set_error_chain([sens.ErrSysOffset(2.0)])
+            arrays[name] = array
+
+        simulator = sens.ExperimentSimulator(
+            simulations,
+            arrays,
+            sens.ExpSimOpts(workers=workers, para=parallel_mode),
+            sens.ExpSimSaveKeys(truth="truth", pert_sens_times=None, pert_sens_pos=None),
+        )
+        return simulator.run_experiments(num_exp_per_sim=num_experiments)
+
+    serial = run_experiments(workers=None)
+    parallel = run_experiments(workers=2)
+    assert serial.keys() == parallel.keys()
+    for key in serial:
+        np.testing.assert_array_equal(serial[key], parallel[key])
+
+    assert {
+        (scenario, name) for scenario, name, quantity in serial if quantity == "meas"
+    } == {("cold", "native"), ("cold", "fixed"), ("hot", "native"), ("hot", "fixed")}
+    for scenario, native_times in scenario_times.items():
+        for name, positions in positions_by_array.items():
+            times = fixed_times if name == "fixed" else native_times
+            expected_truth = (
+                scenario_offsets[scenario] + positions[:, 0, None, None] + 2.0 * times
+            )
+            expected_shape = (num_experiments, len(positions), 1, len(times))
+            expected_truth = np.broadcast_to(expected_truth, expected_shape)
+            key = (scenario, name)
+            assert serial[(*key, "meas")].shape == expected_shape
+            np.testing.assert_array_equal(serial[(*key, "sens_times")], times)
+            np.testing.assert_array_equal(serial[(*key, "sens_pos")], positions)
+            np.testing.assert_allclose(serial[(*key, "truth")], expected_truth)
+            np.testing.assert_allclose(serial[(*key, "meas")], expected_truth + 2.0)

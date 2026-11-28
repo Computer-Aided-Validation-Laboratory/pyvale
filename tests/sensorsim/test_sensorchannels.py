@@ -140,3 +140,98 @@ def test_vector_tensor_example(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert example["displacement_measurements"].shape[1] == 2
     assert example["strain_measurements"].shape[1] == 8
     assert len(tuple(example["output_path"].glob("*.png"))) == 6
+
+
+def evaluate_planar_tensor(points: np.ndarray, times: np.ndarray) -> np.ndarray:
+    components = np.array([4.0, 4.0, 2.0])
+    return np.broadcast_to(components[None, :, None], (len(points), 3, len(times)))
+
+
+def test_planar_principal_channels_and_grouped_errors() -> None:
+    sampler = sens.FieldSampleAnalytic(
+        evaluate=evaluate_planar_tensor, default_times=np.array([0.0]), num_components=3
+    )
+    field = sens.FieldTensor(sampler, ("xx", "yy"), ("xy",), sens.EDim.TWOD)
+    array = sens.SensorsPoint(
+        sens.SensorData(positions=np.zeros((1, 3))),
+        field,
+        channels=(
+            sens.ETensReduce.PRINCIPAL_MIN,
+            "xy",
+            sens.ETensReduce.PRINCIPAL_VALUES,
+            sens.ETensReduce.PRINCIPAL_MAX,
+        ),
+    )
+    array.set_error_chain(
+        [
+            sens.ErrOnChannels(
+                channels=(sens.ETensReduce.PRINCIPAL_VALUES,),
+                errors=(sens.ErrSysOffset(3.0),),
+            ),
+        ]
+    )
+
+    assert array.get_channel_keys() == (
+        "principal_min",
+        "xy",
+        "principal_1",
+        "principal_2",
+        "principal_max",
+    )
+    np.testing.assert_allclose(array.get_truth()[0, :, 0], [2, 2, 6, 2, 6])
+    np.testing.assert_allclose(array.sim_measurements()[0, :, 0], [2, 2, 9, 5, 6])
+
+
+@pytest.mark.parametrize(
+    ("channels", "message"),
+    [
+        (("unknown",), "Unknown reported channel"),
+        ((sens.EVecReduce.MAGNITUDE, "magnitude"), "same channel twice"),
+    ],
+)
+def test_scoped_errors_validate_channel_selectors(
+    channels: tuple[str | sens.EVecReduce, ...], message: str
+) -> None:
+    sampler = sens.FieldSampleAnalytic(
+        evaluate=evaluate_vector, default_times=np.array([0.0]), num_components=2
+    )
+    field = sens.FieldVector(sampler, ("x", "y"), sens.EDim.TWOD)
+    array = sens.SensorsPoint(
+        sens.SensorData(positions=np.zeros((1, 3))),
+        field,
+        channels=(sens.EVecReduce.MAGNITUDE, "x"),
+    )
+    with pytest.raises(ValueError, match=message):
+        array.set_error_chain(
+            [sens.ErrOnChannels(channels=channels, errors=(sens.ErrSysOffset(1.0),))]
+        )
+
+
+def test_scoped_and_global_errors_follow_chain_order() -> None:
+    sampler = sens.FieldSampleAnalytic(
+        evaluate=evaluate_vector, default_times=np.array([0.0]), num_components=2
+    )
+    field = sens.FieldVector(sampler, ("x", "y"), sens.EDim.TWOD)
+    array = sens.SensorsPoint(
+        sens.SensorData(positions=np.zeros((1, 3))),
+        field,
+        channels=(sens.EVecReduce.MAGNITUDE, "x"),
+    )
+    array.set_error_chain(
+        [
+            sens.ErrSysOffset(1.0),
+            sens.ErrOnChannels(
+                channels=(sens.EVecReduce.MAGNITUDE,),
+                errors=(sens.ErrSysOffset(2.0),),
+            ),
+            sens.ErrSysOffsetPercent(50.0, err_dep=sens.EErrDep.DEPENDENT),
+            sens.ErrOnChannels(
+                channels=("x",),
+                errors=(
+                    sens.ErrSysOffsetPercent(25.0, err_dep=sens.EErrDep.DEPENDENT),
+                ),
+            ),
+        ]
+    )
+
+    np.testing.assert_allclose(array.sim_measurements()[0, :, 0], [12.0, 7.5])

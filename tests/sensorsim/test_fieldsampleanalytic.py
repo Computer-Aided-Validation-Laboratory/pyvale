@@ -271,3 +271,38 @@ def test_analytic_thermomechanical_examples(
         for plot_type in ("sensor_locations", "traces"):
             image = output_path / f"{component}_{plot_type}.png"
             assert image.stat().st_size > 0
+
+
+def test_analytic_sampler_rejects_missing_component_axis() -> None:
+    def evaluate_without_component_axis(
+        points: np.ndarray, times: np.ndarray
+    ) -> np.ndarray:
+        return points[:, 0, None] + times[None, :]
+
+    sampler = sens.FieldSampleAnalytic(
+        evaluate=evaluate_without_component_axis,
+        default_times=np.array([0.0, 1.0]),
+        num_components=1,
+    )
+    with pytest.raises(ValueError, match="must return samples with shape"):
+        sampler.sample(np.zeros((2, 3)))
+
+
+def test_reseeded_copies_reproduce_draws_and_preserve_source_rng() -> None:
+    sampler = sens.FieldSampleAnalytic(
+        evaluate=evaluate_temperature, default_times=np.array([0.0, 1.0]), num_components=1
+    )
+    field = sens.FieldScalar(sampler, "temperature", sens.EDim.TWOD)
+    source = sens.SensorsPoint(sens.SensorData(positions=np.zeros((2, 3))), field)
+    source.set_error_chain([sens.ErrRandGen(sens.GenNormal(seed=123))])
+    source.sim_measurements()
+
+    control = sens.copy_sensor_array(source)
+    first = sens.copy_sensor_array(source, seed=456)
+    second = sens.copy_sensor_array(source, seed=456)
+    first_draw = first.sim_measurements()
+    np.testing.assert_array_equal(first_draw, second.sim_measurements())
+    np.testing.assert_array_equal(first.sim_measurements(), second.sim_measurements())
+    source_draw = source.sim_measurements()
+    np.testing.assert_array_equal(source_draw, control.sim_measurements())
+    assert not np.array_equal(first_draw, source_draw)
