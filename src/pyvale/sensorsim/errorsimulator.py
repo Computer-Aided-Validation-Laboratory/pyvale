@@ -6,6 +6,7 @@
 
 import enum
 from abc import ABC, abstractmethod
+from typing import ClassVar
 import numpy as np
 from pyvale.sensorsim.sensordata import SensorData
 
@@ -47,6 +48,9 @@ class IErrSimulator(ABC):
     list of simulated errors (i.e. an error chain) to be constructed and
     executed in order.
     """
+
+    # Opt in only for errors that leave positions, times and angles unchanged.
+    supports_channel_scoping: ClassVar[bool] = False
 
     @abstractmethod
     def get_error_type(self) -> EErrType:

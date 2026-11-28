@@ -9,7 +9,7 @@ from scipy.interpolate import LinearNDInterpolator
 from scipy.spatial import Delaunay
 
 from pyvale.dataio.simdata import SimData
-from pyvale.sensorsim.enums import EDim
+from pyvale.sensorsim.enums import EDim, ETimeInterp
 from pyvale.sensorsim.fieldsamplerinterface import IFieldSampler, interp_to_sample_time
 from pyvale.sensorsim.simtools import coords_to_2D
 
@@ -20,6 +20,7 @@ class FieldInterpPoints(IFieldSampler):
 
     Implements the `IFieldSampler` interface.
     """
+
     __slots__ = (
         "_comp_keys",
         "_coords",
@@ -27,6 +28,7 @@ class FieldInterpPoints(IFieldSampler):
         "_sim_data",
         "_sim_time_steps",
         "_spatial_dims",
+        "_time_interp",
     )
 
     def __init__(
@@ -34,6 +36,8 @@ class FieldInterpPoints(IFieldSampler):
         sim_data: SimData,
         comp_keys: tuple[str, ...],
         spatial_dims: EDim,
+        *,
+        time_interp: ETimeInterp = ETimeInterp.LINEAR,
     ) -> None:
         """
         Parameters
@@ -57,6 +61,7 @@ class FieldInterpPoints(IFieldSampler):
             raise ValueError(
                 "Point field sampling requires coordinates, times and nodal fields."
             )
+        self._time_interp = time_interp
         self._sim_data = sim_data
         self._sim_time_steps = sim_data.time
         self._comp_keys = comp_keys
@@ -79,6 +84,9 @@ class FieldInterpPoints(IFieldSampler):
                 interp_frames.append(interp)
 
             self._interp_funcs[cc] = interp_frames
+
+    def get_time_interp(self) -> ETimeInterp:
+        return self._time_interp
 
     def get_time_steps(self) -> np.ndarray:
         return self._sim_time_steps
@@ -109,4 +117,6 @@ class FieldInterpPoints(IFieldSampler):
         if times is None:
             return sample_at_sim_time
 
-        return interp_to_sample_time(sample_at_sim_time, self._sim_time_steps, times)
+        return interp_to_sample_time(
+            sample_at_sim_time, self._sim_time_steps, times, method=self._time_interp
+        )

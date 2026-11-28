@@ -48,6 +48,9 @@ class ErrSysRoundOff(IErrSimulator):
     specify a base to round to that defaults 1. Implements the `IErrSimulator`
     interface.
     """
+
+    supports_channel_scoping = True
+
     __slots__ = ("_base","_method","_err_dep")
 
     def __init__(self,
@@ -95,6 +98,9 @@ class ErrSysDigitisation(IErrSimulator):
     specified number of bits per physical unit and rounding method. Implements
     the `IErrSimulator` interface.
     """
+
+    supports_channel_scoping = True
+
     __slots__ = ("_units_per_bit","_method","_err_dep")
 
     def __init__(self,
@@ -147,6 +153,9 @@ class ErrSysSaturation(IErrSimulator):
     within the specified range it must be placed last in the error chain and
     the behaviour must be set to: EErrDependence.DEPENDENT.
     """
+
+    supports_channel_scoping = True
+
     __slots__ = ("_min","_max","_err_dep")
 
     def __init__(self,

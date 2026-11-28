@@ -5,6 +5,7 @@
 # ==============================================================================
 
 import copy
+from collections.abc import Callable
 from dataclasses import dataclass
 import numpy as np
 from scipy.spatial.transform import Rotation
@@ -174,6 +175,15 @@ class ErrSysField(IErrSimulator):
                   err_basis: np.ndarray,
                   sens_data: SensorData,
                   ) -> tuple[np.ndarray, SensorData]:
+        return self._sim_errs(err_basis, sens_data, project=None)
+
+    def _sim_errs(
+        self,
+        err_basis: np.ndarray,
+        sens_data: SensorData,
+        *,
+        project: Callable[[np.ndarray], np.ndarray] | None,
+    ) -> tuple[np.ndarray, SensorData]:
         self._sensor_data_perturbed = copy.deepcopy(sens_data)
         self._sensor_data_perturbed.spatial_averager = \
             self._field_err_data.spatial_averager
@@ -203,12 +213,11 @@ class ErrSysField(IErrSimulator):
             self._field_err_data.ang_lock_zyx,
         )
 
-        sys_errs = sample_field_with_sensor_data(
-            self._field,
-            self._sensor_data_perturbed
-        ) - err_basis
+        perturbed = sample_field_with_sensor_data(self._field, self._sensor_data_perturbed)
+        if project is not None:
+            perturbed = project(perturbed)
 
-        return (sys_errs,self._sensor_data_perturbed)
+        return perturbed - err_basis, self._sensor_data_perturbed
 
 
 def _perturb_sensor_positions(sens_pos_nominal: np.ndarray,

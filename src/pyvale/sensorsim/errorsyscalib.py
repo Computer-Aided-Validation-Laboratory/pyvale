@@ -22,6 +22,9 @@ class ErrSysCalibration(IErrSimulator):
 
     Implements the `IErrSimulator` interface.
     """
+
+    supports_channel_scoping = True
+
     __slots__ = ("_assumed_cali","_truth_calib","_cal_range","_n_cal_divs",
                  "_err_dep","_truth_calc_table")
 

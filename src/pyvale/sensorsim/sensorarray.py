@@ -88,6 +88,10 @@ class ISensorArray(ABC):
         """Attach an error integrator and invalidate cached measurements."""
 
     @abstractmethod
+    def get_channel_keys(self) -> tuple[str, ...]:
+        """Return measurement channel names in output order."""
+
+    @abstractmethod
     def get_measurement_shape(self) -> tuple[int, int, int]:
         """Abstract method. Gets the shape of the measurement array:
         shape=(num_sensors,num_field_components,num_time_steps).
@@ -236,7 +240,7 @@ def resolve_sample_times(sensor_data: SensorData, field: IField) -> np.ndarray:
 
 
 def _get_measurement_shape(
-    sensor_data: SensorData, field: IField
+    sensor_data: SensorData, field: IField, *, num_channels: int | None = None
 ) -> tuple[int, int, int]:
     positions = sensor_data.positions
     if positions is None or positions.ndim != 2 or positions.shape[1] != 3:
@@ -246,7 +250,10 @@ def _get_measurement_shape(
     if sample_times.ndim != 1:
         raise ValueError("Sensor sample times must be one-dimensional.")
 
-    return len(positions), len(field.get_all_components()), len(sample_times)
+    if num_channels is None:
+        num_channels = len(field.get_all_components())
+
+    return len(positions), num_channels, len(sample_times)
 
 
 def _prepare_array_configuration(
@@ -255,9 +262,10 @@ def _prepare_array_configuration(
     field: IField,
     previous_field: IField,
     error_integrator: ErrIntegrator | None,
+    num_channels: int | None = None,
 ) -> tuple[SensorData, ErrIntegrator | None]:
     """Validate a layout and prepare error buffers before committing the update."""
-    measurement_shape = _get_measurement_shape(sensor_data, field)
+    measurement_shape = _get_measurement_shape(sensor_data, field, num_channels=num_channels)
     updated_data = deepcopy(sensor_data)
 
     if error_integrator is not None:

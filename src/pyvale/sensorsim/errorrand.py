@@ -18,6 +18,9 @@ class ErrRandGen(IErrSimulator):
 
     Implements the `IErrSimulator` interface.
     """
+
+    supports_channel_scoping = True
+
     __slots__ = ("_generator","_err_dep")
 
     def __init__(self,
@@ -67,6 +70,9 @@ class ErrRandGenPercent(IErrSimulator):
 
     Implements the `IErrSimulator` interface.
     """
+
+    supports_channel_scoping = True
+
     __slots__ = ("_generator","_err_dep")
 
     def __init__(self,

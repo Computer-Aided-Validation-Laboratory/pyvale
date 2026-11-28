@@ -11,7 +11,7 @@ import pyvista as pv
 from scipy.spatial.transform import Rotation
 
 from pyvale.dataio.simdata import SimData
-from pyvale.sensorsim.enums import EDim
+from pyvale.sensorsim.enums import EDim, ETimeInterp
 from pyvale.sensorsim.field import IField, _bind_field_source, _get_sampler_sim_data
 from pyvale.sensorsim.fieldconverter import simdata_to_pyvista_vis
 from pyvale.sensorsim.fieldsamplerinterface import IFieldSampler
@@ -44,6 +44,8 @@ class FieldVector(IField):
         field_source: SimData | IFieldSampler,
         comp_keys: tuple[str, ...],
         spatial_dims: EDim,
+        *,
+        time_interp: ETimeInterp | None = None,
     ) -> None:
         """
         Parameters
@@ -59,12 +61,18 @@ class FieldVector(IField):
             element types. If point cloud data then set to the number of
             dimensions of the problem as 2D triangulation is much faster than
             3D.
+        time_interp : ETimeInterp or None, optional
+            Method used when constructing a sampler from SimData.
+            The default is linear interpolation.
         """
         self._comp_keys = comp_keys
         self._spatial_dims = spatial_dims
 
         self._sampler = _bind_field_source(
-            field_source, self.get_all_components(), spatial_dims
+            field_source,
+            self.get_all_components(),
+            spatial_dims,
+            time_interp=time_interp,
         )
         self._visualiser: pv.UnstructuredGrid | pv.PolyData | None = None
 
@@ -77,6 +85,9 @@ class FieldVector(IField):
 
     def get_spatial_dims(self) -> EDim:
         return self._spatial_dims
+
+    def get_sampler(self) -> IFieldSampler:
+        return self._sampler
 
     def get_sim_data(self) -> SimData:
         return _get_sampler_sim_data(self._sampler)

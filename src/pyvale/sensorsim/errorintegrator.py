@@ -5,14 +5,23 @@
 # ==============================================================================
 
 import copy
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 import numpy as np
 
 from pyvale.sensorsim.errorsimulator import EErrDep, EErrType, IErrSimulator
 from pyvale.sensorsim.errorsysfield import ErrSysField
+from pyvale.sensorsim.sensorchannels import ChannelSelector
 from pyvale.sensorsim.sensordata import SensorData
+
+
+@dataclass(slots=True, kw_only=True, frozen=True)
+class ErrOnChannels:
+    """Apply reading-only errors to selected reported channels in chain order."""
+
+    channels: tuple[ChannelSelector, ...]
+    errors: tuple[IErrSimulator, ...]
 
 
 @dataclass(slots=True)
@@ -63,14 +72,18 @@ class ErrIntegrator:
     __slots__ = ("_err_chain","_meas_shape","_errs_by_chain",
                  "_errs_systematic","_errs_random","_errs_total",
                  "_sens_data_by_chain","_err_int_opts","_sens_data_accumulated",
-                 "_sens_data_initial")
+                 "_sens_data_initial", "_entries", "_channel_indices",
+                 "_channel_keys", "_channel_groups", "_has_scoped_errors")
 
     def __init__(
         self,
-        err_chain: list[IErrSimulator],
+        err_chain: list[IErrSimulator | ErrOnChannels],
         sensor_data_initial: SensorData,
         meas_shape: tuple[int, int, int],
         err_int_opts: ErrIntOpts | None = None,
+        *,
+        channel_keys: tuple[str, ...] = (),
+        channel_groups: Mapping[ChannelSelector, tuple[str, ...]] | None = None,
     ) -> None:
         """
         Parameters
@@ -94,6 +107,8 @@ class ErrIntegrator:
         else:
             self._err_int_opts = err_int_opts
 
+        self._channel_keys = channel_keys
+        self._channel_groups = {} if channel_groups is None else dict(channel_groups)
         self.set_error_chain(err_chain)
         self.set_sensor_data(sensor_data_initial, measurement_shape=meas_shape)
 
@@ -138,7 +153,7 @@ class ErrIntegrator:
         ):
             error.reseed(int(child.generate_state(1, dtype=np.uint64)[0]))
 
-    def set_error_chain(self, err_chain: list[IErrSimulator]) -> None:
+    def set_error_chain(self, err_chain: list[IErrSimulator | ErrOnChannels]) -> None:
         """Sets the error chain that will be looped over to calculate the sensor
         measurement errors. If the error integration options are forcing error
         dependence then all errors in the chain will have their dependence set
@@ -146,17 +161,57 @@ class ErrIntegrator:
 
         Parameters
         ----------
-        err_chain : list[IErrSimulator]
-            List of error calculators implementing the IErrSimulator interface.
+        err_chain : list[IErrSimulator | ErrOnChannels]
+            Ordered global errors and optional groups of reading-only errors.
         """
-        self._err_chain = err_chain
+        errors: list[IErrSimulator] = []
+        indices: list[np.ndarray | None] = []
+        for entry in err_chain:
+            if not isinstance(entry, ErrOnChannels):
+                errors.append(entry)
+                indices.append(None)
+                continue
+
+            if not entry.channels or not entry.errors:
+                raise ValueError("ErrOnChannels requires channels and at least one error.")
+            selected: list[int] = []
+            for channel in entry.channels:
+                if isinstance(channel, str):
+                    keys = (channel,)
+                else:
+                    keys = self._channel_groups.get(channel, ())
+                if not keys or any(key not in self._channel_keys for key in keys):
+                    raise ValueError(f"Unknown reported channel {channel!r}.")
+                selected.extend(self._channel_keys.index(key) for key in keys)
+            if len(set(selected)) != len(selected):
+                raise ValueError("ErrOnChannels cannot select the same channel twice.")
+
+            channel_indices = np.array(selected, dtype=np.intp)
+            for error in entry.errors:
+                if (
+                    not isinstance(error, IErrSimulator)
+                    or not error.supports_channel_scoping
+                ):
+                    raise ValueError("ErrOnChannels only accepts reading-only errors.")
+                errors.append(error)
+                indices.append(channel_indices)
+
+        self._entries = tuple(err_chain)
+        self._err_chain = errors
+        self._channel_indices = indices
+        self._has_scoped_errors = any(item is not None for item in indices)
 
         if self._err_int_opts.force_dependence is not None:
             for ee in self._err_chain:
                 ee.set_error_dep(self._err_int_opts.force_dependence)
 
 
-    def calc_errors_from_chain(self, truth: np.ndarray) -> np.ndarray:
+    def calc_errors_from_chain(
+        self,
+        truth: np.ndarray,
+        *,
+        project_channels: Callable[[np.ndarray], np.ndarray] | None = None,
+    ) -> np.ndarray:
         """Calculates all errors by looping over the error chain. The total
          measurement error is summed as each error is calculated in order. Note
          that this causes all errors based on probability distributions to be
@@ -186,10 +241,70 @@ class ErrIntegrator:
         # errors create a random walk in sensor position.
         self._sens_data_accumulated = copy.deepcopy(self._sens_data_initial)
 
+        needs_field_projection = project_channels is not None and any(
+            isinstance(error, ErrSysField) for error in self._err_chain
+        )
+        if self._has_scoped_errors or needs_field_projection:
+            return self._calc_channel_errors(truth, project_channels)
+
         if self._err_int_opts.store_all_errs:
             return self._calc_errors_store_by_chain(truth)
 
         return self._calc_errors_mem_eff(truth)
+
+
+    def _calc_channel_errors(
+        self, truth: np.ndarray, project: Callable[[np.ndarray], np.ndarray] | None
+    ) -> np.ndarray:
+        self._errs_total = np.zeros_like(truth)
+        self._errs_systematic = np.zeros_like(truth)
+        self._errs_random = np.zeros_like(truth)
+        if self._err_int_opts.store_all_errs:
+            self._errs_by_chain = np.zeros((len(self._err_chain), *truth.shape))
+            self._sens_data_by_chain = []
+
+        for index, (error, channels) in enumerate(
+            zip(self._err_chain, self._channel_indices, strict=True)
+        ):
+            dependent = error.get_error_dep() is EErrDep.DEPENDENT
+            basis = truth + self._errs_total if dependent else truth
+            state = (
+                self._sens_data_accumulated if dependent else self._sens_data_initial
+            )
+            selection = slice(None) if channels is None else channels
+
+            if channels is not None:
+                # A channel-scoped error never owns the array's acquisition state.
+                channel_basis = basis[:, channels, :]
+                delta, _ = error.sim_errs(channel_basis, copy.deepcopy(state))
+                if delta.shape != channel_basis.shape:
+                    raise ValueError(
+                        "A scoped error must return the selected measurement shape."
+                    )
+                updated = state
+            elif isinstance(error, ErrSysField) and project is not None:
+                delta, updated = error._sim_errs(basis, state, project=project)
+            else:
+                delta, updated = error.sim_errs(basis, state)
+
+            if dependent and channels is None:
+                self._sens_data_accumulated = copy.deepcopy(updated)
+
+            error_sum = (
+                self._errs_systematic
+                if error.get_error_type() is EErrType.SYSTEMATIC
+                else self._errs_random
+            )
+            error_sum[:, selection, :] += delta
+            self._errs_total[:, selection, :] += delta
+
+            if self._err_int_opts.store_all_errs:
+                assert self._errs_by_chain is not None
+                assert self._sens_data_by_chain is not None
+                self._errs_by_chain[index][:, selection, :] += delta
+                self._sens_data_by_chain.append(updated)
+
+        return self._errs_total
 
 
     def _calc_errors_store_by_chain(self, truth: np.ndarray) -> np.ndarray:
@@ -387,7 +502,11 @@ def _copy_error_integrator(
             field = error.get_field()
             memo.setdefault(id(field), field)
 
-    chain = copy.deepcopy(integrator._err_chain, memo)
+    chain = copy.deepcopy(list(integrator._entries), memo)
     options = copy.deepcopy(integrator._err_int_opts)
 
-    return ErrIntegrator(chain, sensor_data, measurement_shape, options)
+    return ErrIntegrator(
+        chain, sensor_data, measurement_shape, options,
+        channel_keys=integrator._channel_keys,
+        channel_groups=integrator._channel_groups,
+    )

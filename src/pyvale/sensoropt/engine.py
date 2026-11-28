@@ -51,7 +51,7 @@ from pyvale.sensoropt.optimiser import (
 from pyvale.sensoropt.sampletimes import _validate_sample_times
 from pyvale.sensoropt.simscenario import _prepare_objective
 from pyvale.sensorsim.experimentsimulator import ExperimentSimulator
-from pyvale.sensorsim.field import build_sim_data_sampler
+from pyvale.sensorsim.field import _build_scenario_sampler
 from pyvale.sensorsim.sensorarray import ISensorArray, copy_sensor_array
 from pyvale.sensorsim.sensordata import SensorData
 
@@ -356,10 +356,8 @@ class SensorOptEngine:
                     sampler = None
                     if scenario_key in sim_scenarios:
                         field = array.get_field()
-                        sampler = build_sim_data_sampler(
-                            sim_scenarios[scenario_key],
-                            comp_keys=field.get_all_components(),
-                            spatial_dims=field.get_spatial_dims(),
+                        sampler = _build_scenario_sampler(
+                            sim_scenarios[scenario_key], field
                         )
 
                     arrays[key] = copy_sensor_array(

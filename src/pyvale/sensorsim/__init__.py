@@ -40,6 +40,9 @@ from .integratorfactory import *
 from .sensordescriptor import *
 from .sensortools import *
 from .sensorarray import *
+from .sensorchannels import EVecReduce as EVecReduce
+from .sensorchannels import ETensReduce as ETensReduce
+from .sensorchannels import VecProjection as VecProjection
 from .sensorarray import copy_sensor_array as copy_sensor_array
 from .sensorspoint import *
 from .sensordata import *

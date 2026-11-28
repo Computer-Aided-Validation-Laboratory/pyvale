@@ -21,7 +21,7 @@ import numpy.typing as npt
 from pyvale.dataio.simdata import SimData
 from pyvale.sensorsim.enums import EExpSimKeys
 from pyvale.sensorsim.exceptions import ExpSimError
-from pyvale.sensorsim.field import build_sim_data_sampler
+from pyvale.sensorsim.field import _build_scenario_sampler
 from pyvale.sensorsim.sensorarray import ISensorArray, resolve_sample_times
 from pyvale.sensorsim.sensordata import SensorData
 
@@ -605,11 +605,7 @@ def _get_sim_sample_times(sens_array: ISensorArray, sim_data: SimData) -> np.nda
 
 def _bind_sim_data(sens_array: ISensorArray, sim_data: SimData) -> None:
     field = sens_array.get_field()
-    sampler = build_sim_data_sampler(
-        sim_data,
-        comp_keys=field.get_all_components(),
-        spatial_dims=field.get_spatial_dims(),
-    )
+    sampler = _build_scenario_sampler(sim_data, field)
     sens_array.set_field_sampler(sampler)
 
 

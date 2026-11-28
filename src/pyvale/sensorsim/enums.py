@@ -27,3 +27,11 @@ class EExpSimKeys(Enum):
     PERTURBED_SENSOR_TIMES = "pert_sens_times"
     PERTURBED_SENSOR_POSITIONS = "pert_sens_pos"
 
+
+class ETimeInterp(Enum):
+    """Temporal interpolation for simulation-backed fields."""
+
+    LINEAR = "linear"
+    PCHIP = "pchip"
+    CUBIC_BSPLINE = "cubic_bspline"
+

@@ -16,6 +16,9 @@ class ErrSysOffset(IErrSimulator):
     """Systematic error calculator applying a constant offset to all simulated
     sensor measurements. Implements the `IErrSimulator` interface.
     """
+
+    supports_channel_scoping = True
+
     __slots__ = ("_offset","_err_dep")
 
     def __init__(self,
@@ -57,6 +60,9 @@ class ErrSysOffsetPercent(IErrSimulator):
     the sensor reading to each individual simulated sensor measurement.
     Implements the `IErrSimulator` interface.
     """
+
+    supports_channel_scoping = True
+
     __slots__ = ("_offset_percent","_err_dep")
 
     def __init__(self,
@@ -102,6 +108,9 @@ class ErrSysGen(IErrSimulator):
 
     Implements the `IErrSimulator` interface.
     """
+
+    supports_channel_scoping = True
+
     __slots__ = ("_generator","_err_dep")
 
     def __init__(self,
@@ -160,6 +169,9 @@ class ErrSysGenPercent(IErrSimulator):
 
     Implements the `IErrSimulator` interface.
     """
+
+    supports_channel_scoping = True
+
     __slots__ = ("_generator","_err_dep")
 
     def __init__(self,

@@ -12,7 +12,7 @@ import pyvista as pv
 from scipy.spatial.transform import Rotation
 
 from pyvale.dataio.simdata import SimData
-from pyvale.sensorsim.enums import EDim
+from pyvale.sensorsim.enums import EDim, ETimeInterp
 from pyvale.sensorsim.fieldinterpmesh import FieldInterpMesh
 from pyvale.sensorsim.fieldinterppoints import FieldInterpPoints
 from pyvale.sensorsim.fieldsamplerinterface import IFieldSampler
@@ -27,6 +27,10 @@ class IField(ABC):
     @abstractmethod
     def with_sampler(self, sampler: IFieldSampler) -> Self:
         """Return a new field with the same components and a replacement sampler."""
+
+    @abstractmethod
+    def get_sampler(self) -> IFieldSampler:
+        """Return the sampler used to evaluate the world-frame field."""
 
     @abstractmethod
     def get_spatial_dims(self) -> EDim:
@@ -130,14 +134,23 @@ class IField(ABC):
 
 
 def _bind_field_source(
-    source: SimData | IFieldSampler, comp_keys: tuple[str, ...], spatial_dims: EDim
+    source: SimData | IFieldSampler,
+    comp_keys: tuple[str, ...],
+    spatial_dims: EDim,
+    *,
+    time_interp: ETimeInterp | None = None,
 ) -> IFieldSampler:
     """Build or validate a sampler against the field's component layout."""
 
     if isinstance(source, SimData):
         source = build_sim_data_sampler(
-            source, comp_keys=comp_keys, spatial_dims=spatial_dims
+            source,
+            comp_keys=comp_keys,
+            spatial_dims=spatial_dims,
+            time_interp=ETimeInterp.LINEAR if time_interp is None else time_interp,
         )
+    elif time_interp is not None:
+        raise ValueError("Configure temporal interpolation on the supplied sampler.")
 
     if source.get_num_components() != len(comp_keys):
         raise ValueError(
@@ -162,10 +175,31 @@ def _get_sampler_sim_data(sampler: IFieldSampler) -> SimData:
 
 
 def build_sim_data_sampler(
-    sim_data: SimData, *, comp_keys: tuple[str, ...], spatial_dims: EDim
+    sim_data: SimData,
+    *,
+    comp_keys: tuple[str, ...],
+    spatial_dims: EDim,
+    time_interp: ETimeInterp = ETimeInterp.LINEAR,
 ) -> IFieldSampler:
     """Construct a sampler for the requested components of a simulation."""
     if sim_data.connect is None:
-        return FieldInterpPoints(sim_data, comp_keys, spatial_dims)
+        return FieldInterpPoints(
+            sim_data, comp_keys, spatial_dims, time_interp=time_interp
+        )
 
-    return FieldInterpMesh(sim_data, comp_keys, spatial_dims)
+    return FieldInterpMesh(sim_data, comp_keys, spatial_dims, time_interp=time_interp)
+
+
+def _build_scenario_sampler(sim_data: SimData, field: IField) -> IFieldSampler:
+    """Build a scenario sampler using the source field's interpolation method."""
+    source = field.get_sampler()
+    time_interp = ETimeInterp.LINEAR
+    if isinstance(source, (FieldInterpMesh, FieldInterpPoints)):
+        time_interp = source.get_time_interp()
+
+    return build_sim_data_sampler(
+        sim_data,
+        comp_keys=field.get_all_components(),
+        spatial_dims=field.get_spatial_dims(),
+        time_interp=time_interp,
+    )

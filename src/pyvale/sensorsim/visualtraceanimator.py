@@ -52,7 +52,7 @@ def animate_trace_with_sensors(sensor_array: SensorsPoint,
 
     comp_ind = 0
     if component is not None:
-        comp_ind = sensor_array._field.get_component_index(component)
+        comp_ind = sensor_array.get_channel_index(component)
 
 
     fig,ax = plt.subplots(1,1, figsize=plot_opts.single_fig_size_landscape,

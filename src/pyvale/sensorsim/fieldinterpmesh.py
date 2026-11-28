@@ -11,7 +11,7 @@ import pyvista as pv
 
 from pyvale.dataio.meshconv import enforce_mesh_convention
 from pyvale.dataio.simdata import SimData
-from pyvale.sensorsim.enums import EDim
+from pyvale.sensorsim.enums import EDim, ETimeInterp
 from pyvale.sensorsim.fieldconverter import simdata_to_pyvista_interp
 from pyvale.sensorsim.fieldsamplerinterface import IFieldSampler, interp_to_sample_time
 
@@ -24,13 +24,21 @@ class FieldInterpMesh(IFieldSampler):
     Implements the `IFieldSampler` interface.
     """
 
-    __slots__ = ("_comp_keys", "_pyvista_interp", "_sim_data", "_sim_time_steps")
+    __slots__ = (
+        "_comp_keys",
+        "_pyvista_interp",
+        "_sim_data",
+        "_sim_time_steps",
+        "_time_interp",
+    )
 
     def __init__(
         self,
         sim_data: SimData,
         comp_keys: tuple[str, ...],
         spatial_dims: EDim,
+        *,
+        time_interp: ETimeInterp = ETimeInterp.LINEAR,
     ) -> None:
         """
         Parameters
@@ -49,12 +57,16 @@ class FieldInterpMesh(IFieldSampler):
         sim_data = enforce_mesh_convention(sim_data)
         if sim_data.time is None:
             raise ValueError("Mesh field sampling requires simulation time steps.")
+        self._time_interp = time_interp
         self._sim_data = sim_data
         self._sim_time_steps = sim_data.time
         self._comp_keys = comp_keys
         self._pyvista_interp = simdata_to_pyvista_interp(
             sim_data, self._comp_keys, spatial_dims
         )
+
+    def get_time_interp(self) -> ETimeInterp:
+        return self._time_interp
 
     def get_time_steps(self) -> np.ndarray:
         return self._sim_time_steps
@@ -70,7 +82,12 @@ class FieldInterpMesh(IFieldSampler):
 
     def sample(self, points: np.ndarray, times: np.ndarray | None = None) -> np.ndarray:
         return sample_pyvista_grid(
-            self._comp_keys, self._pyvista_interp, self._sim_time_steps, points, times
+            self._comp_keys,
+            self._pyvista_interp,
+            self._sim_time_steps,
+            points,
+            times,
+            time_interp=self._time_interp,
         )
 
 
@@ -80,6 +97,8 @@ def sample_pyvista_grid(
     sim_time_steps: np.ndarray,
     points: np.ndarray,
     sample_times: np.ndarray | None = None,
+    *,
+    time_interp: ETimeInterp = ETimeInterp.LINEAR,
 ) -> np.ndarray:
     """Function for sampling (interpolating) a pyvista grid object containing
     simulated field data. The pyvista sample method uses VTK to perform the
@@ -119,14 +138,17 @@ def sample_pyvista_grid(
     pv_points = pv.PolyData(points)
     sample_data = cast(pv.PolyData, pv_points.sample(pyvista_interp))
 
-    n_comps = len(comp_keys)
-    (n_sensors, n_time_steps) = np.array(sample_data[comp_keys[0]]).shape
-    sample_at_sim_time = np.empty((n_sensors, n_comps, n_time_steps))
-
-    for ii, cc in enumerate(comp_keys):
-        sample_at_sim_time[:, ii, :] = np.array(sample_data[cc])
+    output_shape = (len(points), len(comp_keys), len(sim_time_steps))
+    sample_at_sim_time = np.empty(output_shape, dtype=np.float64)
+    for index, component in enumerate(comp_keys):
+        values = np.asarray(sample_data[component])
+        sample_at_sim_time[:, index, :] = values.reshape(
+            len(points), len(sim_time_steps)
+        )
 
     if sample_times is None:
         return sample_at_sim_time
 
-    return interp_to_sample_time(sample_at_sim_time, sim_time_steps, sample_times)
+    return interp_to_sample_time(
+        sample_at_sim_time, sim_time_steps, sample_times, method=time_interp
+    )

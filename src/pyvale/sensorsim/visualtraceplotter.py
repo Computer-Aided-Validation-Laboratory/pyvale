@@ -5,6 +5,7 @@
 # ==============================================================================
 
 import math
+from dataclasses import replace
 from typing import Any
 
 import matplotlib.pyplot as plt
@@ -108,21 +109,17 @@ def plot_time_traces(sensor_array: SensorsPoint,
     mylogger.make_logger()
     mylogger.put_error()
     logger.info(f"Starting plotting process")
-    field = sensor_array._field
-    samp_time = resolve_sample_times(
-        sensor_array.get_sensor_data(), sensor_array.get_field()
-    )
+    field = sensor_array.get_field()
+    sensor_data = sensor_array.get_sensor_data()
+    samp_time = resolve_sample_times(sensor_data, field)
     measurements = sensor_array.get_measurements()
-    num_sens = sensor_array._sensor_data.positions.shape[0]
-    descriptor = sensor_array._descriptor
-    sensors_perturbed = (sensor_array
-        .get_error_integrator()
-        .get_sens_data_accumulated()
-    )
+    num_sens = measurements.shape[0]
+    descriptor = sensor_array.get_descriptor()
+    integrator = sensor_array.get_error_integrator()
+    sensors_perturbed = None if integrator is None else integrator.get_sens_data_accumulated()
 
-    comp_ind = 0
-    if comp_key is not None:
-        comp_ind = sensor_array._field.get_component_index(comp_key)
+    channel_key = sensor_array.get_channel_keys()[0] if comp_key is None else comp_key
+    comp_ind = sensor_array.get_channel_index(channel_key)
 
 
 
@@ -200,9 +197,7 @@ def plot_time_traces(sensor_array: SensorsPoint,
     # Plot simulation and truth lines
     if trace_opts.sim_line is not None:
         sim_time = field.get_time_steps()
-        sim_vals = field.sample_field(sensor_array._sensor_data.positions,
-                                      None,
-                                      sensor_array._sensor_data.angles)
+        sim_vals = sensor_array.sample_channels(replace(sensor_data, sample_times=None))
         for ii,ss in enumerate(sensors_to_plot):
             if (ii+1) % sensors_per_plot == 0:
                 current_plot = current_plot+1
@@ -275,7 +270,7 @@ def plot_time_traces(sensor_array: SensorsPoint,
     # Axis / legend labels and options
     ax[current_plot].set_xlabel(trace_opts.time_label,
                 fontsize=plot_opts.font_ax_size, fontname=plot_opts.font_name)
-    ax[current_plot].set_ylabel(descriptor.create_label(comp_ind),
+    ax[current_plot].set_ylabel(sensor_array.get_channel_label(channel_key),
                 fontsize=plot_opts.font_ax_size, fontname=plot_opts.font_name)
 
     if trace_opts.time_min_max is None:

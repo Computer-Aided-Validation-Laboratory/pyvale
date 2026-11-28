@@ -100,6 +100,9 @@ class CameraBasic2D(ISensorArray):
         working.set_sensor_data(sensor_data)
         return working
 
+    def get_channel_keys(self) -> tuple[str, ...]:
+        return self._field.get_all_components()
+
     def get_measurement_shape(self) -> tuple[int, int, int]:
         """Return the (sensor, component, time) measurement shape."""
         return _get_measurement_shape(self._sensor_data, self._field)
