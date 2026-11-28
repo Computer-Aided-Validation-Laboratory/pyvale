@@ -90,15 +90,15 @@ class CameraBasic2D(ISensorArray):
         self._truth = None
         self._measurements = None
 
-    def copy_for_simulation(self, *, seed: int | None = None) -> Self:
-        """Return an independent working array, preserving field and error links."""
-        working_array = copy.deepcopy(self)
-        working_array.set_sensor_data(self._sensor_data)
-
-        if seed is not None and working_array._error_integrator is not None:
-            working_array._error_integrator.reseed_error_chain(seed)
-
-        return working_array
+    def new_unrun(self, *, sensor_data: SensorData, field: IField) -> Self:
+        """Construct a point or camera array with fresh simulation state."""
+        working = type(self)(
+            cam_data=copy.deepcopy(self._cam_data),
+            field=field,
+            descriptor=copy.deepcopy(self._descriptor),
+        )
+        working.set_sensor_data(sensor_data)
+        return working
 
     def get_measurement_shape(self) -> tuple[int, int, int]:
         """Return the (sensor, component, time) measurement shape."""
@@ -135,8 +135,12 @@ class CameraBasic2D(ISensorArray):
 
     #---------------------------------------------------------------------------
     # Errors
-    def set_error_integrator(self, err_int: ErrIntegrator) -> None:
-        self._error_integrator = err_int
+    def get_error_integrator(self) -> ErrIntegrator | None:
+        return self._error_integrator
+
+    def set_error_integrator(self, integrator: ErrIntegrator | None) -> None:
+        self._error_integrator = integrator
+        self._measurements = None
 
     def get_errors_systematic(self) -> np.ndarray | None:
         if self._error_integrator is None:

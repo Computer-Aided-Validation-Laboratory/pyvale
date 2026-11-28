@@ -6,11 +6,11 @@
 
 from abc import ABC, abstractmethod
 from copy import deepcopy
-from typing import Self
+from typing import Self, TypeVar
 
 import numpy as np
 
-from pyvale.sensorsim.errorintegrator import ErrIntegrator
+from pyvale.sensorsim.errorintegrator import ErrIntegrator, _copy_error_integrator
 from pyvale.sensorsim.field import IField
 from pyvale.sensorsim.fieldsamplerinterface import IFieldSampler
 from pyvale.sensorsim.fieldscalar import FieldScalar
@@ -72,8 +72,20 @@ class ISensorArray(ABC):
         """Replace the field sampler and invalidate derived outputs."""
 
     @abstractmethod
-    def copy_for_simulation(self, *, seed: int | None = None) -> Self:
-        """Copy mutable simulation state, optionally reseeding the copy."""
+    def new_unrun(self, *, sensor_data: SensorData, field: IField) -> Self:
+        """Use the supplied field directly and preserve array-specific metadata.
+
+        The new array owns its nominal SensorData and starts with empty
+        caches and no error integrator.
+        """
+
+    @abstractmethod
+    def get_error_integrator(self) -> ErrIntegrator | None:
+        """Return the configured error integrator."""
+
+    @abstractmethod
+    def set_error_integrator(self, integrator: ErrIntegrator | None) -> None:
+        """Attach an error integrator and invalidate cached measurements."""
 
     @abstractmethod
     def get_measurement_shape(self) -> tuple[int, int, int]:
@@ -250,11 +262,53 @@ def _prepare_array_configuration(
 
     if error_integrator is not None:
         if field is not previous_field:
-            # Redirect references to the old field while preserving generator state.
-            error_integrator = deepcopy(error_integrator, {id(previous_field): field})
-
-        error_integrator.set_sensor_data(
-            updated_data, measurement_shape=measurement_shape
-        )
+            error_integrator = _copy_error_integrator(
+                error_integrator,
+                sensor_data=updated_data,
+                measurement_shape=measurement_shape,
+                field_memo={id(previous_field): field},
+            )
+        else:
+            error_integrator.set_sensor_data(
+                updated_data, measurement_shape=measurement_shape
+            )
 
     return updated_data, error_integrator
+
+
+_SensorArrayT = TypeVar("_SensorArrayT", bound=ISensorArray)
+
+
+def copy_sensor_array(
+    array: _SensorArrayT,
+    *,
+    sampler: IFieldSampler | None = None,
+    seed: int | None = None,
+) -> _SensorArrayT:
+    """Build an independent working array with shared read-only field data.
+
+    The working array starts with empty measurement caches and fresh error
+    buffers. Its error generators retain their state unless a seed is supplied.
+    A replacement sampler is installed at construction.
+    """
+    original_field = array.get_field()
+    field = original_field if sampler is None else original_field.with_sampler(sampler)
+
+    sensor_data = array.get_sensor_data()
+    working = array.new_unrun(sensor_data=sensor_data, field=field)
+
+    integrator = array.get_error_integrator()
+    if integrator is not None:
+        working_integrator = _copy_error_integrator(
+            integrator,
+            sensor_data=sensor_data,
+            measurement_shape=working.get_measurement_shape(),
+            field_memo={id(original_field): field},
+        )
+
+        if seed is not None:
+            working_integrator.reseed_error_chain(seed)
+
+        working.set_error_integrator(working_integrator)
+
+    return working

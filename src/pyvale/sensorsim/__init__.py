@@ -40,6 +40,7 @@ from .integratorfactory import *
 from .sensordescriptor import *
 from .sensortools import *
 from .sensorarray import *
+from .sensorarray import copy_sensor_array as copy_sensor_array
 from .sensorspoint import *
 from .sensordata import *
 

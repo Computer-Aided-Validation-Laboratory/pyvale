@@ -5,11 +5,13 @@
 # ==============================================================================
 
 import copy
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 import numpy as np
 
 from pyvale.sensorsim.errorsimulator import EErrDep, EErrType, IErrSimulator
+from pyvale.sensorsim.errorsysfield import ErrSysField
 from pyvale.sensorsim.sensordata import SensorData
 
 
@@ -214,6 +216,7 @@ class ErrIntegrator:
         self._errs_random = np.zeros_like(truth)
         self._errs_by_chain = (np.zeros((len(self._err_chain),)
                                + self._meas_shape))
+        assert self._sens_data_by_chain is not None
 
         for ii,ee in enumerate(self._err_chain):
 
@@ -370,3 +373,21 @@ class ErrIntegrator:
         return self._errs_total
 
 
+def _copy_error_integrator(
+    integrator: ErrIntegrator,
+    *,
+    sensor_data: SensorData,
+    measurement_shape: tuple[int, int, int],
+    field_memo: Mapping[int, object],
+) -> ErrIntegrator:
+    """Copy error models and allocate new buffers for the working layout."""
+    memo = dict(field_memo)
+    for error in integrator._err_chain:
+        if isinstance(error, ErrSysField):
+            field = error.get_field()
+            memo.setdefault(id(field), field)
+
+    chain = copy.deepcopy(integrator._err_chain, memo)
+    options = copy.deepcopy(integrator._err_int_opts)
+
+    return ErrIntegrator(chain, sensor_data, measurement_shape, options)

@@ -327,3 +327,98 @@ def plot_point_sensors_on_sim(
         save_pv_image(pv_plot, image_save_opts)
 
     return pv_plot
+
+
+def plot_point_sensors_on_field(
+    sensor_array: SensorsPoint,
+    comp_key: str,
+    *,
+    display_grid: pv.DataSet,
+    sample_time: float | None = None,
+    opacity: float = 1.0,
+    vis_opts: VisOptsSimSensors | None = None,
+    image_save_opts: VisOptsImageSave | None = None,
+) -> pv.Plotter:
+    """Plot sensor locations on a field sampled onto display-only geometry.
+
+    Parameters
+    ----------
+    sensor_array : SensorsPoint
+        Array providing the field, nominal sensor positions and labels.
+    comp_key : str
+        World-frame field component to display.
+    display_grid : pyvista.DataSet
+        Surface or volume geometry with XYZ points in the field's length units.
+        The field is sampled at these points. The input grid is left unchanged.
+    sample_time : float or None, optional
+        Field time to display. The default is the last field time step.
+    opacity : float, optional
+        Field opacity from zero to one. Use a translucent surface to reveal
+        sensors located inside a volume.
+    vis_opts : VisOptsSimSensors or None, optional
+        Appearance and camera settings.
+    image_save_opts : VisOptsImageSave or None, optional
+        Image saving settings.
+
+    Returns
+    -------
+    pyvista.Plotter
+        Plotter showing the sampled field and sensor locations.
+    """
+    if vis_opts is None:
+        vis_opts = VisOptsSimSensors()
+
+    positions = sensor_array.get_sensor_data().positions
+    if positions is None:
+        raise ValueError("Plotting sensor locations requires nominal positions.")
+
+    field = sensor_array.get_field()
+    if comp_key not in field.get_all_components():
+        raise ValueError(f"The field has no component {comp_key!r}.")
+
+    component_index = field.get_component_index(comp_key)
+    if sample_time is None:
+        sample_time = float(field.get_time_steps()[-1])
+
+    display_values = field.sample_field(
+        np.asarray(display_grid.points), np.array([sample_time])
+    )[:, component_index, 0]
+    if not np.any(np.isfinite(display_values)):
+        raise ValueError("The display grid has no finite samples at the selected time.")
+
+    field_grid = display_grid.copy(deep=False)
+    field_grid.point_data[comp_key] = display_values
+    descriptor = sensor_array.get_descriptor()
+    plotter = create_pv_plotter(vis_opts)
+
+    plotter.add_mesh(
+        field_grid,
+        scalars=comp_key,
+        opacity=opacity,
+        show_edges=vis_opts.show_edges,
+        show_scalar_bar=vis_opts.colour_bar_show,
+        clim=vis_opts.colour_bar_lims,
+        scalar_bar_args={
+            "title": descriptor.create_label(component_index),
+            "vertical": vis_opts.colour_bar_vertical,
+            "title_font_size": vis_opts.colour_bar_font_size,
+            "label_font_size": vis_opts.colour_bar_font_size,
+        },
+        lighting=False,
+    )
+    add_sensor_points_nom(plotter, positions, descriptor, vis_opts)
+
+    if vis_opts.time_label_pos is not None:
+        plotter.add_text(
+            f"Time: {sample_time:g} {descriptor.time_units}",
+            position=vis_opts.time_label_pos,  # pyright: ignore[reportArgumentType]
+            font_size=vis_opts.time_label_font_size,
+        )
+
+    # The shared display options leave the PyVista camera presets typed as str.
+    plotter.camera_position = vis_opts.camera_position  # type: ignore
+
+    if image_save_opts is not None:
+        save_pv_image(plotter, image_save_opts)
+
+    return plotter

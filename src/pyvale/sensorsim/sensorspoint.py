@@ -134,15 +134,13 @@ class SensorsPoint(ISensorArray):
         self._truth = None
         self._measurements = None
 
-    def copy_for_simulation(self, *, seed: int | None = None) -> Self:
-        """Return an independent working array, preserving field and error links."""
-        working_array = copy.deepcopy(self)
-        working_array.set_sensor_data(self._sensor_data)
-
-        if seed is not None and working_array._error_integrator is not None:
-            working_array._error_integrator.reseed_error_chain(seed)
-
-        return working_array
+    def new_unrun(self, *, sensor_data: SensorData, field: IField) -> Self:
+        """Construct a point or camera array with fresh simulation state."""
+        return type(self)(
+            sensor_data=sensor_data,
+            field=field,
+            descriptor=copy.deepcopy(self._descriptor),
+        )
 
     def get_measurement_shape(self) -> tuple[int, int, int]:
         """Return the (sensor, component, time) measurement shape."""
@@ -204,6 +202,10 @@ class SensorsPoint(ISensorArray):
         """
         return self._error_integrator
 
+    def set_error_integrator(self, integrator: ErrIntegrator | None) -> None:
+        self._error_integrator = integrator
+        self._measurements = None
+
     def set_error_chain(self,
                         err_chain: list[IErrSimulator] | None,
                         err_int_opts: ErrIntOpts | None = None) -> None:
@@ -223,17 +225,13 @@ class SensorsPoint(ISensorArray):
             Sets the options of virtual sensor error integration, by default
             None. If None default options are used.
         """
-        if err_chain is None:
-            self._error_integrator = None
-            return None
+        integrator = None
+        if err_chain is not None:
+            integrator = ErrIntegrator(
+                err_chain, self._sensor_data, self.get_measurement_shape(), err_int_opts
+            )
 
-        if err_int_opts is None:
-            err_int_opts = ErrIntOpts()
-
-        self._error_integrator = ErrIntegrator(err_chain,
-                                               self._sensor_data,
-                                               self.get_measurement_shape(),
-                                               err_int_opts)
+        self.set_error_integrator(integrator)
 
     def get_errors_systematic(self) -> np.ndarray | None:
         """Gets the systematic error array from the previously calculated sensor

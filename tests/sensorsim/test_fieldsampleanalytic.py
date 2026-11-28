@@ -6,6 +6,9 @@
 
 """Analytic field samplers and descriptors for point sensor arrays."""
 
+import runpy
+from pathlib import Path
+
 import numpy as np
 import numpy.typing as npt
 import pytest
@@ -186,6 +189,13 @@ def test_sampler_swap_is_local_and_rebinds_field_errors() -> None:
     detached = first.get_field().with_sampler(replacement)
     np.testing.assert_allclose(detached.sample_field(data.positions), [[[42.0, 44.0]]])
     assert first.get_field() is field
+
+    working = sens.copy_sensor_array(first, sampler=replacement)
+    np.testing.assert_array_equal(working.get_errors_total(), np.zeros((1, 1, 2)))
+    np.testing.assert_allclose(working.sim_measurements(), [[[43.0, 45.0]]])
+    assert first.get_field() is field
+    np.testing.assert_allclose(first.get_measurements(), [[[21.5, 22.5]]])
+
     first.set_field_sampler(replacement)
 
     assert first.get_field() is not field
@@ -204,9 +214,60 @@ def test_sampler_swap_is_local_and_rebinds_field_errors() -> None:
 
     first.set_error_chain([sens.ErrRandGen(sens.GenNormal(std=1.0, seed=123))])
     first.sim_measurements()
-    control = first.copy_for_simulation()
+    control = sens.copy_sensor_array(first)
 
     first.set_field_sampler(original)
     first.sim_measurements()
     control.sim_measurements()
     np.testing.assert_array_equal(first.get_errors_random(), control.get_errors_random())
+
+
+def test_working_array_shares_sim_data_and_owns_mutable_state() -> None:
+    sim_data, _ = scalar_linear_2d()
+    field = sens.FieldScalar(sim_data, "temperature", sens.EDim.TWOD)
+    data = sens.SensorData(positions=np.array([[1.0, 0.0, 0.0]]))
+    source = sens.SensorsPoint(data, field)
+    source.set_error_chain([sens.ErrSysOffset(offset=2.0)])
+    measurements = source.sim_measurements()
+
+    working = sens.copy_sensor_array(source)
+    assert working.get_field() is source.get_field()
+    assert working.get_field().get_sim_data() is source.get_field().get_sim_data()
+    assert working.get_error_integrator() is not source.get_error_integrator()
+    assert working.get_descriptor() is not source.get_descriptor()
+    np.testing.assert_array_equal(
+        working.get_errors_total(), np.zeros(working.get_measurement_shape())
+    )
+
+    working.set_sensor_data(sens.SensorData(positions=np.array([[2.0, 0.0, 0.0]])))
+    working.sim_measurements()
+    np.testing.assert_array_equal(source.get_sensor_data().positions, data.positions)
+    assert source.get_measurements() is measurements
+
+
+@pytest.mark.parametrize(
+    ("example", "num_strain_components"),
+    [("ex6a_analytic_thermmech2d", 3), ("ex6b_analytic_thermmech3d", 6)],
+)
+def test_analytic_thermomechanical_examples(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    example: str,
+    num_strain_components: int,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    namespace = runpy.run_module(f"pyvale.examples.extsensorsim.{example}")
+
+    temperature = namespace["temperature_measurements"]
+    strain = namespace["strain_measurements"]
+    assert temperature.shape == (3, 1, 27)
+    assert strain.shape == (3, num_strain_components, 33)
+    assert np.all(np.isfinite(temperature))
+    assert np.all(np.isfinite(strain))
+    assert not namespace["display_grid"].point_data
+
+    output_path = namespace["output_path"]
+    for component in ("temperature", "axial_strain"):
+        for plot_type in ("sensor_locations", "traces"):
+            image = output_path / f"{component}_{plot_type}.png"
+            assert image.stat().st_size > 0

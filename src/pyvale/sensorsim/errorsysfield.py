@@ -151,6 +151,10 @@ class ErrSysField(IErrSimulator):
     def get_error_type(self) -> EErrType:
         return EErrType.SYSTEMATIC
 
+    def get_field(self) -> IField:
+        """Return the field sampled when calculating perturbation errors."""
+        return self._field
+
     def get_perturbed_sensor_data(self) -> SensorData:
         return self._sensor_data_perturbed
 

@@ -595,7 +595,7 @@ def test_exhaustive_target_prefers_smallest_qualifying_layout(
 def test_output_constraints_request_histories_and_reject_cheaper_layout(
     analytic_array: sens.SensorsPoint,
 ) -> None:
-    biased = analytic_array.copy_for_simulation()
+    biased = sens.copy_sensor_array(analytic_array)
     biased.set_error_chain([sens.ErrSysOffset(offset=2.0)])
     sites = np.array([[0.25, 0.25, 0.0]])
     arrays = {"economy": biased, "precision": analytic_array}
@@ -657,7 +657,7 @@ def test_seeded_search_leaves_caller_array_and_rng_intact(
 ) -> None:
     analytic_array.set_error_chain([sens.ErrRandGen(sens.GenNormal(std=1.0, seed=456))])
     previous_measurements = analytic_array.sim_measurements().copy()
-    untouched_copy = analytic_array.copy_for_simulation()
+    untouched_copy = sens.copy_sensor_array(analytic_array)
     nominal_positions = analytic_array.get_sensor_data().positions
     assert nominal_positions is not None
     engine = opt.SensorOptEngine(

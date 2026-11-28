@@ -52,7 +52,7 @@ from pyvale.sensoropt.sampletimes import _validate_sample_times
 from pyvale.sensoropt.simscenario import _prepare_objective
 from pyvale.sensorsim.experimentsimulator import ExperimentSimulator
 from pyvale.sensorsim.field import build_sim_data_sampler
-from pyvale.sensorsim.sensorarray import ISensorArray
+from pyvale.sensorsim.sensorarray import ISensorArray, copy_sensor_array
 from pyvale.sensorsim.sensordata import SensorData
 
 _NOMINAL_SCENARIO = "nominal"
@@ -353,16 +353,18 @@ class SensorOptEngine:
                 arrays: dict[str, ISensorArray] = {}
 
                 for key, array in self.sensor_arrays.items():
-                    working_array = array.copy_for_simulation(seed=next(seeds))
+                    sampler = None
                     if scenario_key in sim_scenarios:
-                        field = working_array.get_field()
+                        field = array.get_field()
                         sampler = build_sim_data_sampler(
                             sim_scenarios[scenario_key],
                             comp_keys=field.get_all_components(),
                             spatial_dims=field.get_spatial_dims(),
                         )
-                        working_array.set_field_sampler(sampler)
-                    arrays[key] = working_array
+
+                    arrays[key] = copy_sensor_array(
+                        array, sampler=sampler, seed=next(seeds)
+                    )
 
                 scenario_arrays[scenario_key] = arrays
 
