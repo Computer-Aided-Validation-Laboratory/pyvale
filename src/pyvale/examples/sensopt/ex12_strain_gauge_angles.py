@@ -16,6 +16,7 @@ from scipy.spatial.transform import Rotation
 
 import pyvale.data as dataset
 import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.mooseherder as mh
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
@@ -32,7 +33,7 @@ strain_field: sens.FieldTensor = sens.FieldTensor(
     sim_data,
     norm_comp_keys=("strain_xx", "strain_yy"),
     dev_comp_keys=("strain_xy",),
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
 )
 gauge_positions: npt.NDArray[np.float64] = np.array(
     [[40.0, 65.0, 0.0], [60.0, 65.0, 0.0]]
@@ -66,7 +67,7 @@ fixed_design: opt.DesignSpace = opt.DesignSpace(
 angle_design: opt.DesignSpace = replace(
     fixed_design, angles={"strain": candidate_angles}
 )
-candidate_sites: npt.NDArray[np.float64] = opt.filter_sensor_sites_in_mesh(
+candidate_sites: npt.NDArray[np.float64] = geom.filter_points_in_mesh(
     np.vstack((gauge_positions, [[35, 75, 0], [50, 60, 0], [50, 90, 0]])),
     sim_data,
 )

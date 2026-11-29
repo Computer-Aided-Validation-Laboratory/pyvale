@@ -9,7 +9,8 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from pyvale.dataio import SimData, check_mesh_convention
+from pyvale.dataio import SimData
+from pyvale.geomops import check_mesh_convention
 
 from .camera import Camera
 from .errors import RenderInputError, ValidationIssue

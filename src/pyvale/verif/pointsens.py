@@ -15,11 +15,14 @@ point sensors.
 """
 
 import numpy as np
+
+import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.mooseherder as mh
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
 import pyvale.verif.pointsensconst as pointsensconst
 from pyvale.verif.pointsensconst import GOLD_SEED
+
 
 def joggle_meshfree_coords(
     coords: np.ndarray,
@@ -71,7 +74,7 @@ def joggle_meshfree_coords(
 
 
 def samp_times(sim_data: io.SimData) -> dict[str, None | np.ndarray]:
-    sim_dims = sens.simtools.get_sim_dims(sim_data)
+    sim_dims = geom.get_sim_dims(sim_data)
     sample_times = {}
 
     sample_times["sim"] = None

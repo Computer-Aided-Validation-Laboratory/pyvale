@@ -17,6 +17,7 @@ import numpy.typing as npt
 import pyvista as pv
 
 import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
 from pyvale.examples.sensopt.thermal_pulse import build_thermal_pulse
@@ -26,7 +27,7 @@ from pyvale.examples.sensopt.thermal_pulse import build_thermal_pulse
 # -----------------------------------------------------------------------
 
 plate: io.SimData = build_thermal_pulse()
-sites: npt.NDArray[np.float64] = sens.gen_pos_grid_inside(
+sites: npt.NDArray[np.float64] = geom.gen_pos_grid_inside(
     num_sensors=(5, 4, 1), x_lims=(0.0, 10.0), y_lims=(0.0, 7.5), z_lims=(0.0, 0.0)
 )
 target_times = cast(npt.NDArray[np.float64], plate.time)
@@ -39,7 +40,7 @@ schedules = tuple(
 array_field = sens.FieldScalar(
     plate,
     comp_key="temperature",
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
 )
 array: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=sens.SensorData(positions=sites[:3]),

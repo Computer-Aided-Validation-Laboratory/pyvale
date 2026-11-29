@@ -9,9 +9,10 @@ from typing import cast
 import numpy as np
 import pyvista as pv
 
-from pyvale.dataio.meshconv import enforce_mesh_convention
+import pyvale.geomops as _geom
 from pyvale.dataio.simdata import SimData
-from pyvale.sensorsim.enums import EDim, ETimeInterp
+from pyvale.geomops.meshconv import enforce_mesh_convention
+from pyvale.sensorsim.enums import ETimeInterp
 from pyvale.sensorsim.fieldconverter import simdata_to_pyvista_interp
 from pyvale.sensorsim.fieldsamplerinterface import IFieldSampler, interp_to_sample_time
 
@@ -36,7 +37,7 @@ class FieldInterpMesh(IFieldSampler):
         self,
         sim_data: SimData,
         comp_keys: tuple[str, ...],
-        spatial_dims: EDim,
+        spatial_dims: _geom.EDim,
         *,
         time_interp: ETimeInterp = ETimeInterp.LINEAR,
     ) -> None:
@@ -49,7 +50,7 @@ class FieldInterpMesh(IFieldSampler):
         comp_keys : tuple[str,...]
             Tuple of string keys for the components of the field(s) to be
             interpolated.
-        spatial_dims : EDim
+        spatial_dims : _geom.EDim
             Enumeration used to determine the number of spatial dimensions of
             the simulation to determine the underlying element types in the
             mesh.

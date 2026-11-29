@@ -21,6 +21,7 @@ import numpy as np
 import scipy
 
 import pyvale.data as dataset
+import pyvale.geomops as geom
 import pyvale.mooseherder as mh
 import pyvale.sensorsim as sens
 
@@ -105,7 +106,7 @@ def main() -> None:
     nominal = mh.ExodusLoader(nominal_path).load_all_sim_data()
     perturbed = mh.ExodusLoader(perturbed_path).load_all_sim_data()
     for simulation in (nominal, perturbed):
-        sens.scale_length_units(1000.0, simulation, disp_keys=("disp_x", "disp_y"))
+        geom.scale_length_units(1000.0, simulation, disp_keys=("disp_x", "disp_y"))
 
     x = np.linspace(10.0, 90.0, 4)
     y = np.linspace(10.0, 40.0, 3)
@@ -117,7 +118,7 @@ def main() -> None:
     temp_field = sens.FieldScalar(
         nominal,
         comp_key="temperature",
-        spatial_dims=sens.EDim.TWOD,
+        spatial_dims=geom.EDim.TWOD,
     )
     temp = sens.SensorsPoint(
         sensor_data=sensor_data,
@@ -128,7 +129,7 @@ def main() -> None:
         nominal,
         norm_comp_keys=("strain_xx", "strain_yy"),
         dev_comp_keys=("strain_xy",),
-        spatial_dims=sens.EDim.TWOD,
+        spatial_dims=geom.EDim.TWOD,
     )
     strain = sens.SensorsPoint(
         sensor_data=sensor_data,

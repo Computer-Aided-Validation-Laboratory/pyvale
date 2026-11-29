@@ -14,6 +14,7 @@ import numpy.typing as npt
 import pytest
 from scipy.spatial.transform import Rotation
 
+import pyvale.geomops as geom
 import pyvale.sensorsim as sens
 
 
@@ -31,7 +32,7 @@ def test_field_and_channel_errors_act_on_reported_readings(
     sampler = sens.FieldSampleAnalytic(
         evaluate=evaluate_vector, default_times=np.array([0.0, 1.0]), num_components=2
     )
-    field = sens.FieldVector(sampler, ("x", "y"), sens.EDim.TWOD)
+    field = sens.FieldVector(sampler, ("x", "y"), geom.EDim.TWOD)
     data = sens.SensorData(positions=np.zeros((2, 3)))
     array = sens.SensorsPoint(
         data,
@@ -103,7 +104,7 @@ def test_three_dimensional_tensor_invariants_are_rotation_invariant() -> None:
         bounds=sens.FieldSampleBounds(x=(0.0, 1.0)),
     )
     field = sens.FieldTensor(
-        sampler, ("xx", "yy", "zz"), ("xy", "xz", "yz"), sens.EDim.THREED
+        sampler, ("xx", "yy", "zz"), ("xy", "xz", "yz"), geom.EDim.THREED
     )
     data = sens.SensorData(
         positions=np.array([[0.0, 0.0, 0.0], [0.5, 0.0, 0.0], [2.0, 0.0, 0.0]]),
@@ -151,7 +152,7 @@ def test_planar_principal_channels_and_grouped_errors() -> None:
     sampler = sens.FieldSampleAnalytic(
         evaluate=evaluate_planar_tensor, default_times=np.array([0.0]), num_components=3
     )
-    field = sens.FieldTensor(sampler, ("xx", "yy"), ("xy",), sens.EDim.TWOD)
+    field = sens.FieldTensor(sampler, ("xx", "yy"), ("xy",), geom.EDim.TWOD)
     array = sens.SensorsPoint(
         sens.SensorData(positions=np.zeros((1, 3))),
         field,
@@ -195,7 +196,7 @@ def test_scoped_errors_validate_channel_selectors(
     sampler = sens.FieldSampleAnalytic(
         evaluate=evaluate_vector, default_times=np.array([0.0]), num_components=2
     )
-    field = sens.FieldVector(sampler, ("x", "y"), sens.EDim.TWOD)
+    field = sens.FieldVector(sampler, ("x", "y"), geom.EDim.TWOD)
     array = sens.SensorsPoint(
         sens.SensorData(positions=np.zeros((1, 3))),
         field,
@@ -211,7 +212,7 @@ def test_scoped_and_global_errors_follow_chain_order() -> None:
     sampler = sens.FieldSampleAnalytic(
         evaluate=evaluate_vector, default_times=np.array([0.0]), num_components=2
     )
-    field = sens.FieldVector(sampler, ("x", "y"), sens.EDim.TWOD)
+    field = sens.FieldVector(sampler, ("x", "y"), geom.EDim.TWOD)
     array = sens.SensorsPoint(
         sens.SensorData(positions=np.zeros((1, 3))),
         field,

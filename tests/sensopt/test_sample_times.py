@@ -14,6 +14,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+import pyvale.geomops as geom
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
 from pyvale.verif.analyticsimdatafactory import scalar_linear_2d
@@ -63,7 +64,7 @@ def test_joint_search_against_independent_position_times_product() -> None:
     array_field = sens.FieldScalar(
         sim_data,
         comp_key="temperature",
-        spatial_dims=sens.EDim.TWOD,
+        spatial_dims=geom.EDim.TWOD,
     )
     array = sens.SensorsPoint(
         sensor_data=sens.SensorData(positions=sites[:2]),

@@ -18,14 +18,17 @@ as well as the sensor simulation workflow.
 
 import time
 from pathlib import Path
-import numpy as np
+
 import matplotlib.pyplot as plt
+import numpy as np
+
+import pyvale.data as dataset
+import pyvale.dataio as io
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 
 # pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
-import pyvale.mooseherder as mh
-import pyvale.data as dataset
 
 #%%
 # 1. Load physics simulation data
@@ -42,7 +45,7 @@ sim_data_dict: dict[str,io.SimData] = {}
 for ss,kk in zip(sim_paths,sim_keys):
     sim_data: io.SimData = mh.ExodusLoader(ss).load_all_sim_data()
 
-    sim_data: io.SimData = sens.scale_length_units(scale=1000.0,
+    sim_data: io.SimData = geom.scale_length_units(scale=1000.0,
                                                    sim_data=sim_data,
                                                    disp_keys=disp_keys)
     sim_data_dict[kk] = sim_data
@@ -58,7 +61,7 @@ for ss,kk in zip(sim_paths,sim_keys):
 
 sample_times = np.linspace(0.0,np.max(sim_data.time),50)
 
-temp_sens_pos: np.ndarray = sens.gen_pos_grid_inside(num_sensors=(1,4,1),
+temp_sens_pos: np.ndarray = geom.gen_pos_grid_inside(num_sensors=(1,4,1),
                                                      x_lims=(12.5,12.5),
                                                      y_lims=(0.0,33.0),
                                                      z_lims=(0.0,12.0))
@@ -69,7 +72,7 @@ temp_sens_data = sens.SensorData(positions=temp_sens_pos,
 temp_sens_field = sens.FieldScalar(
     sim_data,
     comp_key="temperature",
-    spatial_dims=sens.EDim.THREED,
+    spatial_dims=geom.EDim.THREED,
 )
 temp_sens: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=temp_sens_data,
@@ -102,7 +105,7 @@ temp_sens.set_error_chain(temp_err_chain)
 # 2.3 Build tensor field sensor array
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-strain_sens_pos: np.ndarray = sens.gen_pos_grid_inside(num_sensors=(1,4,1),
+strain_sens_pos: np.ndarray = geom.gen_pos_grid_inside(num_sensors=(1,4,1),
                                                        x_lims=(9.4,9.4),
                                                        y_lims=(0.0,33.0),
                                                        z_lims=(12.0,12.0))
@@ -114,12 +117,12 @@ strain_sens_field = sens.FieldTensor(
     sim_data,
     norm_comp_keys=strain_norm_keys,
     dev_comp_keys=strain_dev_keys,
-    spatial_dims=sens.EDim.THREED,
+    spatial_dims=geom.EDim.THREED,
 )
 strain_sens: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=strain_sens_data,
     field=strain_sens_field,
-    descriptor=sens.DescriptorFactory.strain(sens.EDim.THREED),
+    descriptor=sens.DescriptorFactory.strain(geom.EDim.THREED),
 )
 
 #%%
@@ -339,7 +342,7 @@ for key_sim in sim_data_dict:
             comp_ind=ii,
             sens_key="strain",
             sim_key=key_sim,
-            descriptor=sens.DescriptorFactory.strain(sens.EDim.THREED)
+            descriptor=sens.DescriptorFactory.strain(geom.EDim.THREED)
         )
 
         save_fig: Path = (output_path

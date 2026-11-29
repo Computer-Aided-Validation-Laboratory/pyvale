@@ -21,6 +21,7 @@ import numpy as np
 
 import pyvale.data as dataset
 import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.mooseherder as mh
 import pyvale.sensorsim as sens
 import pyvale.validation as vl
@@ -87,7 +88,7 @@ sens_coords = np.array(
     ]
 )  # (6 points, 3 Cartesian coordinates), mm
 
-sens.scale_length_units(
+geom.scale_length_units(
     1000.0, list(sims.values()), disp_keys=("disp_x", "disp_y", "disp_z")
 )
 
@@ -103,7 +104,7 @@ strain_sensors_field = sens.FieldTensor(
     exp_sim,
     norm_comp_keys=strain_norm_keys,
     dev_comp_keys=strain_dev_keys,
-    spatial_dims=sens.EDim.THREED,
+    spatial_dims=geom.EDim.THREED,
 )
 strain_sensors: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=sensor_data,
@@ -149,7 +150,7 @@ observables = {
 }
 
 strain_field = sens.FieldTensor(
-    nominal_sim, strain_norm_keys, strain_dev_keys, sens.EDim.THREED
+    nominal_sim, strain_norm_keys, strain_dev_keys, geom.EDim.THREED
 )
 
 model: dict[str, vl.ValidArray] = vl.sample_sim_sweep_for_valid(

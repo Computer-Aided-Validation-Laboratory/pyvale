@@ -16,14 +16,17 @@ of the 6 faces of the cube.
 """
 
 from pathlib import Path
-import numpy as np
+
 import matplotlib.pyplot as plt
+import numpy as np
+
+import pyvale.data as dataset
+import pyvale.dataio as io
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 
 # pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
-import pyvale.mooseherder as mh
-import pyvale.data as dataset
 
 #%%
 # 1. Load physics simulation data
@@ -33,7 +36,7 @@ data_path: Path = dataset.element_case_output_path(dataset.EElemTest.HEX20)
 sim_data: io.SimData = mh.ExodusLoader(data_path).load_all_sim_data()
 
 disp_keys = ("disp_x","disp_y","disp_z")
-sim_data: io.SimData = sens.scale_length_units(scale=1000.0,
+sim_data: io.SimData = geom.scale_length_units(scale=1000.0,
                                                sim_data=sim_data,
                                                disp_keys=disp_keys)
 
@@ -58,7 +61,7 @@ sens_data = sens.SensorData(positions=sensor_positions,
 sens_array_field = sens.FieldVector(
     sim_data,
     comp_keys=disp_keys,
-    spatial_dims=sens.EDim.THREED,
+    spatial_dims=geom.EDim.THREED,
 )
 sens_array: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=sens_data,

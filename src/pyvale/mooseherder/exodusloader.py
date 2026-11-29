@@ -27,8 +27,8 @@ from pathlib import Path
 import netCDF4 as nc
 import numpy as np
 
-from pyvale.dataio.meshconv import enforce_mesh_convention
 from pyvale.dataio.simdata import SimData, SimLoadConfig
+from pyvale.geomops.meshconv import enforce_mesh_convention
 from pyvale.mooseherder.outputloader import IOutputLoader
 
 

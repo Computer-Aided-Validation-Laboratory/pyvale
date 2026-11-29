@@ -11,8 +11,9 @@ import numpy as np
 import pyvista as pv
 from scipy.spatial.transform import Rotation
 
+import pyvale.geomops as _geom
 from pyvale.dataio.simdata import SimData
-from pyvale.sensorsim.enums import EDim, ETimeInterp
+from pyvale.sensorsim.enums import ETimeInterp
 from pyvale.sensorsim.fieldinterpmesh import FieldInterpMesh
 from pyvale.sensorsim.fieldinterppoints import FieldInterpPoints
 from pyvale.sensorsim.fieldsamplerinterface import IFieldSampler
@@ -33,7 +34,7 @@ class IField(ABC):
         """Return the sampler used to evaluate the world-frame field."""
 
     @abstractmethod
-    def get_spatial_dims(self) -> EDim:
+    def get_spatial_dims(self) -> _geom.EDim:
         """Return the spatial dimensions used by the field."""
 
     @abstractmethod
@@ -136,7 +137,7 @@ class IField(ABC):
 def _bind_field_source(
     source: SimData | IFieldSampler,
     comp_keys: tuple[str, ...],
-    spatial_dims: EDim,
+    spatial_dims: _geom.EDim,
     *,
     time_interp: ETimeInterp | None = None,
 ) -> IFieldSampler:
@@ -178,7 +179,7 @@ def build_sim_data_sampler(
     sim_data: SimData,
     *,
     comp_keys: tuple[str, ...],
-    spatial_dims: EDim,
+    spatial_dims: _geom.EDim,
     time_interp: ETimeInterp = ETimeInterp.LINEAR,
 ) -> IFieldSampler:
     """Construct a sampler for the requested components of a simulation."""

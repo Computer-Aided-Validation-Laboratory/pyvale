@@ -21,6 +21,7 @@ import pyvista as pv
 
 import pyvale.data as dataset
 import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.mooseherder as mh
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
@@ -35,15 +36,15 @@ output_path.mkdir(parents=True, exist_ok=True)
 
 data_path: Path = dataset.thermomechanical_2d_experiment_paths()[0]
 sim_data: io.SimData = mh.ExodusLoader(data_path).load_all_sim_data()
-sim_data = sens.scale_length_units(1000.0, sim_data, ("disp_x", "disp_y"))
-dimensions: dict[str, tuple[float, float]] = sens.get_sim_dims(sim_data)
-sites: np.ndarray = sens.gen_pos_grid_inside(
+sim_data = geom.scale_length_units(1000.0, sim_data, ("disp_x", "disp_y"))
+dimensions: dict[str, tuple[float, float]] = geom.get_sim_dims(sim_data)
+sites: np.ndarray = geom.gen_pos_grid_inside(
     num_sensors=(4, 3, 1),
     x_lims=dimensions["x"],
     y_lims=dimensions["y"],
     z_lims=dimensions["z"],
 )
-sites = opt.filter_sensor_sites_in_mesh(sites, sim_data)
+sites = geom.filter_points_in_mesh(sites, sim_data)
 temperature_key: str = "temperature"
 nodal_fields: dict[str, np.ndarray] = cast(dict[str, np.ndarray], sim_data.node_vars)
 
@@ -58,7 +59,7 @@ for sensor_key, bias in biases.items():
     array_field = sens.FieldScalar(
         sim_data,
         comp_key=temperature_key,
-        spatial_dims=sens.EDim.TWOD,
+        spatial_dims=geom.EDim.TWOD,
     )
     array: sens.SensorsPoint = sens.SensorsPoint(
         sensor_data=sens.SensorData(positions=sites[:2]),

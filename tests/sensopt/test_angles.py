@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
 
+import pyvale.geomops as geom
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
 from pyvale.sensoropt.optimiser import OptDiscrete
@@ -69,7 +70,7 @@ def test_each_sensor_can_select_an_angle_at_a_distinct_site(
     sampler = sens.FieldSampleAnalytic(
         evaluate=evaluate_vector, default_times=times, num_components=2
     )
-    field = sens.FieldVector(sampler, ("x", "y"), sens.EDim.TWOD)
+    field = sens.FieldVector(sampler, ("x", "y"), geom.EDim.TWOD)
     sites = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
     array = sens.SensorsPoint(sens.SensorData(positions=sites), field, channels=("x",))
     candidates = tuple(Rotation.from_euler("z", [[0.0], [90.0]], degrees=True))
@@ -165,7 +166,7 @@ def test_invalid_angle_domains_fail_before_search(
     sampler = sens.FieldSampleAnalytic(
         evaluate=evaluate_vector, default_times=np.array([1.0]), num_components=2
     )
-    field = sens.FieldVector(sampler, ("x", "y"), sens.EDim.TWOD)
+    field = sens.FieldVector(sampler, ("x", "y"), geom.EDim.TWOD)
     array = sens.SensorsPoint(sens.SensorData(positions=np.zeros((1, 3))), field)
     engine = opt.SensorOptEngine(
         sensor_arrays={"g": array},

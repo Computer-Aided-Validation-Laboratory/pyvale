@@ -24,14 +24,16 @@ mesh-free interpolation.
 
 import copy
 import time
+
 import numpy as np
+
+import pyvale.dataio as io
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 
 # pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.mooseherder as mh
-import pyvale.dataio as io
 import pyvale.verif as verif
-
 
 #%%
 # 1. Create analytic simulation data
@@ -62,8 +64,8 @@ sim_data_nomesh.connect = None
 # sample times and use our sensor positions and sample times to create our
 # `SensorData` object.
 
-sim_dims = sens.simtools.get_sim_dims(sim_data)
-sens_pos = sens.gen_pos_grid_inside(num_sensors=(4,2,1),
+sim_dims = geom.get_sim_dims(sim_data)
+sens_pos = geom.gen_pos_grid_inside(num_sensors=(4,2,1),
                                         x_lims=sim_dims["x"],
                                         y_lims=sim_dims["y"],
                                         z_lims=(0.0,0.0))
@@ -90,7 +92,7 @@ start_time = time.perf_counter()
 tc_array_field = sens.FieldScalar(
     sim_data,
     comp_key="temperature",
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
 )
 tc_array: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=sens_data,
@@ -104,7 +106,7 @@ start_time = time.perf_counter()
 tc_array_nomesh_field = sens.FieldScalar(
     sim_data_nomesh,
     comp_key="temperature",
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
 )
 tc_array_nomesh: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=sens_data,

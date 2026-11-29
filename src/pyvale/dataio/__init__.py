@@ -19,22 +19,6 @@ from .loadtools import (
                            load_txt_file,
                            str_to_path,
 )
-from .meshconv import (
-                           ELEMENT_SPECS,
-                           ELEMENT_SYMMETRIES,
-                           EElementType,
-                           ElementSpec,
-                           MeshCheckCode,
-                           MeshConvCheck,
-                           MeshConvention,
-                           MeshConvErr,
-                           check_mesh_convention,
-                           enforce_mesh_convention,
-                           extract_surf_between,
-                           extract_surf_mesh,
-                           is_mesh_2d,
-                           is_volume_mesh,
-)
 from .meshloader import MeshLoader
 from .pointsensloader import PointSensLoader
 from .simdata import EMeshType, SimData, SimLoadConfig
@@ -47,10 +31,9 @@ from .simsaver import (
                            save_array,
                            save_sim_data_to_arrays,
 )
-
 from .tensortools import (
-    EStrainShear,
-    assemble_strain_tensor,
-    calc_equivalent_strain,
-    calc_principal_strains,
+                           EStrainShear,
+                           assemble_strain_tensor,
+                           calc_equivalent_strain,
+                           calc_principal_strains,
 )

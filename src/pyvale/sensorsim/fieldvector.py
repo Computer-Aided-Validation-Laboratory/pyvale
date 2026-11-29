@@ -10,10 +10,10 @@ import numpy as np
 import pyvista as pv
 from scipy.spatial.transform import Rotation
 
+import pyvale.geomops as _geom
 from pyvale.dataio.simdata import SimData
-from pyvale.sensorsim.enums import EDim, ETimeInterp
+from pyvale.sensorsim.enums import ETimeInterp
 from pyvale.sensorsim.field import IField, _bind_field_source, _get_sampler_sim_data
-from pyvale.sensorsim.fieldconverter import simdata_to_pyvista_vis
 from pyvale.sensorsim.fieldsamplerinterface import IFieldSampler
 from pyvale.sensorsim.fieldtransform import (
     transform_vector_2d,
@@ -43,7 +43,7 @@ class FieldVector(IField):
         self,
         field_source: SimData | IFieldSampler,
         comp_keys: tuple[str, ...],
-        spatial_dims: EDim,
+        spatial_dims: _geom.EDim,
         *,
         time_interp: ETimeInterp | None = None,
     ) -> None:
@@ -56,7 +56,7 @@ class FieldVector(IField):
             String keys to the vector field component in the `SimData` nodal
             variables dictionary. For displacement in 2D: ('disp_x','disp_y')
             and ('disp_x','disp_y','disp_z').
-        spatial_dims : EDim
+        spatial_dims : _geom.EDim
             Number of spatial dimensions (TWOD or THREED) used for identifying
             element types. If point cloud data then set to the number of
             dimensions of the problem as 2D triangulation is much faster than
@@ -83,7 +83,7 @@ class FieldVector(IField):
             spatial_dims=self._spatial_dims,
         )
 
-    def get_spatial_dims(self) -> EDim:
+    def get_spatial_dims(self) -> _geom.EDim:
         return self._spatial_dims
 
     def get_sampler(self) -> IFieldSampler:
@@ -97,7 +97,7 @@ class FieldVector(IField):
 
     def get_visualiser(self) -> pv.UnstructuredGrid | pv.PolyData:
         if self._visualiser is None:
-            self._visualiser = simdata_to_pyvista_vis(
+            self._visualiser = _geom.simdata_to_pyvista_vis(
                 self.get_sim_data(), self._spatial_dims
             )
         return self._visualiser
@@ -131,7 +131,7 @@ class FieldVector(IField):
             rmat = angles[0].as_matrix().T
 
             # TODO: assumes 2D in the x-y plane
-            if self._spatial_dims == EDim.TWOD:
+            if self._spatial_dims == _geom.EDim.TWOD:
                 rmat = rmat[:2, :2]
                 field_data = transform_vector_2d_batch(rmat, field_data)
             else:
@@ -140,7 +140,7 @@ class FieldVector(IField):
         else:  # Need to rotate each sensor using individual rotation = loop :(
             field_data = field_data.copy()
             # TODO: assumes 2D in the x-y plane
-            if self._spatial_dims == EDim.TWOD:
+            if self._spatial_dims == _geom.EDim.TWOD:
                 for ii, rr in enumerate(angles):
                     rmat = rr.as_matrix().T
                     rmat = rmat[:2, :2]

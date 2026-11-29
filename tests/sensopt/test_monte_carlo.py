@@ -14,9 +14,11 @@ import numpy as np
 import pytest
 
 import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
 from pyvale.verif import pointsensscalar
+from pyvale.verif.analyticsimdatafactory import scalar_linear_2d
 
 
 def test_named_reduction_order_and_weights() -> None:
@@ -39,7 +41,7 @@ def constant_field_setup() -> tuple[io.SimData, sens.SensorsPoint, opt.DesignSpa
     plate = pointsensscalar.simdata_2d_analytic()
     sites = np.array([[0.25, 0.25, 0.0], [0.5, 0.5, 0.0]])
     array = pointsensscalar.sens_array_noerrs(
-        plate, sens.SensorData(positions=sites), sens.EDim.TWOD
+        plate, sens.SensorData(positions=sites), geom.EDim.TWOD
     )
     design = opt.DesignSpace(
         positions={"temperature": sites},
@@ -202,7 +204,7 @@ def test_dual_blob_examples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert all(result.success for result in results.values())
     np.testing.assert_allclose(
         [result.objective_values[0] for result in results.values()],
-        [2.189585, 2.180162, 1.897222, 1.781270],
+        [2.198367, 2.183062, 1.907207, 1.795491],
         atol=1e-6,
     )
     for key in results:
@@ -211,7 +213,7 @@ def test_dual_blob_examples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert all(result.success for result in library_results.values())
     np.testing.assert_allclose(
         [result.objective_values[0] for result in library_results.values()],
-        [2.188426, 2.128307],
+        [2.101970, 2.146641],
         atol=1e-6,
     )
     for key in library_results:
@@ -226,7 +228,7 @@ def test_dual_blob_examples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
             quality_results[key].objective_values.item()
             for key in ("mean_error", "tail_error")
         ],
-        [0.4804, 0.6575],
+        [0.4795, 0.6670],
         rtol=0.0,
         atol=0.00005,
     )
@@ -241,10 +243,44 @@ def test_dual_blob_examples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert set(sampled["validation_scores"]) == set(opt.ESampling)
     np.testing.assert_allclose(
         [sampled["validation_scores"][mode] for mode in opt.ESampling],
-        [2.417068, 2.455619],
+        [2.456192, 2.407755],
         atol=1e-6,
     )
     for mode, result in sampled["results"].items():
         assert result.success
         assert np.isfinite(sampled["validation_scores"][mode])
         assert (sampled["output_path"] / f"{mode.name.lower()}.png").stat().st_size > 0
+
+
+def test_candidate_measurement_streams_survive_reordered_site_evaluation() -> None:
+    sim, _ = scalar_linear_2d()
+    field = sens.FieldScalar(sim, "temperature", geom.EDim.TWOD)
+    sites = np.array([[1.0, 1.0, 0.0], [2.0, 2.0, 0.0], [3.0, 3.0, 0.0]])
+    array = sens.SensorsPoint(sens.SensorData(positions=sites[:1]), field)
+    array.set_error_chain([sens.ErrRandGen(sens.GenNormal(seed=1))])
+    engine = opt.SensorOptEngine(
+        sensor_arrays={"temperature": array},
+        design_space=opt.DesignSpace(
+            positions={"temperature": sites},
+            position_axes={"temperature": opt.EDesignAxis.DISC},
+        ),
+        optimiser=opt.OptExhaustive(num_sensors=1),
+        objectives=(
+            opt.ObjSpec(
+                objective=opt.ObjMeasErr(sensor_keys=("temperature",)),
+                eval_strat=opt.EvalStrat(
+                    reductions=(opt.EvalMean(axis=opt.EEvalAxis.VIRTUAL_EXP),)
+                ),
+            ),
+        ),
+        num_virtual_exps=3,
+        seed=8,
+    )
+    first = engine.optimise()
+    engine.design_space.positions = {"temperature": sites[::-1]}
+    second = engine.optimise()
+    np.testing.assert_array_equal(first.objective_values, second.objective_values)
+    np.testing.assert_array_equal(
+        first.sensor_data["temperature"].positions,
+        second.sensor_data["temperature"].positions,
+    )

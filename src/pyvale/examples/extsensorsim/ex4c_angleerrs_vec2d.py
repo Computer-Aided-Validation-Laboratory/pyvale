@@ -16,16 +16,18 @@ to the case with no rotation.
 """
 
 from pathlib import Path
-import numpy as np
+
 import matplotlib.pyplot as plt
+import numpy as np
 from scipy.spatial.transform import Rotation
+
+import pyvale.data as dataset
+import pyvale.dataio as io
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 
 # pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
-import pyvale.mooseherder as mh
-import pyvale.data as dataset
-
 
 #%%
 # 1. Load physics simulation data
@@ -41,8 +43,8 @@ strain_keys = ("strain_xx","strain_yy","strain_xy")
 # 2. Build virtual sensor arrays
 # --------------------------------
 
-sim_dims: dict[str,tuple[float,float]] = sens.simtools.get_sim_dims(sim_data)
-sens_pos: np.ndarray = sens.gen_pos_grid_inside(num_sensors=(2,2,1),
+sim_dims: dict[str,tuple[float,float]] = geom.get_sim_dims(sim_data)
+sens_pos: np.ndarray = geom.gen_pos_grid_inside(num_sensors=(2,2,1),
                                                 x_lims=sim_dims["x"],
                                                 y_lims=sim_dims["y"],
                                                 z_lims=(0.0,0.0))
@@ -61,7 +63,7 @@ sens_data_norot = sens.SensorData(positions=sens_pos,
 sens_array_norot_field = sens.FieldVector(
     sim_data,
     comp_keys=disp_keys,
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
 )
 sens_array_norot: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=sens_data_norot,
@@ -94,7 +96,7 @@ sens_data_rot = sens.SensorData(positions=sens_pos,
 sens_array_rot_field = sens.FieldVector(
     sim_data,
     comp_keys=disp_keys,
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
 )
 sens_array_rot: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=sens_data_rot,

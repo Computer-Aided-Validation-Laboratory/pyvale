@@ -11,8 +11,10 @@ plots and visualisations for virtual sensor simulations.
 """
 
 from dataclasses import dataclass
+
 import numpy as np
-from pyvale.sensorsim.enums import EDim
+
+import pyvale.geomops as _geom
 
 
 @dataclass(slots=True)
@@ -218,16 +220,16 @@ class DescriptorFactory:
         return descriptor
 
     @staticmethod
-    def strain(spatial_dims: EDim = EDim.THREED) -> SensorDescriptor:
+    def strain(spatial_dims: _geom.EDim = _geom.EDim.THREED) -> SensorDescriptor:
         """Creates a generic strain sensor descriptor. Assumes strain is
         unitless and that the components are xx,yy,xy for 2D and xx,yy,zz,xy,yz,
         xz for 3D.
 
         Parameters
         ----------
-        spatial_dims : EDim, optional
+        spatial_dims : _geom.EDim, optional
             Number of spatial dimensions used for setting the components of the
-            tensor strain field, by default EDim.THREED.
+            tensor strain field, by default _geom.EDim.THREED.
 
         Returns
         -------
@@ -239,7 +241,7 @@ class DescriptorFactory:
                                       units=r"-",
                                       tag="SG")
 
-        if spatial_dims == EDim.TWOD:
+        if spatial_dims == _geom.EDim.TWOD:
             descriptor.components = ("xx","yy","xy")
         else:
             descriptor.components = ("xx","yy","zz","xy","yz","xz")
@@ -247,15 +249,15 @@ class DescriptorFactory:
         return descriptor
 
     @staticmethod
-    def tensor(spatial_dims: EDim = EDim.THREED) -> SensorDescriptor:
+    def tensor(spatial_dims: _geom.EDim = _geom.EDim.THREED) -> SensorDescriptor:
         """Creates a generic tensor field sensor descriptor. Assumes that the 
         components are xx,yy,xy for 2D and xx,yy,zz,xy,yz,xz for 3D.
 
         Parameters
         ----------
-        spatial_dims : EDim, optional
+        spatial_dims : _geom.EDim, optional
             Number of spatial dimensions used for setting the components of the
-            tensor strain field, by default EDim.THREED.
+            tensor strain field, by default _geom.EDim.THREED.
 
         Returns
         -------
@@ -267,7 +269,7 @@ class DescriptorFactory:
                                       units=r"unit",
                                       tag="T")
 
-        if spatial_dims == EDim.TWOD:
+        if spatial_dims == _geom.EDim.TWOD:
             descriptor.components = ("xx","yy","xy")
         else:
             descriptor.components = ("xx","yy","zz","xy","yz","xz")

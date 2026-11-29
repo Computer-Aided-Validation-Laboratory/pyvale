@@ -22,6 +22,7 @@ import numpy.typing as npt
 
 import pyvale.data as dataset
 import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.mooseherder as mh
 import pyvale.sensorsim as sens
 
@@ -30,19 +31,19 @@ import pyvale.sensorsim as sens
 # ------------------------------------------------------
 
 sim_data: io.SimData = mh.ExodusLoader(dataset.thermal_2d_path()).load_all_sim_data()
-sim_data = sens.scale_length_units(1000.0, sim_data)
+sim_data = geom.scale_length_units(1000.0, sim_data)
 native_times = cast(npt.NDArray[np.float64], sim_data.time)
 nodal_fields = cast(dict[str, npt.NDArray[np.float64]], sim_data.node_vars)
 
-limits = sens.get_sim_dims(sim_data)
-positions = sens.gen_pos_grid_inside(
+limits = geom.get_sim_dims(sim_data)
+positions = geom.gen_pos_grid_inside(
     num_sensors=(3, 2, 1),
     x_lims=limits["x"],
     y_lims=limits["y"],
     z_lims=(0.0, 0.0),
 )[:1]
 descriptor = sens.DescriptorFactory.temperature()
-native_field = sens.FieldScalar(sim_data, "temperature", sens.EDim.TWOD)
+native_field = sens.FieldScalar(sim_data, "temperature", geom.EDim.TWOD)
 native_array = sens.SensorsPoint(sens.SensorData(positions=positions), native_field)
 native_trace: npt.NDArray[np.float64] = native_array.get_truth()[0, 0, :]
 
@@ -71,7 +72,7 @@ traces: dict[sens.ETimeInterp, npt.NDArray[np.float64]] = {}
 errors: dict[sens.ETimeInterp, npt.NDArray[np.float64]] = {}
 for method in sens.ETimeInterp:
     field = sens.FieldScalar(
-        coarse_data, "temperature", sens.EDim.TWOD, time_interp=method
+        coarse_data, "temperature", geom.EDim.TWOD, time_interp=method
     )
     thermocouple = sens.SensorsPoint(sensor_data, field, descriptor)
     trace = thermocouple.get_truth()[0, 0, :]

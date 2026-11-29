@@ -21,6 +21,7 @@ import pyvista as pv
 
 import pyvale.data as dataset
 import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.mooseherder as mh
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
@@ -38,15 +39,15 @@ output_path.mkdir(parents=True, exist_ok=True)
 data_path: Path = dataset.thermomechanical_2d_experiment_paths()[0]
 sim_data: io.SimData = mh.ExodusLoader(data_path).load_all_sim_data()
 displacement_components: tuple[str, ...] = ("disp_x", "disp_y")
-sim_data = sens.scale_length_units(1000.0, sim_data, displacement_components)
-dimensions: dict[str, tuple[float, float]] = sens.get_sim_dims(sim_data)
-sites: np.ndarray = sens.gen_pos_grid_inside(
+sim_data = geom.scale_length_units(1000.0, sim_data, displacement_components)
+dimensions: dict[str, tuple[float, float]] = geom.get_sim_dims(sim_data)
+sites: np.ndarray = geom.gen_pos_grid_inside(
     num_sensors=(3, 3, 1),
     x_lims=dimensions["x"],
     y_lims=dimensions["y"],
     z_lims=dimensions["z"],
 )
-sites = opt.filter_sensor_sites_in_mesh(sites, sim_data)
+sites = geom.filter_points_in_mesh(sites, sim_data)
 nodal_fields: dict[str, np.ndarray] = cast(dict[str, np.ndarray], sim_data.node_vars)
 target_positions: np.ndarray = cast(np.ndarray, sim_data.coords)
 
@@ -57,7 +58,7 @@ target_positions: np.ndarray = cast(np.ndarray, sim_data.coords)
 temperature_field = sens.FieldScalar(
     sim_data,
     comp_key="temperature",
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
 )
 temperature: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=sens.SensorData(positions=sites[:2]),
@@ -67,7 +68,7 @@ temperature: sens.SensorsPoint = sens.SensorsPoint(
 displacement_field = sens.FieldVector(
     sim_data,
     comp_keys=displacement_components,
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
 )
 displacement: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=sens.SensorData(positions=sites[:2]),

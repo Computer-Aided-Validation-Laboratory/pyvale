@@ -10,10 +10,10 @@ import numpy as np
 import pyvista as pv
 from scipy.spatial.transform import Rotation
 
+import pyvale.geomops as _geom
 from pyvale.dataio.simdata import SimData
-from pyvale.sensorsim.enums import EDim, ETimeInterp
+from pyvale.sensorsim.enums import ETimeInterp
 from pyvale.sensorsim.field import IField, _bind_field_source, _get_sampler_sim_data
-from pyvale.sensorsim.fieldconverter import simdata_to_pyvista_vis
 from pyvale.sensorsim.fieldsamplerinterface import IFieldSampler
 
 
@@ -37,7 +37,7 @@ class FieldScalar(IField):
         self,
         field_source: SimData | IFieldSampler,
         comp_key: str,
-        spatial_dims: EDim,
+        spatial_dims: _geom.EDim,
         *,
         time_interp: ETimeInterp | None = None,
     ) -> None:
@@ -49,7 +49,7 @@ class FieldScalar(IField):
         comp_key : str
             String key for the scalar field component in the `SimData` nodal
             variables dictionary.
-        spatial_dims : EDim
+        spatial_dims : _geom.EDim
             Number of spatial dimensions (TWOD or THREED) used for identifying
             element types. If point cloud data then set to the number of
             dimensions of the problem as 2D triangulation is much faster than
@@ -77,7 +77,7 @@ class FieldScalar(IField):
             spatial_dims=self._spatial_dims,
         )
 
-    def get_spatial_dims(self) -> EDim:
+    def get_spatial_dims(self) -> _geom.EDim:
         return self._spatial_dims
 
     def get_sampler(self) -> IFieldSampler:
@@ -91,7 +91,7 @@ class FieldScalar(IField):
 
     def get_visualiser(self) -> pv.UnstructuredGrid | pv.PolyData:
         if self._visualiser is None:
-            self._visualiser = simdata_to_pyvista_vis(
+            self._visualiser = _geom.simdata_to_pyvista_vis(
                 self.get_sim_data(), self._spatial_dims
             )
         return self._visualiser

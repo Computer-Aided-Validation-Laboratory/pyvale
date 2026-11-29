@@ -14,6 +14,7 @@ from unittest.mock import patch
 import numpy as np
 import pytest
 
+import pyvale.geomops as geom
 import pyvale.sensorsim as sens
 from pyvale.verif.analyticsimdatafactory import scalar_linear_2d
 
@@ -54,7 +55,7 @@ def test_cubic_field_interpolates_a_cubic_time_history(use_mesh: bool) -> None:
     field = sens.FieldScalar(
         sim_data,
         "temperature",
-        sens.EDim.TWOD,
+        geom.EDim.TWOD,
         time_interp=sens.ETimeInterp.CUBIC_BSPLINE,
     )
     points = np.array([[1.0, 1.0, 0.0], [2.0, 1.0, 0.0]])
@@ -127,7 +128,7 @@ def test_native_times_bypass_temporal_interpolation(sampler_module: str) -> None
     if sampler_module == "fieldinterppoints":
         sim_data.connect = None
     field = sens.FieldScalar(
-        sim_data, "temperature", sens.EDim.TWOD, time_interp=sens.ETimeInterp.PCHIP
+        sim_data, "temperature", geom.EDim.TWOD, time_interp=sens.ETimeInterp.PCHIP
     )
     positions = np.array([[1.0, 1.0, 0.0]])
     array = sens.SensorsPoint(sens.SensorData(positions=positions), field)

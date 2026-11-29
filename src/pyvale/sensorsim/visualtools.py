@@ -10,18 +10,24 @@ This module contains utility functions used for creating pyvale visualisations.
 
 from copy import deepcopy
 from pathlib import Path
+
 import numpy as np
-import vtk #NOTE: has to be here to fix latex bug in pyvista/vtk
+
 # See: https://github.com/pyvista/pyvista/discussions/2928
 # NOTE: causes output to console to be suppressed unfortunately
 # NOTE: May2025 still needs include but does not suppress console output
 import pyvista as pv
-from pyvale.sensorsim.visualbackend import _configure_windows_headless_backend
-from pyvale.sensorsim.visualopts import (VisOptsSimSensors,
-                                    VisOptsImageSave,
-                                    EImageType,
-                                    VisOptsAnimation,
-                                    EAnimationType)
+import vtk  #NOTE: has to be here to fix latex bug in pyvista/vtk
+
+import pyvale.geomops as _geom
+from pyvale.sensorsim.visualopts import (
+    EAnimationType,
+    EImageType,
+    VisOptsAnimation,
+    VisOptsImageSave,
+    VisOptsSimSensors,
+)
+
 
 def create_pv_plotter(vis_opts: VisOptsSimSensors) -> pv.Plotter:
     """Creates a pyvista plotter based on the input options.
@@ -38,13 +44,12 @@ def create_pv_plotter(vis_opts: VisOptsSimSensors) -> pv.Plotter:
     """
     theme = deepcopy(pv.global_theme)
     theme.font.color = vis_opts.font_colour
-    with _configure_windows_headless_backend(off_screen=not vis_opts.interactive):
-        pv_plot = pv.Plotter(
-            window_size=vis_opts.window_size_px,
-            off_screen=not vis_opts.interactive,
-            theme=theme,
-        )
-    pv_plot.set_background(vis_opts.background_colour)
+    pv_plot = _geom.create_geometry_plotter(
+        window_size=vis_opts.window_size_px,
+        off_screen=not vis_opts.interactive,
+        theme=theme,
+        background=vis_opts.background_colour,
+    )
     pv_plot.add_axes_at_origin(labels_off=True)
     return pv_plot
 

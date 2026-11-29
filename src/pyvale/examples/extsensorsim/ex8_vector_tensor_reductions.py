@@ -20,6 +20,7 @@ import pyvista as pv
 
 import pyvale.data as dataset
 import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.mooseherder as mh
 import pyvale.sensorsim as sens
 
@@ -30,13 +31,13 @@ import pyvale.sensorsim as sens
 data_path: Path = dataset.mechanical_2d_path()
 sim_data: io.SimData = mh.ExodusLoader(data_path).load_all_sim_data()
 displacement_field: sens.FieldVector = sens.FieldVector(
-    sim_data, comp_keys=("disp_x", "disp_y"), spatial_dims=sens.EDim.TWOD
+    sim_data, comp_keys=("disp_x", "disp_y"), spatial_dims=geom.EDim.TWOD
 )
 strain_field: sens.FieldTensor = sens.FieldTensor(
     sim_data,
     norm_comp_keys=("strain_xx", "strain_yy"),
     dev_comp_keys=("strain_xy",),
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
 )
 
 # %%
@@ -85,7 +86,7 @@ strain_data = sens.SensorData(
 strain_sensors = sens.SensorsPoint(
     strain_data,
     strain_field,
-    sens.DescriptorFactory.strain(sens.EDim.TWOD),
+    sens.DescriptorFactory.strain(geom.EDim.TWOD),
     channels=(
         "strain_yy",
         sens.ETensReduce.PRINCIPAL_MAX,

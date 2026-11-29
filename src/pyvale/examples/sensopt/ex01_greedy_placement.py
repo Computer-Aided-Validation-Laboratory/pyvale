@@ -20,6 +20,7 @@ import pyvista as pv
 # pyvale imports
 import pyvale.data as dataset
 import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.mooseherder as mh
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
@@ -44,19 +45,19 @@ strain_key: str = "strain_yy"
 # 2. Build virtual sensor arrays
 # ------------------------------
 
-sim_dims: dict[str, tuple[float, float]] = sens.get_sim_dims(sim_data)
-sites: np.ndarray = sens.gen_pos_grid_inside(
+sim_dims: dict[str, tuple[float, float]] = geom.get_sim_dims(sim_data)
+sites: np.ndarray = geom.gen_pos_grid_inside(
     num_sensors=(14, 18, 1),
     x_lims=sim_dims["x"],
     y_lims=sim_dims["y"],
     z_lims=sim_dims["z"],
 )
-sites = opt.filter_sensor_sites_in_mesh(sites, sim_data)
+sites = geom.filter_points_in_mesh(sites, sim_data)
 strain_data: sens.SensorData = sens.SensorData(positions=sites[:5])
 strain_field = sens.FieldScalar(
     sim_data,
     comp_key=strain_key,
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
 )
 strain: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=strain_data,

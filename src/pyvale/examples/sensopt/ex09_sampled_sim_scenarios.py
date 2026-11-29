@@ -19,6 +19,7 @@ import numpy as np
 import numpy.typing as npt
 
 import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
 from pyvale.examples.sensopt.dual_blob import (
@@ -59,7 +60,7 @@ mesh, _ = scalar_linear_2d()
 coords = cast(npt.NDArray[np.float64], mesh.coords)
 plate_lengths: tuple[float, float] = (10.0, 7.5)
 nominal: io.SimData = build_dual_blob_case(mesh, peak=(3.5, 5.0), trough=(7.5, 2.0))
-sites: np.ndarray = sens.gen_pos_grid_inside(
+sites: np.ndarray = geom.gen_pos_grid_inside(
     num_sensors=(6, 4, 1),
     x_lims=(0.0, plate_lengths[0]),
     y_lims=(0.0, plate_lengths[1]),
@@ -68,7 +69,7 @@ sites: np.ndarray = sens.gen_pos_grid_inside(
 array_field = sens.FieldScalar(
     nominal,
     comp_key="temperature",
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
 )
 array: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=sens.SensorData(positions=sites[:3]),

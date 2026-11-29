@@ -9,6 +9,7 @@
 import numpy as np
 import pytest
 
+import pyvale.geomops as geom
 import pyvale.sensorsim as sens
 
 
@@ -27,7 +28,7 @@ def test_offset_gain_and_random_error_accounting(
     sampler = sens.FieldSampleAnalytic(
         evaluate=evaluate_affine_field, default_times=np.array([0.0]), num_components=1
     )
-    field = sens.FieldScalar(sampler, "temperature", sens.EDim.TWOD)
+    field = sens.FieldScalar(sampler, "temperature", geom.EDim.TWOD)
     array = sens.SensorsPoint(sens.SensorData(positions=np.zeros((2, 3))), field)
     array.set_error_chain(
         [
@@ -56,7 +57,7 @@ def test_field_error_matches_known_position_and_time_offsets() -> None:
     sampler = sens.FieldSampleAnalytic(
         evaluate=evaluate_affine_field, default_times=times, num_components=1
     )
-    field = sens.FieldScalar(sampler, "temperature", sens.EDim.TWOD)
+    field = sens.FieldScalar(sampler, "temperature", geom.EDim.TWOD)
     array = sens.SensorsPoint(
         sens.SensorData(positions=np.zeros((2, 3)), sample_times=times), field
     )

@@ -3,6 +3,7 @@
 import numpy as np
 import pytest
 
+import pyvale.geomops as geom
 import pyvale.sensorsim as sens
 from pyvale.dataio import SimData
 
@@ -20,7 +21,7 @@ def test_scale_length_units_accepts_simulation_list() -> None:
     ]
 
     assert (
-        sens.scale_length_units(1000.0, simulations, disp_keys=("disp_x",))
+        geom.scale_length_units(1000.0, simulations, disp_keys=("disp_x",))
         is simulations
     )
     for simulation, expected in zip(simulations, (1000.0, 2000.0), strict=True):

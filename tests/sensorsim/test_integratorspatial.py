@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
 
+import pyvale.geomops as geom
 import pyvale.sensorsim as sens
 
 
@@ -27,7 +28,7 @@ def test_quadrature_matches_rotated_rectangle_mean(
     sampler = sens.FieldSampleAnalytic(
         evaluate=evaluate_quadratic_field, default_times=times, num_components=1
     )
-    field = sens.FieldScalar(sampler, "temperature", sens.EDim.TWOD)
+    field = sens.FieldScalar(sampler, "temperature", geom.EDim.TWOD)
     width, height = 4.0, 2.0
     sensor_data = sens.SensorData(
         positions=np.array([[0.0, 0.0, 0.0], [3.0, 1.0, 0.0]]),
@@ -46,7 +47,7 @@ def test_one_footprint_rotation_applies_to_all_sensors() -> None:
     sampler = sens.FieldSampleAnalytic(
         evaluate=evaluate_quadratic_field, default_times=np.array([0.0]), num_components=1
     )
-    field = sens.FieldScalar(sampler, "temperature", sens.EDim.TWOD)
+    field = sens.FieldScalar(sampler, "temperature", geom.EDim.TWOD)
     rotation = Rotation.from_euler("z", 90, degrees=True)
     positions = np.array([[0.0, 0.0, 0.0], [3.0, 1.0, 0.0]])
     spatial_dims = np.array([4.0, 2.0, 0.0])
@@ -96,13 +97,13 @@ def test_spatial_average_rotates_every_point_into_its_sensor_frame(
         sampler = sens.FieldSampleAnalytic(
             evaluate=evaluate_affine_tensor, default_times=times, num_components=3
         )
-        field = sens.FieldTensor(sampler, ("xx", "yy"), ("xy",), sens.EDim.TWOD)
+        field = sens.FieldTensor(sampler, ("xx", "yy"), ("xy",), geom.EDim.TWOD)
         local_components = np.array([[5.0, 1.0, 2.0], [1.0, 5.0, -2.0]])
     else:
         sampler = sens.FieldSampleAnalytic(
             evaluate=evaluate_affine_vector, default_times=times, num_components=2
         )
-        field = sens.FieldVector(sampler, ("x", "y"), sens.EDim.TWOD)
+        field = sens.FieldVector(sampler, ("x", "y"), geom.EDim.TWOD)
         local_components = np.array([[3.0, 4.0], [4.0, -3.0]])
 
     positions = np.array([[0.0, 0.0, 0.0], [2.0, 1.0, 0.0]])

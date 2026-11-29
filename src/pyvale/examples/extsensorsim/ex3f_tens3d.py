@@ -18,15 +18,18 @@ as well as the sensor simulation workflow.
 """
 
 from pathlib import Path
-import numpy as np
+
 import matplotlib.pyplot as plt
+import numpy as np
 from scipy.spatial.transform import Rotation
+
+import pyvale.data as dataset
+import pyvale.dataio as io
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 
 # pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
-import pyvale.mooseherder as mh
-import pyvale.data as dataset
 
 #%%
 # 1. Load physics simulation data
@@ -39,7 +42,7 @@ disp_keys = ("disp_x","disp_y","disp_z")
 norm_comp_keys = ("strain_xx","strain_yy","strain_zz")
 dev_comp_keys = ("strain_xy", "strain_xz", "strain_yz")
 
-sim_data: io.SimData = sens.scale_length_units(scale=1000.0,
+sim_data: io.SimData = geom.scale_length_units(scale=1000.0,
                                                sim_data=sim_data,
                                                disp_keys=disp_keys)
 
@@ -79,7 +82,7 @@ sens_array_field = sens.FieldTensor(
     sim_data,
     norm_comp_keys=norm_comp_keys,
     dev_comp_keys=dev_comp_keys,
-    spatial_dims=sens.EDim.THREED,
+    spatial_dims=geom.EDim.THREED,
 )
 sens_array: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=sens_data,

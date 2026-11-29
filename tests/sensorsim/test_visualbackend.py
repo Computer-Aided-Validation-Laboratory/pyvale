@@ -11,7 +11,7 @@ from threading import Event
 
 import pytest
 
-from pyvale.sensorsim.visualbackend import _configure_windows_headless_backend
+from pyvale.geomops.visualbackend import _configure_windows_headless_backend
 
 
 def test_windows_headless_selects_osmesa_and_restores_interactive_backend() -> None:

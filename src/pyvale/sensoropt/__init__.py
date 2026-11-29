@@ -16,7 +16,6 @@ from pyvale.sensoropt.designspace import (
     EDesignAxis,
     IConstrainInp,
     IConstrainOut,
-    filter_sensor_sites_in_mesh,
 )
 from pyvale.sensoropt.engine import OptResult, SensorOptEngine
 from pyvale.sensoropt.evalstrat import (
@@ -175,7 +174,6 @@ __all__ = [
     "SensorOptEngine",
     "SignalReduction",
     "SimSamplerLibrary",
-    "filter_sensor_sites_in_mesh",
     "gen_sample_time_combinations",
     "gen_sample_times_from_freqs",
     "gen_sample_times_from_periods",

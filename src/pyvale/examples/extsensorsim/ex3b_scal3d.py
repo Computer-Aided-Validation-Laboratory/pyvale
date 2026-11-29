@@ -19,15 +19,17 @@ as well as the sensor simulation workflow.
 """
 
 from pathlib import Path
-import numpy as np
+
 import matplotlib.pyplot as plt
+import numpy as np
+
+import pyvale.data as dataset
+import pyvale.dataio as io
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 
 # pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
-import pyvale.mooseherder as mh
-import pyvale.data as dataset
-
 
 #%%
 # 1. Load physics simulation data
@@ -35,7 +37,7 @@ import pyvale.data as dataset
 
 data_path = dataset.thermal_3d_path()
 sim_data = mh.ExodusLoader(data_path).load_all_sim_data()
-sim_data = sens.scale_length_units(scale=1000.0,
+sim_data = geom.scale_length_units(scale=1000.0,
                                    sim_data=sim_data,
                                    disp_keys=None)
 
@@ -43,8 +45,8 @@ sim_data = sens.scale_length_units(scale=1000.0,
 # 2. Build virtual sensor array
 # -----------------------------
 
-sim_dims = sens.simtools.get_sim_dims(sim_data)
-sens_pos: np.ndarray = sens.gen_pos_grid_inside(num_sensors=(1,4,1),
+sim_dims = geom.get_sim_dims(sim_data)
+sens_pos: np.ndarray = geom.gen_pos_grid_inside(num_sensors=(1,4,1),
                                                 x_lims=(12.5,12.5),
                                                 y_lims=sim_dims["y"],
                                                 z_lims=sim_dims["z"])
@@ -63,7 +65,7 @@ descriptor = sens.SensorDescriptor(name="Temperature",
 sens_array_field = sens.FieldScalar(
     sim_data,
     comp_key="temperature",
-    spatial_dims=sens.EDim.THREED,
+    spatial_dims=geom.EDim.THREED,
 )
 sens_array: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=sens_data,

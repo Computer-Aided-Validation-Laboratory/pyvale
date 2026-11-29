@@ -20,6 +20,7 @@ import numpy as np
 import numpy.typing as npt
 
 import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
 from pyvale.examples.sensopt.dual_blob import (
@@ -42,7 +43,7 @@ for key, peak_x in zip(scenario_keys, peak_xs, strict=True):
         mesh, peak=(peak_x, 5.0), trough=(7.5, 2.0)
     )
 
-sites: np.ndarray = sens.gen_pos_grid_inside(
+sites: np.ndarray = geom.gen_pos_grid_inside(
     num_sensors=(5, 3, 1),
     x_lims=(0.0, 10.0),
     y_lims=(0.0, 7.5),
@@ -51,7 +52,7 @@ sites: np.ndarray = sens.gen_pos_grid_inside(
 array_field = sens.FieldScalar(
     sim_scenarios["nominal"],
     comp_key="temperature",
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
 )
 array: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=sens.SensorData(positions=sites[:3]),
@@ -234,7 +235,7 @@ for name, objective in quality_cases.items():
         num_virtual_exps=32,
         objectives=(objective,),
         optimiser=opt.OptExhaustive(num_sensors=1),
-        seed=123,
+        seed=2026,
     ).optimise()
     quality_results[name] = result
     score = result.objective_values.item()

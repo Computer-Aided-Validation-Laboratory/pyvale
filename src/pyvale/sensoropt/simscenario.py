@@ -13,10 +13,10 @@ import numpy as np
 import numpy.typing as npt
 
 from pyvale.dataio.simdata import SimData
+from pyvale.geomops import EDim
 from pyvale.sensoropt.evalstrat import _get_scenario_weights
 from pyvale.sensoropt.objective import EReconRef, IObjFunc, ObjFieldRecon
 from pyvale.sensoropt.sampletimes import _validate_sample_times
-from pyvale.sensorsim.enums import EDim
 from pyvale.sensorsim.fieldscalar import FieldScalar
 from pyvale.sensorsim.sensorarray import ISensorArray
 from pyvale.sensorsim.sensordata import SensorData

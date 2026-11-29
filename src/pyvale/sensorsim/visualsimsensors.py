@@ -9,22 +9,25 @@ This module contains functions for visualising virtual sensors on a simulation
 mesh with simulated fields using pyvista.
 """
 import numpy as np
-import vtk #NOTE: has to be here to fix latex bug in pyvista/vtk
+
 # See: https://github.com/pyvista/pyvista/discussions/2928
 #NOTE: causes output to console to be suppressed unfortunately
 #NOTE: May 2025, the console suppression output is fixed but the vtk import is
 #still required to make latex work.
 import pyvista as pv
+import vtk  #NOTE: has to be here to fix latex bug in pyvista/vtk
 
+import pyvale.geomops as _geom
 from pyvale.dataio.simdata import SimData
-from pyvale.sensorsim.sensorspoint import SensorsPoint
-from pyvale.sensorsim.fieldconverter import (simdata_to_pyvista_vis,
-                                   simdata_to_pyvista_interp)
+from pyvale.sensorsim.fieldconverter import simdata_to_pyvista_interp
 from pyvale.sensorsim.sensordescriptor import SensorDescriptor
-from pyvale.sensorsim.visualopts import (VisOptsSimSensors,VisOptsImageSave)
-from pyvale.sensorsim.visualtools import (create_pv_plotter,
-                                     get_colour_lims,
-                                     save_pv_image)
+from pyvale.sensorsim.sensorspoint import SensorsPoint
+from pyvale.sensorsim.visualopts import VisOptsImageSave, VisOptsSimSensors
+from pyvale.sensorsim.visualtools import (
+    create_pv_plotter,
+    get_colour_lims,
+    save_pv_image,
+)
 
 
 # TODO: this needs to be updated to allow the user to plot at sensor times not
@@ -196,7 +199,7 @@ def plot_sim_mesh(sim_data: SimData,
     if vis_opts is None:
         vis_opts = VisOptsSimSensors()
 
-    (_,sim_vis) = simdata_to_pyvista_vis(sim_data=sim_data,
+    (_,sim_vis) = _geom.simdata_to_pyvista_vis(sim_data=sim_data,
                                          elem_dims=elem_dims)
 
     pv_plot = create_pv_plotter(vis_opts)

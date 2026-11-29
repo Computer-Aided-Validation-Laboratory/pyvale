@@ -17,6 +17,7 @@ import numpy as np
 import numpy.typing as npt
 
 import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
 from pyvale.examples.sensopt.thermal_pulse import build_thermal_pulse
@@ -29,7 +30,7 @@ plate: io.SimData = build_thermal_pulse()
 array_field = sens.FieldScalar(
     plate,
     comp_key="temperature",
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
 )
 array: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=sens.SensorData(positions=np.array([[3.75, 4.5, 0.0]])),

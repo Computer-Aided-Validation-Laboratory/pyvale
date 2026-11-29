@@ -7,7 +7,7 @@ import numpy as np
 import pyvista as pv
 
 from pyvale import data, mooseherder
-from pyvale.sensorsim.enums import EDim
+from pyvale.geomops import EDim
 from pyvale.sensorsim.fieldconverter import simdata_to_pyvista_interp
 
 

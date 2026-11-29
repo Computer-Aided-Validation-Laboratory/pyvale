@@ -15,8 +15,8 @@ from pyvale.dataio.loadtools import (
     load_connectivity,
     str_to_path,
 )
-from pyvale.dataio.meshconv import enforce_mesh_convention
 from pyvale.dataio.simdata import SimData
+from pyvale.geomops.meshconv import enforce_mesh_convention
 
 
 class MeshLoader:

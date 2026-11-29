@@ -4,9 +4,10 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-from dataclasses import dataclass
 from collections.abc import Iterable
+from dataclasses import dataclass
 from enum import Enum
+
 import numpy as np
 
 
@@ -105,7 +106,7 @@ class SimData:
             return
 
         # Deferred import avoids a module cycle: meshconv operates on SimData.
-        from pyvale.dataio.meshconv import is_volume_mesh
+        from pyvale.geomops.meshconv import is_volume_mesh
 
         try:
             self.mesh_type = (

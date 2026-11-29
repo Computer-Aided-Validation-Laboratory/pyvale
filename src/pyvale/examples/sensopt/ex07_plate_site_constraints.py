@@ -22,6 +22,7 @@ import pyvista as pv
 
 import pyvale.data as dataset
 import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.mooseherder as mh
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
@@ -44,7 +45,7 @@ y_sites: npt.NDArray[np.float64] = np.arange(15.0, 140.0, 5.0)
 grid_xyz: npt.NDArray[np.float64] = np.stack(
     np.meshgrid(x_sites, y_sites, np.array([0.0]), indexing="ij"), axis=-1
 )
-sites: npt.NDArray[np.float64] = opt.filter_sensor_sites_in_mesh(
+sites: npt.NDArray[np.float64] = geom.filter_points_in_mesh(
     grid_xyz.reshape(-1, 3), sim_data
 )
 target_positions: np.ndarray = cast(np.ndarray, sim_data.coords)
@@ -57,7 +58,7 @@ nodal_fields: dict[str, np.ndarray] = cast(dict[str, np.ndarray], sim_data.node_
 strain_field = sens.FieldScalar(
     sim_data,
     comp_key=strain_key,
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
 )
 strain: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=sens.SensorData(positions=sites[:4]),

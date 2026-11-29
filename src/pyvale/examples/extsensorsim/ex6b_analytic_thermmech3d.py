@@ -19,6 +19,7 @@ import numpy as np
 import numpy.typing as npt
 import pyvista as pv
 
+import pyvale.geomops as geom
 import pyvale.sensorsim as sens
 
 # %%
@@ -76,7 +77,7 @@ temperature_field: sens.FieldScalar = sens.FieldScalar(
         bounds=bounds,
     ),
     comp_key="temperature",
-    spatial_dims=sens.EDim.THREED,
+    spatial_dims=geom.EDim.THREED,
 )
 strain_field: sens.FieldTensor = sens.FieldTensor(
     sens.FieldSampleAnalytic(
@@ -87,7 +88,7 @@ strain_field: sens.FieldTensor = sens.FieldTensor(
     ),
     norm_comp_keys=("strain_xx", "strain_yy", "strain_zz"),
     dev_comp_keys=("strain_xy", "strain_xz", "strain_yz"),
-    spatial_dims=sens.EDim.THREED,
+    spatial_dims=geom.EDim.THREED,
 )
 
 # Two thermocouples are embedded. The strain gauges sit on the top face.
@@ -106,7 +107,7 @@ strain_gauges: sens.SensorsPoint = sens.SensorsPoint(
         positions=np.array([[22.0, 12.0, 30.0], [58.0, 25.0, 30.0], [82.0, 46.0, 30.0]])
     ),
     strain_field,
-    sens.DescriptorFactory.strain(sens.EDim.THREED),
+    sens.DescriptorFactory.strain(geom.EDim.THREED),
 )
 
 thermocouples.set_error_chain([sens.ErrRandGen(sens.GenNormal(std=0.25, seed=123))])

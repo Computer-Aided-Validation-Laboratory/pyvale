@@ -8,16 +8,13 @@
 #NOTE: causes output to console to be suppressed unfortunately
 import pyvista as pv
 
-import pyvale.mooseherder as mh
 import pyvale.dataio as io
-
-from pyvale.sensorsim.sensorspoint import SensorsPoint
-from pyvale.sensorsim.fieldconverter import simdata_to_pyvista_vis
-from pyvale.sensorsim.visualopts import (VisOptsSimSensors,VisOptsImageSave)
-from pyvale.sensorsim.visualtools import (create_pv_plotter,
-                                     get_colour_lims)
+import pyvale.geomops as _geom
+import pyvale.mooseherder as mh
 from pyvale.sensorsim.imagetools import ImageTools
-
+from pyvale.sensorsim.sensorspoint import SensorsPoint
+from pyvale.sensorsim.visualopts import VisOptsImageSave, VisOptsSimSensors
+from pyvale.sensorsim.visualtools import create_pv_plotter, get_colour_lims
 
 #TODO: Docstrings
 
@@ -107,7 +104,7 @@ def plot_sim_mesh(sim_data: io.SimData,
     if vis_opts is None:
         vis_opts = VisOptsSimSensors()
 
-    pv_simdata = simdata_to_pyvista_vis(sim_data,
+    pv_simdata = _geom.simdata_to_pyvista_vis(sim_data,
                                          None,
                                          sim_data.num_spat_dims)
 
@@ -130,7 +127,7 @@ def plot_sim_data(sim_data: io.SimData,
     if vis_opts is None:
         vis_opts = VisOptsSimSensors()
 
-    pv_simdata = simdata_to_pyvista_vis(sim_data,
+    pv_simdata = _geom.simdata_to_pyvista_vis(sim_data,
                                         (component,),
                                          sim_data.num_spat_dims)
 

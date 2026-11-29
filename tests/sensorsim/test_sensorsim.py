@@ -3,20 +3,24 @@
 # License: MIT
 # Copyright (C) 2025 The Computer Aided Validation Team
 #===============================================================================
-import pytest
-from typing import Callable, Dict, Any
+from typing import Any, Callable, Dict
+
 import numpy as np
+import pytest
+
+import pyvale.dataio as io
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
+
 # Pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.mooseherder as mh
-import pyvale.dataio as io
-import pyvale.verif.pointsens as pointsens
-import pyvale.verif.pointsensscalar as pointsensscalar
-import pyvale.verif.pointsensvector as pointsensvector
-import pyvale.verif.pointsenstensor as pointsenstensor
-import pyvale.verif.pointsensmech as pointsensmech
 import pyvale.verif.analyticsimdatafactory as asd
 import pyvale.verif.analyticsimdatagenerator as asg
+import pyvale.verif.pointsens as pointsens
+import pyvale.verif.pointsensmech as pointsensmech
+import pyvale.verif.pointsensscalar as pointsensscalar
+import pyvale.verif.pointsenstensor as pointsenstensor
+import pyvale.verif.pointsensvector as pointsensvector
 
 #-------------------------------------------------------------------------------
 # TODO: Tests
@@ -194,7 +198,7 @@ def analytic_interp_2d(sim_data: io.SimData,
     for ss in sens_data_dict:
         sens_array = sens_array_noerrs(sim_data,
                                        sens_data_dict[ss],
-                                       spatial_dims=sens.EDim.TWOD)
+                                       spatial_dims=geom.EDim.TWOD)
         meas_sens = sens_array.get_measurements()
 
         sens_pos = sens_data_dict[ss].positions
@@ -307,13 +311,13 @@ def test_degenerate_delaunay_invariants() -> None:
     field_interp = sens.FieldInterpPoints(
         sim_data=sim_data,
         comp_keys=("temperature",),
-        spatial_dims=sens.EDim.TWOD,
+        spatial_dims=geom.EDim.TWOD,
     )
     # Check evaluation on nodes
     sample_nodes = field_interp.sample(sim_data.coords)
     assert not np.isnan(sample_nodes).any()
     # Check evaluation on interior points
-    sens_grid = sens.gen_pos_grid_inside(
+    sens_grid = geom.gen_pos_grid_inside(
         num_sensors=(3, 3, 1),
         x_lims=(0.0, 10.0),
         y_lims=(0.0, 7.5),
@@ -336,7 +340,7 @@ def test_affine_interpolation_inside_and_outside_3d_domain(use_mesh: bool) -> No
         connect={"connect1": np.array([[0, 1, 2, 3]])} if use_mesh else None,
         node_vars={"temperature": nodal_values},
     )
-    field = sens.FieldScalar(simulation, "temperature", sens.EDim.THREED)
+    field = sens.FieldScalar(simulation, "temperature", geom.EDim.THREED)
     points = np.array([[0.2, 0.3, 0.1], [0.1, 0.1, 0.6], [1.0, 1.0, 1.0]])
     sample_times = np.array([0.5, 1.5])
     array = sens.SensorsPoint(

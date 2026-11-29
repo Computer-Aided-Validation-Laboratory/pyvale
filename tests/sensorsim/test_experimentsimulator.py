@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+import pyvale.geomops as geom
 import pyvale.sensorsim as sens
 from pyvale.dataio import SimData
 from pyvale.verif import pointsensscalar
@@ -25,7 +26,7 @@ def test_experiment_archive_saves_nominal_positions_and_requested_truth(
     simulation = pointsensscalar.simdata_2d_analytic()
     nominal_positions = np.array([[0.25, 0.25, 0.0], [0.5, 0.5, 0.0]])
     sensor_data = sens.SensorData(positions=nominal_positions)
-    sensor = pointsensscalar.sens_array_noerrs(simulation, sensor_data, sens.EDim.TWOD)
+    sensor = pointsensscalar.sens_array_noerrs(simulation, sensor_data, geom.EDim.TWOD)
     position_offset = np.array([[0.01, 0.0, 0.0], [0.01, 0.0, 0.0]])
     sensor.set_error_chain(
         [
@@ -79,7 +80,7 @@ def test_experiment_values_and_axes_for_multiple_scenarios_and_arrays(
     num_experiments = 3
 
     def run_experiments(workers: int | None) -> dict[tuple[str, ...], np.ndarray]:
-        field = sens.FieldScalar(simulations["cold"], "temperature", sens.EDim.TWOD)
+        field = sens.FieldScalar(simulations["cold"], "temperature", geom.EDim.TWOD)
         arrays: dict[str, sens.ISensorArray] = {}
         for name, positions in positions_by_array.items():
             array = sens.SensorsPoint(
@@ -96,7 +97,9 @@ def test_experiment_values_and_axes_for_multiple_scenarios_and_arrays(
             simulations,
             arrays,
             sens.ExpSimOpts(workers=workers, para=parallel_mode),
-            sens.ExpSimSaveKeys(truth="truth", pert_sens_times=None, pert_sens_pos=None),
+            sens.ExpSimSaveKeys(
+                truth="truth", pert_sens_times=None, pert_sens_pos=None
+            ),
         )
         return simulator.run_experiments(num_exp_per_sim=num_experiments)
 
@@ -123,3 +126,113 @@ def test_experiment_values_and_axes_for_multiple_scenarios_and_arrays(
             np.testing.assert_array_equal(serial[(*key, "sens_pos")], positions)
             np.testing.assert_allclose(serial[(*key, "truth")], expected_truth)
             np.testing.assert_allclose(serial[(*key, "meas")], expected_truth + 2.0)
+
+
+class StatefulOffset(sens.IErrSimulator):
+    """A non-RNG error whose call counter must be isolated between experiments."""
+
+    def __init__(self) -> None:
+        self.count = 0
+        self.dependence = sens.EErrDep.INDEPENDENT
+
+    def get_error_type(self) -> sens.EErrType:
+        return sens.EErrType.SYSTEMATIC
+
+    def get_error_dep(self) -> sens.EErrDep:
+        return self.dependence
+
+    def set_error_dep(self, dependence: sens.EErrDep) -> None:
+        self.dependence = dependence
+
+    def reseed(self, seed: int | None = None) -> None:
+        pass
+
+    def sim_errs(
+        self, err_basis: np.ndarray, sens_data: sens.SensorData
+    ) -> tuple[np.ndarray, sens.SensorData]:
+        self.count += 1
+        return np.full_like(err_basis, self.count), sens_data
+
+
+def test_seeded_experiment_streams_match_every_execution_strategy() -> None:
+    simulation = pointsensscalar.simdata_2d_analytic()
+    data = sens.SensorData(positions=np.array([[1.0, 1.0, 0.0]]))
+    noisy = pointsensscalar.sens_array_noerrs(simulation, data, geom.EDim.TWOD)
+    quiet = pointsensscalar.sens_array_noerrs(simulation, data, geom.EDim.TWOD)
+    stateful = StatefulOffset()
+    noisy.set_error_chain(
+        [
+            stateful,
+            sens.ErrSysField(
+                noisy.get_field(),
+                sens.ErrFieldData(
+                    pos_rand_xyz=(
+                        sens.GenNormal(std=0.05, seed=10),
+                        sens.GenNormal(std=0.05, seed=10),
+                        None,
+                    )
+                ),
+                err_dep=sens.EErrDep.DEPENDENT,
+            ),
+            sens.ErrRandGen(sens.GenNormal(seed=10)),
+            sens.ErrRandGen(sens.GenNormal(seed=10)),
+        ]
+    )
+    base = sens.ExpSimOpts(seed=23)
+    keys = sens.ExpSimSaveKeys(truth="truth", pert_sens_times=None)
+    simulations = {"first": simulation, "second": simulation}
+    arrays: dict[str, sens.ISensorArray] = {"a": noisy, "quiet": quiet, "b": noisy}
+
+    def run(options: sens.ExpSimOpts) -> dict[tuple[str, ...], np.ndarray]:
+        simulator = sens.ExperimentSimulator(simulations, arrays, options, keys)
+        return simulator.run_experiments(num_exp_per_sim=3)
+
+    serial = run(base)
+    test_modes = (
+        base,
+        replace(base, workers=1, para=sens.EExpSimPara.ALL),
+        replace(base, workers=2, para=sens.EExpSimPara.ALL),
+        replace(base, workers=1, para=sens.EExpSimPara.SPLIT),
+        replace(base, workers=3, para=sens.EExpSimPara.SPLIT),
+    )
+    for options in test_modes:
+        result = run(options)
+        assert list(result) == list(serial)
+        for key in serial:
+            np.testing.assert_array_equal(result[key], serial[key])
+
+    assert stateful.count == 0
+    perturbed_positions = serial["first", "a", "pert_sens_pos"]
+    assert not np.array_equal(perturbed_positions[..., 0], perturbed_positions[..., 1])
+    random = "rand_errs"
+    first = serial["first", "a", random]
+    assert not np.array_equal(first[0], first[1])
+    assert not np.array_equal(first, serial["second", "a", random])
+    assert not np.array_equal(first, serial["first", "b", random])
+    assert not np.array_equal(first, run(replace(base, seed=24))["first", "a", random])
+    assert not np.array_equal(
+        run(sens.ExpSimOpts())["first", "a", random],
+        run(sens.ExpSimOpts())["first", "a", random],
+    )
+    np.testing.assert_array_equal(serial["first", "quiet", random], 0.0)
+    assert base.seed == 23 and base.workers is None
+
+
+def test_individual_error_sources_receive_different_child_streams() -> None:
+    simulation = pointsensscalar.simdata_2d_analytic()
+    data = sens.SensorData(positions=np.array([[1.0, 1.0, 0.0]]))
+    array = pointsensscalar.sens_array_noerrs(simulation, data, geom.EDim.TWOD)
+    array.set_error_chain(
+        [
+            sens.ErrRandGen(sens.GenNormal(seed=10)),
+            sens.ErrRandGen(sens.GenNormal(seed=10)),
+        ],
+        sens.ErrIntOpts(store_all_errs=True),
+    )
+    working = sens.copy_sensor_array(array, seed=42)
+    working.sim_measurements()
+    integrator = working.get_error_integrator()
+    assert integrator is not None
+    errors = integrator.get_errs_by_chain()
+    assert errors is not None
+    assert not np.array_equal(errors[0], errors[1])

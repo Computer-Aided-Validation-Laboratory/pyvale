@@ -10,6 +10,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
+import pyvale.geomops as geom
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
 
@@ -25,7 +26,7 @@ def build_engine() -> opt.SensorOptEngine:
         default_times=np.array([0.0, 1.0]),
         num_components=1,
     )
-    field = sens.FieldScalar(sampler, "temperature", sens.EDim.TWOD)
+    field = sens.FieldScalar(sampler, "temperature", geom.EDim.TWOD)
     array = sens.SensorsPoint(sens.SensorData(positions=sites[:2]), field)
     return opt.SensorOptEngine(
         sensor_arrays={"a": array},

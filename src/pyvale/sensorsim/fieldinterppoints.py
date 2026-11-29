@@ -8,10 +8,10 @@ import numpy as np
 from scipy.interpolate import LinearNDInterpolator
 from scipy.spatial import Delaunay
 
+import pyvale.geomops as _geom
 from pyvale.dataio.simdata import SimData
-from pyvale.sensorsim.enums import EDim, ETimeInterp
+from pyvale.sensorsim.enums import ETimeInterp
 from pyvale.sensorsim.fieldsamplerinterface import IFieldSampler, interp_to_sample_time
-from pyvale.sensorsim.simtools import coords_to_2D
 
 
 class FieldInterpPoints(IFieldSampler):
@@ -35,7 +35,7 @@ class FieldInterpPoints(IFieldSampler):
         self,
         sim_data: SimData,
         comp_keys: tuple[str, ...],
-        spatial_dims: EDim,
+        spatial_dims: _geom.EDim,
         *,
         time_interp: ETimeInterp = ETimeInterp.LINEAR,
     ) -> None:
@@ -48,7 +48,7 @@ class FieldInterpPoints(IFieldSampler):
         comp_keys : tuple[str,...]
             Tuple of string keys for the components of the field(s) to be
             interpolated.
-        spatial_dims : EDim
+        spatial_dims : _geom.EDim
             Enumeration used to determine the number of spatial dimensions of
             the simulation to determine the underlying element types in the
             mesh.
@@ -69,8 +69,8 @@ class FieldInterpPoints(IFieldSampler):
 
         # Collapse problem to 2D
         self._coords = sim_data.coords
-        if self._spatial_dims == EDim.TWOD:
-            self._coords = coords_to_2D(self._coords)
+        if self._spatial_dims == _geom.EDim.TWOD:
+            self._coords = _geom.coords_to_2D(self._coords)
 
         # We do this once instead of inside the loop to save a lot of time as
         # the coordinates don't change between frames
@@ -101,8 +101,8 @@ class FieldInterpPoints(IFieldSampler):
         return self._sim_data
 
     def sample(self, points: np.ndarray, times: np.ndarray | None = None) -> np.ndarray:
-        if self._spatial_dims == EDim.TWOD:
-            points = coords_to_2D(points)
+        if self._spatial_dims == _geom.EDim.TWOD:
+            points = _geom.coords_to_2D(points)
 
         n_points = points.shape[0]
         n_comps = len(self._comp_keys)

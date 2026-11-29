@@ -16,6 +16,7 @@ from typing import TypeAlias
 import numpy as np
 import numpy.typing as npt
 
+from pyvale.geomops import mask_coord_bounds
 from pyvale.sensoropt.designspace import IConstrainInp
 from pyvale.sensorsim.sensordata import SensorData
 
@@ -127,20 +128,11 @@ def _compile_site_mask(
     selector: SensSiteSelector, grid: npt.NDArray[np.float64] | None
 ) -> _SiteMask:
     if isinstance(selector, SensSiteBounds):
-        bounds = tuple(
-            (axis, interval)
-            for axis, interval in enumerate((selector.x, selector.y, selector.z))
-            if interval is not None
-        )
-        for _, (lower, upper) in bounds:
-            if not np.isfinite(lower) or not np.isfinite(upper) or lower > upper:
-                raise ValueError("Site bounds must be finite and ordered.")
+        bounds = (selector.x, selector.y, selector.z)
+        mask_coord_bounds(np.empty((0, 3)), bounds)
 
         def match_bounds(positions: npt.NDArray[np.float64]) -> npt.NDArray[np.bool_]:
-            matches = np.ones(len(positions), dtype=np.bool_)
-            for axis, (lower, upper) in bounds:
-                matches &= (positions[:, axis] >= lower) & (positions[:, axis] <= upper)
-            return matches
+            return mask_coord_bounds(positions, bounds)
 
         return match_bounds
 

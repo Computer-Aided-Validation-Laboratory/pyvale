@@ -17,6 +17,7 @@ from scipy.spatial.distance import pdist
 
 import pyvale.data as dataset
 import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.mooseherder as mh
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
@@ -232,7 +233,7 @@ def test_candidate_filter_excludes_hole_and_exterior(
         ]
     )
     np.testing.assert_array_equal(
-        opt.filter_sensor_sites_in_mesh(sites, plate_simulation), sites[[0, 3]]
+        geom.filter_points_in_mesh(sites, plate_simulation), sites[[0, 3]]
     )
 
 
@@ -322,7 +323,7 @@ def analytic_array() -> sens.SensorsPoint:
     simulation = pointsensscalar.simdata_2d_analytic()
     nominal_positions = np.array([[0.25, 0.25, 0.0], [0.5, 0.5, 0.0]])
     return pointsensscalar.sens_array_noerrs(
-        simulation, sens.SensorData(positions=nominal_positions), sens.EDim.TWOD
+        simulation, sens.SensorData(positions=nominal_positions), geom.EDim.TWOD
     )
 
 

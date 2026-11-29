@@ -22,6 +22,7 @@ import pyvista as pv
 # pyvale imports
 import pyvale.data as dataset
 import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.mooseherder as mh
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
@@ -48,14 +49,14 @@ dev_comp_keys: tuple[str, ...] = ("strain_xy",)
 # 2. Build virtual sensor arrays
 # ------------------------------
 
-sim_dims: dict[str, tuple[float, float]] = sens.get_sim_dims(sim_data)
-sites: np.ndarray = sens.gen_pos_grid_inside(
+sim_dims: dict[str, tuple[float, float]] = geom.get_sim_dims(sim_data)
+sites: np.ndarray = geom.gen_pos_grid_inside(
     num_sensors=(3, 4, 1),
     x_lims=sim_dims["x"],
     y_lims=sim_dims["y"],
     z_lims=sim_dims["z"],
 )
-sites = opt.filter_sensor_sites_in_mesh(sites, sim_data)
+sites = geom.filter_points_in_mesh(sites, sim_data)
 target_positions: np.ndarray = cast(np.ndarray, sim_data.coords)
 nodal_fields: dict[str, np.ndarray] = cast(dict[str, np.ndarray], sim_data.node_vars)
 target_strain: np.ndarray = nodal_fields[strain_key]
@@ -64,12 +65,12 @@ strain_field = sens.FieldTensor(
     sim_data,
     norm_comp_keys=norm_comp_keys,
     dev_comp_keys=dev_comp_keys,
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
 )
 strain: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=strain_data,
     field=strain_field,
-    descriptor=sens.DescriptorFactory.strain(sens.EDim.TWOD),
+    descriptor=sens.DescriptorFactory.strain(geom.EDim.TWOD),
 )
 sensor_arrays: dict[str, sens.ISensorArray] = {"strain": strain}
 

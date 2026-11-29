@@ -10,10 +10,10 @@ import numpy as np
 import pyvista as pv
 from scipy.spatial.transform import Rotation
 
+import pyvale.geomops as _geom
 from pyvale.dataio.simdata import SimData
-from pyvale.sensorsim.enums import EDim, ETimeInterp
+from pyvale.sensorsim.enums import ETimeInterp
 from pyvale.sensorsim.field import IField, _bind_field_source, _get_sampler_sim_data
-from pyvale.sensorsim.fieldconverter import simdata_to_pyvista_vis
 from pyvale.sensorsim.fieldsamplerinterface import IFieldSampler
 
 # TODO: cythonise these transformations
@@ -50,7 +50,7 @@ class FieldTensor(IField):
         field_source: SimData | IFieldSampler,
         norm_comp_keys: tuple[str, ...],
         dev_comp_keys: tuple[str, ...],
-        spatial_dims: EDim,
+        spatial_dims: _geom.EDim,
         *,
         time_interp: ETimeInterp | None = None,
     ) -> None:
@@ -67,7 +67,7 @@ class FieldTensor(IField):
             String keys for the tensor deviatoric field components in the
             `SimData` nodal variables dictionary. For example ('stain_xy',)
             for strain in 2D and ('strain_xy','strain_xz','strain_yz') in 3D.
-        spatial_dims : EDim
+        spatial_dims : _geom.EDim
             Number of spatial dimensions (TWOD or THREED) used for identifying
             element types. If point cloud data then set to the number of
             dimensions of the problem as 2D triangulation is much faster than
@@ -107,7 +107,7 @@ class FieldTensor(IField):
 
     def get_visualiser(self) -> pv.UnstructuredGrid | pv.PolyData:
         if self._visualiser is None:
-            self._visualiser = simdata_to_pyvista_vis(
+            self._visualiser = _geom.simdata_to_pyvista_vis(
                 self.get_sim_data(), self._spatial_dims
             )
         return self._visualiser
@@ -115,7 +115,7 @@ class FieldTensor(IField):
     def get_all_components(self) -> tuple[str, ...]:
         return self._norm_comp_keys + self._dev_comp_keys
 
-    def get_spatial_dims(self) -> EDim:
+    def get_spatial_dims(self) -> _geom.EDim:
         """Return the spatial dimensions used for tensor rotations."""
         return self._spatial_dims
 
@@ -145,7 +145,7 @@ class FieldTensor(IField):
             rmat = angles[0].as_matrix().T
 
             # TODO: assumes 2D in the x-y plane
-            if self._spatial_dims == EDim.TWOD:
+            if self._spatial_dims == _geom.EDim.TWOD:
                 rmat = rmat[:2, :2]
                 field_data = transform_tensor_2d_batch(rmat, field_data)
             else:
@@ -154,7 +154,7 @@ class FieldTensor(IField):
         else:  #  Need to rotate each sensor using individual rotation = loop :(
             field_data = field_data.copy()
             # TODO: assumes 2D in the x-y plane
-            if self._spatial_dims == EDim.TWOD:
+            if self._spatial_dims == _geom.EDim.TWOD:
                 for ii, rr in enumerate(angles):
                     rmat = rr.as_matrix().T
                     rmat = rmat[:2, :2]

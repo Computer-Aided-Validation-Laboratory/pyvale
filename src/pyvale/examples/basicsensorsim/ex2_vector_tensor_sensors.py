@@ -18,15 +18,18 @@ in sensor positions, sampling time, orientation and sensor averaging area.
 """
 
 from pathlib import Path
+
+import matplotlib.pyplot as plt
 import numpy as np
 from scipy.spatial.transform import Rotation
-import matplotlib.pyplot as plt
+
+import pyvale.data as dataset
+import pyvale.dataio as io
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 
 # pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
-import pyvale.mooseherder as mh
-import pyvale.data as dataset
 
 #%%
 # 1. Load physics simulation data
@@ -56,7 +59,7 @@ strain_dev_keys = ("strain_xy",)
 # truth so any 'field errors' we simulate later are calculated with respect to
 # this.
 
-sens_pos: np.ndarray = sens.gen_pos_grid_inside(num_sensors=(2,2,1),
+sens_pos: np.ndarray = geom.gen_pos_grid_inside(num_sensors=(2,2,1),
                                                 x_lims=(0.0,100.0),
                                                 y_lims=(0.0,150.0),
                                                 z_lims=(0.0,0.0))
@@ -73,7 +76,7 @@ disp_sens_data = sens.SensorData(positions=sens_pos,
 disp_sens_field = sens.FieldVector(
     sim_data,
     comp_keys=disp_keys,
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
 )
 disp_sens: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=disp_sens_data,
@@ -102,12 +105,12 @@ strain_sens_field = sens.FieldTensor(
     sim_data,
     norm_comp_keys=strain_norm_keys,
     dev_comp_keys=strain_dev_keys,
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
 )
 strain_sens: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=strain_sens_data,
     field=strain_sens_field,
-    descriptor=sens.DescriptorFactory.strain(sens.EDim.TWOD),
+    descriptor=sens.DescriptorFactory.strain(geom.EDim.TWOD),
 )
 
 #%%

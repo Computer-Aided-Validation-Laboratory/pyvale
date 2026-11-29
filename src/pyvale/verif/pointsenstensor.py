@@ -4,12 +4,14 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 #===============================================================================
 import copy
+
+import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.mooseherder as mh
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
+import pyvale.verif.analyticsimdatafactory as asd
 import pyvale.verif.pointsens as pointsens
 import pyvale.verif.pointsensmech as pointsensmech
-import pyvale.verif.analyticsimdatafactory as asd
 
 """
 DEVELOPER VERIFICATION MODULE
@@ -36,7 +38,7 @@ def simdata_tens_2d_analytic_nomesh() -> io.SimData:
 
 def sens_array_2d_noerrs(sim_data: io.SimData,
                          sens_data: sens.SensorData,
-                         spatial_dims: sens.EDim = sens.EDim.TWOD,
+                         spatial_dims: geom.EDim = geom.EDim.TWOD,
                          ) -> sens.SensorsPoint:
     descriptor = sens.DescriptorFactory.strain()
     field_name = "strain"
@@ -54,7 +56,7 @@ def sens_array_2d_noerrs(sim_data: io.SimData,
 
 def sens_array_3d_noerrs(sim_data: io.SimData,
                          sens_data: sens.SensorData,
-                         spatial_dims: sens.EDim = sens.EDim.THREED,
+                         spatial_dims: geom.EDim = geom.EDim.THREED,
                          ) -> sens.SensorsPoint:
     descriptor = sens.DescriptorFactory.strain()
     field_name = "strain"

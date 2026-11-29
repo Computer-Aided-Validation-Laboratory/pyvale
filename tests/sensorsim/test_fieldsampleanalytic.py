@@ -14,6 +14,7 @@ import numpy.typing as npt
 import pytest
 from scipy.spatial.transform import Rotation
 
+import pyvale.geomops as geom
 import pyvale.sensorsim as sens
 from pyvale.verif.analyticsimdatafactory import scalar_linear_2d
 
@@ -41,7 +42,7 @@ def test_analytic_scalar_with_inclusive_bounds() -> None:
     sensors_field = sens.FieldScalar(
         sampler,
         comp_key="temperature",
-        spatial_dims=sens.EDim.TWOD,
+        spatial_dims=geom.EDim.TWOD,
     )
     sensors = sens.SensorsPoint(
         sensor_data=sens.SensorData(
@@ -91,7 +92,7 @@ def test_analytic_vector_and_tensor_rotations() -> None:
             evaluate=evaluate_vector, default_times=times, num_components=2
         ),
         comp_keys=("x", "y"),
-        spatial_dims=sens.EDim.TWOD,
+        spatial_dims=geom.EDim.TWOD,
     )
     vector = sens.SensorsPoint(
         sensor_data=data,
@@ -103,7 +104,7 @@ def test_analytic_vector_and_tensor_rotations() -> None:
         ),
         norm_comp_keys=("xx", "yy"),
         dev_comp_keys=("xy",),
-        spatial_dims=sens.EDim.TWOD,
+        spatial_dims=geom.EDim.TWOD,
     )
     tensor = sens.SensorsPoint(
         sensor_data=data,
@@ -114,7 +115,7 @@ def test_analytic_vector_and_tensor_rotations() -> None:
         tensor.get_truth()[..., 0], [[2.0, 3.0, 1.0], [3.0, 2.0, -1.0]]
     )
     assert vector.get_descriptor() == sens.DescriptorFactory.vector()
-    assert tensor.get_descriptor() == sens.DescriptorFactory.tensor(sens.EDim.TWOD)
+    assert tensor.get_descriptor() == sens.DescriptorFactory.tensor(geom.EDim.TWOD)
 
 
 def test_replacing_sampler_clears_caches_and_refreshes_time_shape() -> None:
@@ -123,7 +124,7 @@ def test_replacing_sampler_clears_caches_and_refreshes_time_shape() -> None:
     sensors_field = sens.FieldScalar(
         sim_data,
         comp_key="temperature",
-        spatial_dims=sens.EDim.TWOD,
+        spatial_dims=geom.EDim.TWOD,
     )
     sensors = sens.SensorsPoint(
         sensor_data=sens.SensorData(positions=positions),
@@ -152,7 +153,7 @@ def test_replacing_sampler_clears_caches_and_refreshes_time_shape() -> None:
     np.testing.assert_allclose(sensors.get_truth(), (21.0 + times**2)[None, None])
 
     sensors.set_field_sampler(
-        sens.FieldInterpMesh(sim_data, ("temperature",), sens.EDim.TWOD)
+        sens.FieldInterpMesh(sim_data, ("temperature",), geom.EDim.TWOD)
     )
     np.testing.assert_allclose(sensors.get_measurements(), before)
 
@@ -168,7 +169,7 @@ def test_sampler_swap_is_local_and_rebinds_field_errors() -> None:
     original = sens.FieldSampleAnalytic(
         evaluate=evaluate_temperature, default_times=times, num_components=1
     )
-    field = sens.FieldScalar(original, "temperature", sens.EDim.TWOD)
+    field = sens.FieldScalar(original, "temperature", geom.EDim.TWOD)
     data = sens.SensorData(positions=np.array([[1.0, 0.0, 0.0]]))
     first = sens.SensorsPoint(data, field)
     second = sens.SensorsPoint(data, field)
@@ -224,7 +225,7 @@ def test_sampler_swap_is_local_and_rebinds_field_errors() -> None:
 
 def test_working_array_shares_sim_data_and_owns_mutable_state() -> None:
     sim_data, _ = scalar_linear_2d()
-    field = sens.FieldScalar(sim_data, "temperature", sens.EDim.TWOD)
+    field = sens.FieldScalar(sim_data, "temperature", geom.EDim.TWOD)
     data = sens.SensorData(positions=np.array([[1.0, 0.0, 0.0]]))
     source = sens.SensorsPoint(data, field)
     source.set_error_chain([sens.ErrSysOffset(offset=2.0)])
@@ -292,7 +293,7 @@ def test_reseeded_copies_reproduce_draws_and_preserve_source_rng() -> None:
     sampler = sens.FieldSampleAnalytic(
         evaluate=evaluate_temperature, default_times=np.array([0.0, 1.0]), num_components=1
     )
-    field = sens.FieldScalar(sampler, "temperature", sens.EDim.TWOD)
+    field = sens.FieldScalar(sampler, "temperature", geom.EDim.TWOD)
     source = sens.SensorsPoint(sens.SensorData(positions=np.zeros((2, 3))), field)
     source.set_error_chain([sens.ErrRandGen(sens.GenNormal(seed=123))])
     source.sim_measurements()

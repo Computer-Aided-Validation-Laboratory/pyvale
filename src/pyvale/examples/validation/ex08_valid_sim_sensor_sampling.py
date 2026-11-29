@@ -22,6 +22,7 @@ from scipy.spatial.transform import Rotation
 
 import pyvale.data as dataset
 import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.mooseherder as mh
 import pyvale.sensorsim as sens
 import pyvale.validation as vl
@@ -49,7 +50,7 @@ sim_data: io.SimData = mh.ExodusLoader(
 ).load_all_sim_data()
 
 disp_keys = ("disp_x", "disp_y", "disp_z")
-sens.scale_length_units(1.0e3, sim_data, disp_keys=disp_keys)
+geom.scale_length_units(1.0e3, sim_data, disp_keys=disp_keys)
 
 temp_key = "temperature"
 strain_norm_keys = ("strain_xx", "strain_yy", "strain_zz")
@@ -133,18 +134,18 @@ sensor_data = sens.SensorData(
 
 
 sim_ref_temp: vl.ValidArray = vl.sample_field_for_valid(
-    sens.FieldScalar(sim_data, temp_key, sens.EDim.THREED),
+    sens.FieldScalar(sim_data, temp_key, geom.EDim.THREED),
     observables["temperature_average"],
     sensor_data=sensor_data,
 )
 
 sim_ref_disp: vl.ValidArray = vl.sample_field_for_valid(
-    sens.FieldVector(sim_data, disp_keys, sens.EDim.THREED),
+    sens.FieldVector(sim_data, disp_keys, geom.EDim.THREED),
     observables["displacement_local"],
     sensor_data=sensor_data,
 )
 sim_ref_strain: vl.ValidArray = vl.sample_field_for_valid(
-    sens.FieldTensor(sim_data, strain_norm_keys, strain_shear_keys, sens.EDim.THREED),
+    sens.FieldTensor(sim_data, strain_norm_keys, strain_shear_keys, geom.EDim.THREED),
     observables["strain_local"],
     sensor_data=sensor_data,
 )

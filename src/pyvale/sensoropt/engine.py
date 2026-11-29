@@ -6,8 +6,10 @@
 
 """Evaluate discrete placements on engine-owned sensor arrays."""
 
+from bisect import bisect_right
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
+from hashlib import blake2b
 from itertools import product
 from numbers import Integral
 
@@ -16,6 +18,7 @@ import numpy.typing as npt
 from scipy.spatial.transform import Rotation
 
 from pyvale.dataio.simdata import SimData
+from pyvale.geomops import EDim
 from pyvale.sensoropt.constraintout import ConstrainObjVal
 from pyvale.sensoropt.designspace import DesignSpace, EDesignAxis, IConstrainOut
 from pyvale.sensoropt.evalstrat import ESampling, ISimSampler
@@ -60,7 +63,6 @@ from pyvale.sensoropt.optimiser import (
 )
 from pyvale.sensoropt.sampletimes import _validate_sample_times
 from pyvale.sensoropt.simscenario import _prepare_objective
-from pyvale.sensorsim.enums import EDim
 from pyvale.sensorsim.experimentsimulator import ExperimentSimulator
 from pyvale.sensorsim.field import _build_scenario_sampler
 from pyvale.sensorsim.fieldtensor import FieldTensor
@@ -147,6 +149,9 @@ class SensorOptEngine:
                 _validate_sample_times(times) for times in schedules
             )
         time_search_keys = frozenset(time_domains)
+        site_frames = self.design_space.site_frames
+        if not site_frames.keys() <= self.sensor_arrays.keys():
+            raise ValueError("Site frames must refer to supplied sensor arrays.")
         angle_domains: dict[str, tuple[Rotation, ...]] = {}
         for key, candidates in self.design_space.angles.items():
             rotations = (candidates,) if isinstance(candidates, Rotation) else candidates
@@ -161,8 +166,9 @@ class SensorOptEngine:
                 matrix = rotation.as_matrix()
                 if not np.all(np.isfinite(matrix)):
                     raise ValueError(f"Angle candidates for {key!r} must be finite.")
-                if isinstance(field, (FieldVector, FieldTensor)) and (
-                    field.get_spatial_dims() is EDim.TWOD
+                if key in site_frames or (
+                    isinstance(field, (FieldVector, FieldTensor))
+                    and field.get_spatial_dims() is EDim.TWOD
                 ):
                     validate_rotation_planar_2d(matrix)
             angle_domains[key] = rotations
@@ -209,12 +215,29 @@ class SensorOptEngine:
             if (
                 not fixed_layout
                 and key not in angle_domains
+                and key not in site_frames
                 and data.angles is not None
                 and len(data.angles) != 1
             ):
                 raise ValueError(
                     "Discrete placement requires a shared rotation per array."
                 )
+
+            if key in site_frames:
+                frames = site_frames[key]
+                if len(frames) != len(sites):
+                    raise ValueError(f"Site frames for {key!r} must match its site count.")
+                field = array.get_field()
+                for frame in frames:
+                    if not isinstance(frame, Rotation) or not frame.single:
+                        raise ValueError("Each site frame must be a single Rotation.")
+                    matrix = frame.as_matrix()
+                    if not np.all(np.isfinite(matrix)):
+                        raise ValueError("Site frames must contain finite rotations.")
+                    if isinstance(field, (FieldVector, FieldTensor)) and (
+                        field.get_spatial_dims() is EDim.TWOD
+                    ):
+                        validate_rotation_planar_2d(matrix)
 
             if isinstance(optimiser, (OptGreedyBackward, OptExchange)):
                 site_indices = {
@@ -245,14 +268,26 @@ class SensorOptEngine:
         all_sites = np.concatenate(array_sites)
         initial_sites: Layout = tuple(sorted(installed_sites))
         variants: list[range] = []
-        candidate_sites: list[int] = []
-        candidate_angles: list[Rotation | None] = []
-        for site, key in enumerate(site_keys):
-            angles = angle_domains.get(key, (None,))
-            first = len(candidate_sites)
-            variants.append(range(first, first + len(angles)))
-            candidate_sites.extend([site] * len(angles))
-            candidate_angles.extend(angles)
+        candidate_stops: list[int] = []
+        num_candidates = 0
+        for key in site_keys:
+            stop = num_candidates + len(angle_domains.get(key, (None,)))
+            variants.append(range(num_candidates, stop))
+            candidate_stops.append(stop)
+            num_candidates = stop
+
+        def get_candidate_site(index: int) -> int:
+            return bisect_right(candidate_stops, index)
+
+        def get_candidate_rotation(site: int, index: int) -> Rotation | None:
+            key = site_keys[site]
+            angles = angle_domains.get(key)
+            local = None if angles is None else angles[index - variants[site].start]
+            frames = site_frames.get(key)
+            if frames is None:
+                return local
+            frame = frames[site - site_domains[key].start]
+            return frame if local is None else frame * local
 
         def orient_layout(sites: Layout) -> Iterable[Layout]:
             return product(*(variants[site] for site in sites))
@@ -333,13 +368,15 @@ class SensorOptEngine:
 
         sim_scenarios: dict[str, SimData] = {}
         physics_seed = np.random.SeedSequence(self.seed)
+        physics_rng_seed, measurement_sequence = physics_seed.spawn(2)
+        measurement_seed = int(measurement_sequence.generate_state(1, dtype=np.uint64)[0])
         source = self.sim_scenarios
 
         if isinstance(source, ISimSampler):
             count = source.num_sim_scenarios
             if not _is_integer(count, minimum=1):
                 raise ValueError("A sampler requires a positive num_sim_scenarios.")
-            rng = np.random.default_rng(physics_seed.spawn(1)[0])
+            rng = np.random.default_rng(physics_rng_seed)
             cases = source.sample(rng=rng)
             if len(cases) != count or not all(
                 isinstance(case, SimData) for case in cases
@@ -393,18 +430,7 @@ class SensorOptEngine:
         )
 
         scenario_arrays: dict[str, dict[str, ISensorArray]] = {}
-        num_streams = len(scenario_keys) * len(self.sensor_arrays)
-        array_seeds: list[int | None] = [self.seed] * num_streams
-
-        if num_streams > 1 or isinstance(source, ISimSampler):
-            array_seeds = [
-                int(sequence.generate_state(1)[0])
-                for sequence in physics_seed.spawn(num_streams)
-            ]
-
         if required_outputs:
-            seeds = iter(array_seeds)
-
             for scenario_key in scenario_keys:
                 arrays: dict[str, ISensorArray] = {}
 
@@ -416,9 +442,7 @@ class SensorOptEngine:
                             sim_scenarios[scenario_key], field
                         )
 
-                    arrays[key] = copy_sensor_array(
-                        array, sampler=sampler, seed=next(seeds)
-                    )
+                    arrays[key] = copy_sensor_array(array, sampler=sampler)
 
                 scenario_arrays[scenario_key] = arrays
 
@@ -463,7 +487,7 @@ class SensorOptEngine:
                     candidates = best_orientations[layout.sites].sites
                 else:
                     candidates = layout.sites
-                current = {candidate_sites[index]: index for index in candidates}
+                current = {get_candidate_site(index): index for index in candidates}
 
                 for site in sorted(previous_candidates.keys() | current.keys()):
                     if site not in current:
@@ -490,22 +514,22 @@ class SensorOptEngine:
             def decode_layout(layout: Layout) -> dict[str, SensorData]:
                 by_array: dict[str, list[int]] = {}
                 for candidate in layout:
-                    site = candidate_sites[candidate]
+                    site = get_candidate_site(candidate)
                     by_array.setdefault(site_keys[site], []).append(candidate)
 
                 layout_data: dict[str, SensorData] = {}
                 for key, candidates in by_array.items():
-                    site_indices = [candidate_sites[index] for index in candidates]
+                    site_indices = [get_candidate_site(index) for index in candidates]
                     positions = all_sites[site_indices]
                     data = scheduled_data[key]
                     rotations = data.angles
-                    if key in angle_domains:
-                        if len(angle_domains[key]) == 1:
+                    if key in angle_domains or key in site_frames:
+                        if key not in site_frames and len(angle_domains[key]) == 1:
                             rotations = angle_domains[key]
                         else:
                             chosen: list[Rotation] = []
                             for index in candidates:
-                                rotation = candidate_angles[index]
+                                rotation = get_candidate_rotation(get_candidate_site(index), index)
                                 assert rotation is not None
                                 chosen.append(rotation)
                             rotations = tuple(chosen)
@@ -515,7 +539,7 @@ class SensorOptEngine:
             def score_layout(layout: Layout) -> _ScoredLayout | None:
                 if recorder is not None:
                     recorder.num_considered += 1
-                if len({candidate_sites[index] for index in layout}) != len(layout):
+                if len({get_candidate_site(index) for index in layout}) != len(layout):
                     if recorder is not None:
                         recorder.num_input_rejected += 1
                     return None
@@ -537,11 +561,35 @@ class SensorOptEngine:
                             recorder.num_input_rejected += 1
                         return None
 
+                digest = blake2b(digest_size=16)
+                for key, data in sorted(sensor_data.items()):
+                    encoded_key = key.encode()
+                    digest.update(len(encoded_key).to_bytes(8, "little"))
+                    digest.update(encoded_key)
+                    assert data.positions is not None
+                    digest.update(len(data.positions).to_bytes(8, "little"))
+                    digest.update(np.asarray(data.positions, dtype="<f8").tobytes())
+                    for values in (
+                        data.sample_times,
+                        None if data.angles is None else np.array(
+                            [rotation.as_matrix() for rotation in data.angles]
+                        ),
+                    ):
+                        count = 0 if values is None else len(values)
+                        digest.update(count.to_bytes(8, "little"))
+                        if values is not None:
+                            digest.update(np.asarray(values, dtype="<f8").tobytes())
+                candidate_key = tuple(
+                    int(word) for word in np.frombuffer(digest.digest(), dtype="<u4")
+                )
+
                 experiment_data = ExperimentSimulator.collect_virtual_exps(
                     scenario_arrays=scenario_arrays,
                     sensor_data=sensor_data,
                     num_virtual_exps=self.num_virtual_exps,
                     required_outputs=required_outputs,
+                    seed=measurement_seed,
+                    candidate_key=candidate_key,
                 )
 
                 for constraint in output_constraints:
@@ -687,7 +735,7 @@ class SensorOptEngine:
                 else:
                     search = _search_forward(
                         optimiser,
-                        num_sites=len(candidate_sites),
+                        num_sites=num_candidates,
                         inventory=available_count,
                         score_layout=score_layout,
                         start=best_start,
@@ -727,7 +775,7 @@ class SensorOptEngine:
                             matches = np.all(positions == all_sites[site], axis=1)
                             nominal = angles[int(np.flatnonzero(matches)[0])]
                         for candidate in candidates:
-                            rotation = candidate_angles[candidate]
+                            rotation = get_candidate_rotation(site, candidate)
                             assert rotation is not None
                             if (nominal.inv() * rotation).magnitude() < 1e-8:
                                 initial = candidate
@@ -738,7 +786,7 @@ class SensorOptEngine:
                 search = _search_exchange(
                     optimiser,
                     initial_sites=initial_candidates,
-                    num_sites=len(candidate_sites),
+                    num_sites=num_candidates,
                     score_layout=score_layout,
                     observe=observe,
                 )

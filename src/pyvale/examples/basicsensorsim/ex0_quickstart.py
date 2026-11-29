@@ -24,28 +24,31 @@ the workflow as: setup/pre-processing; run simulation; post-processing, analysis
 """
 
 from pathlib import Path
-import numpy as np
+
 import matplotlib.pyplot as plt
+import numpy as np
+
+import pyvale.data as dataset
+import pyvale.dataio as io
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 
 # pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
-import pyvale.mooseherder as mh
-import pyvale.data as dataset
 
 #%%
 # 1. Load physics simulation data
 # -------------------------------
 data_path: Path = dataset.thermomechanical_3d_path()
 sim_data: io.SimData = mh.ExodusLoader(data_path).load_all_sim_data()
-sim_data: io.SimData = sens.scale_length_units(scale=1000.0,
+sim_data: io.SimData = geom.scale_length_units(scale=1000.0,
                                                sim_data=sim_data,
                                                disp_keys=None)
 
 #%%
 # 2. Build a virtual sensor array
 # --------------------------------
-sens_pos: np.ndarray = sens.gen_pos_grid_inside(num_sensors=(1,4,1),
+sens_pos: np.ndarray = geom.gen_pos_grid_inside(num_sensors=(1,4,1),
                                                     x_lims=(12.5,12.5),
                                                     y_lims=(0.0,33.0),
                                                     z_lims=(0.0,12.0))
@@ -54,7 +57,7 @@ sens_data = sens.SensorData(positions=sens_pos)
 sens_array_field = sens.FieldScalar(
     sim_data,
     comp_key="temperature",
-    spatial_dims=sens.EDim.THREED,
+    spatial_dims=geom.EDim.THREED,
 )
 sens_array: sens.SensorsPoint = sens.SensorsPoint(
     sensor_data=sens_data,
