@@ -7,6 +7,7 @@
 """Check discrete sensor orientation search against analytic vector readings."""
 
 import runpy
+from itertools import product
 from pathlib import Path
 
 import numpy as np
@@ -131,10 +132,41 @@ def test_strain_gauge_angle_example(
     example = runpy.run_module("pyvale.examples.sensopt.ex12_strain_gauge_angles")
     results = example["results"]
     assert all(result.success for result in results.values())
-    scores = [results[key].objective_values.item() for key in results]
-    np.testing.assert_allclose(
-        scores, -1e-6 * np.array([624.7, 3814.4, 5979.3]), atol=5e-8
-    )
+    offsets = np.array(list(product((-1, 1), (-1, 1), (0,))))
+    offsets = offsets * example["gauge_dims"] / (2 * np.sqrt(3))
+    field = example["strain_field"]
+
+    def mean_square(position: np.ndarray, rotation: Rotation) -> float:
+        gauss_points = position + rotation.apply(offsets)
+        strain_xx, strain_yy, strain_xy = field.sample_field(gauss_points).transpose(
+            1, 0, 2
+        )
+        axis_x, axis_y, _ = rotation.apply([1, 0, 0])
+        local_strain = (
+            axis_x**2 * strain_xx
+            + axis_y**2 * strain_yy
+            + 2 * axis_x * axis_y * strain_xy
+        )
+        return float(np.mean(np.mean(local_strain, axis=0) ** 2))
+
+    angles = example["candidate_angles"]
+    gauge_positions = example["gauge_positions"]
+    shared_powers = [mean_square(site, Rotation.identity()) for site in gauge_positions]
+    independent_powers = [
+        max(mean_square(site, angle) for angle in angles) for site in gauge_positions
+    ]
+    joint_powers = sorted(
+        max(mean_square(site, angle) for angle in angles)
+        for site in example["candidate_sites"]
+    )[-len(gauge_positions):]
+    for name, powers in zip(
+        ("shared", "independent", "joint"),
+        (shared_powers, independent_powers, joint_powers),
+        strict=True,
+    ):
+        np.testing.assert_allclose(
+            results[name].objective_values, [-np.sqrt(np.mean(powers))], atol=1e-14
+        )
     shared = results["shared"].sensor_data["strain"]
     independent = results["independent"].sensor_data["strain"]
     joint = results["joint"].sensor_data["strain"]

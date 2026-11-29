@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from scipy.spatial.transform import Rotation
 
 import pyvale.dataio as io
 import pyvale.geomops as geom
@@ -256,6 +257,9 @@ def test_candidate_measurement_streams_survive_reordered_site_evaluation() -> No
     sim, _ = scalar_linear_2d()
     field = sens.FieldScalar(sim, "temperature", geom.EDim.TWOD)
     sites = np.array([[1.0, 1.0, 0.0], [2.0, 2.0, 0.0], [3.0, 3.0, 0.0]])
+    assert sim.time is not None
+    schedules = (sim.time[:1], sim.time[-1:])
+    angles = tuple(Rotation.from_euler("z", [[0.0], [90.0]], degrees=True))
     array = sens.SensorsPoint(sens.SensorData(positions=sites[:1]), field)
     array.set_error_chain([sens.ErrRandGen(sens.GenNormal(seed=1))])
     engine = opt.SensorOptEngine(
@@ -263,6 +267,8 @@ def test_candidate_measurement_streams_survive_reordered_site_evaluation() -> No
         design_space=opt.DesignSpace(
             positions={"temperature": sites},
             position_axes={"temperature": opt.EDesignAxis.DISC},
+            sample_times={"temperature": schedules},
+            angles={"temperature": angles},
         ),
         optimiser=opt.OptExhaustive(num_sensors=1),
         objectives=(
@@ -278,9 +284,30 @@ def test_candidate_measurement_streams_survive_reordered_site_evaluation() -> No
     )
     first = engine.optimise()
     engine.design_space.positions = {"temperature": sites[::-1]}
+    engine.design_space.sample_times = {"temperature": schedules[::-1]}
+    engine.design_space.angles = {"temperature": angles[::-1]}
     second = engine.optimise()
     np.testing.assert_array_equal(first.objective_values, second.objective_values)
     np.testing.assert_array_equal(
         first.sensor_data["temperature"].positions,
         second.sensor_data["temperature"].positions,
     )
+    np.testing.assert_array_equal(
+        first.sensor_data["temperature"].sample_times,
+        second.sensor_data["temperature"].sample_times,
+    )
+    first_angles = first.sensor_data["temperature"].angles
+    second_angles = second.sensor_data["temperature"].angles
+    assert first_angles is not None and second_angles is not None
+    np.testing.assert_array_equal(first_angles[0].as_quat(), second_angles[0].as_quat())
+
+    engine.optimiser = opt.OptFixedLayout()
+    scores = []
+    for schedule in schedules:
+        for angle in angles:
+            engine.design_space = opt.DesignSpace(
+                sample_times={"temperature": (schedule,)},
+                angles={"temperature": angle},
+            )
+            scores.append(engine.optimise().objective_values.item())
+    assert np.all(np.diff(np.sort(scores)) > 1e-12)

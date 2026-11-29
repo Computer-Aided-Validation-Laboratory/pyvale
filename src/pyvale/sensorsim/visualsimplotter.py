@@ -104,9 +104,9 @@ def plot_sim_mesh(sim_data: io.SimData,
     if vis_opts is None:
         vis_opts = VisOptsSimSensors()
 
-    pv_simdata = _geom.simdata_to_pyvista_vis(sim_data,
-                                         None,
-                                         sim_data.num_spat_dims)
+    pv_simdata = _geom.simdata_to_pyvista_vis(
+        sim_data, sim_data.num_spat_dims
+    )
 
     pv_plot = create_pv_plotter(vis_opts)
 
@@ -127,14 +127,15 @@ def plot_sim_data(sim_data: io.SimData,
     if vis_opts is None:
         vis_opts = VisOptsSimSensors()
 
-    pv_simdata = _geom.simdata_to_pyvista_vis(sim_data,
-                                        (component,),
-                                         sim_data.num_spat_dims)
+    pv_simdata = _geom.simdata_to_pyvista_vis(
+        sim_data, sim_data.num_spat_dims
+    )
+    pv_simdata[component] = sim_data.node_vars[component][:, time_step]
 
     pv_plot = create_pv_plotter(vis_opts)
 
     pv_plot.add_mesh(pv_simdata,
-                     scalars=pv_simdata[component][:,time_step],
+                     scalars=component,
                      label="sim-data",
                      show_edges=True,
                      show_scalar_bar=True,

@@ -1,6 +1,8 @@
 """Verify the SensorSim experiment export contains nominal metadata."""
 
+from collections.abc import Callable, Iterator
 from dataclasses import replace
+from multiprocessing.pool import Pool
 from pathlib import Path
 
 import numpy as np
@@ -8,6 +10,7 @@ import pytest
 
 import pyvale.geomops as geom
 import pyvale.sensorsim as sens
+import pyvale.sensorsim.experimentsimulator as exp_sim
 from pyvale.dataio import SimData
 from pyvale.verif import pointsensscalar
 
@@ -236,3 +239,40 @@ def test_individual_error_sources_receive_different_child_streams() -> None:
     errors = integrator.get_errs_by_chain()
     assert errors is not None
     assert not np.array_equal(errors[0], errors[1])
+
+
+def test_split_results_survive_reverse_worker_completion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    simulation = pointsensscalar.simdata_2d_analytic()
+    data = sens.SensorData(positions=np.array([[1.0, 1.0, 0.0]]))
+    array = pointsensscalar.sens_array_noerrs(simulation, data, geom.EDim.TWOD)
+    array.set_error_chain([sens.ErrRandGen(sens.GenNormal())])
+    options = sens.ExpSimOpts(seed=42)
+    sequential = sens.ExperimentSimulator(
+        {"sim": simulation}, {"array": array}, options
+    )
+    expected = sequential.run_experiments(num_exp_per_sim=3)
+
+    def submit_in_reverse(
+        pool: Pool,
+        worker: Callable[
+            [exp_sim._ExperimentBatch], dict[tuple[str, str, str], np.ndarray]
+        ],
+        batches: list[exp_sim._ExperimentBatch],
+    ) -> Iterator[dict[tuple[str, str, str], np.ndarray]]:
+        # One process completes batches in submission order. Yield in input order,
+        # matching the contract of the real imap iterator.
+        pending = [pool.apply_async(worker, (batch,)) for batch in reversed(batches)]
+        return (result.get() for result in reversed(pending))
+
+    monkeypatch.setattr(Pool, "imap", submit_in_reverse)
+    split = sens.ExperimentSimulator(
+        {"sim": simulation},
+        {"array": array},
+        replace(options, workers=1, para=sens.EExpSimPara.SPLIT),
+    )
+    actual = split.run_experiments(num_exp_per_sim=3)
+    assert list(actual) == list(expected)
+    for key in expected:
+        np.testing.assert_array_equal(actual[key], expected[key])

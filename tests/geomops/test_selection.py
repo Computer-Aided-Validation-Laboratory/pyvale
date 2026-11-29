@@ -323,6 +323,20 @@ def test_recipe_reports_missing_geometry_sidecar(tmp_path: Path) -> None:
         geom.load_selection_recipe(path)
 
 
+def test_recipe_reports_changed_geometry_sidecar(tmp_path: Path) -> None:
+    source = SimData(coords=np.array([[1.0, 2.0, 3.0]]))
+    selection = geom.MeshSelect(source=source, operations=(geom.SelectNodeIndices(),))
+    path = tmp_path / "nodes.json"
+    geom.save_selection_recipe(path, selection, length_unit="m")
+    geometry_path = tmp_path / "nodes.source1.npz"
+    with np.load(geometry_path, allow_pickle=False) as geometry:
+        arrays = dict(geometry)
+    arrays["coords"] = np.array([[1.0, 2.0, 4.0]])
+    np.savez(geometry_path, **arrays)
+    with pytest.raises(ValueError, match="fingerprint"):
+        geom.load_selection_recipe(path)
+
+
 def test_coordinate_bounds_can_restore_excluded_source_points() -> None:
     recipe = geom.CoordSelect(
         sources={"xyz": np.array([[2.0, 0.0, 0.0], [1.0, 0.0, 0.0]])},
@@ -333,6 +347,40 @@ def test_coordinate_bounds_can_restore_excluded_source_points() -> None:
         ),
     )
     np.testing.assert_array_equal(recipe.gen_coord_array(), [[1, 0, 0], [2, 0, 0]])
+
+
+def test_intersection_keeps_existing_order_and_allows_later_additions() -> None:
+    points = np.array([[2.0, 0, 0], [0.0, 0, 0], [1.0, 0, 0]])
+    recipe = geom.CoordSelect(
+        sources={"original": points, "reversed": points[::-1]},
+        operations=(
+            geom.SelectCoords(source="original"),
+            geom.SelectCoordBounds(x=(1, 2), operation=geom.ESelectOp.INTERSECT),
+            geom.SelectCoords(source="reversed"),
+        ),
+    )
+    np.testing.assert_array_equal(recipe.gen_coord_array(), points[[0, 2, 1]])
+
+    selection = geom.MeshSelect(
+        source=SimData(coords=points),
+        operations=(
+            geom.SelectNodeIndices(),
+            geom.SelectNodeBounds(x=(1, 2), operation=geom.ESelectOp.INTERSECT),
+        ),
+    )
+    np.testing.assert_array_equal(selection.gen_coord_array(), points[[0, 2]])
+
+
+def test_coincident_surface_samples_reject_incompatible_normals() -> None:
+    mesh = SimData(
+        coords=np.array([[0.0, 0, 0], [1, 0, 0], [0, 1, 0]]),
+        connect={"tri": np.array([[0, 1, 2], [0, 2, 1]])},
+        mesh_type=EMeshType.SURF,
+    )
+    selection = geom.MeshSelect(source=mesh, operations=(geom.SelectElemIndices(),))
+    assert selection.gen_coord_array(elem_centres=True).shape == (1, 3)
+    with pytest.raises(ValueError, match="incompatible surface normals"):
+        selection.gen_coord_frames(elem_centres=True)
 
 
 def test_volume_sites_feed_discrete_sensor_optimisation() -> None:

@@ -18,7 +18,7 @@ from pyvale.geomops.meshconv import enforce_mesh_convention
 
 def simdata_to_pyvista_vis(
     sim_data: SimData,
-    spatial_dims: EDim,
+    spatial_dims: EDim | int,
 ) -> pv.UnstructuredGrid | pv.PolyData:
     """Converts the mesh and field data in a `SimData` object into a pyvista
     UnstructuredGrid or PolyData object for visualisation.
@@ -45,7 +45,9 @@ def simdata_to_pyvista_vis(
     return build_pyvista_mesh(sim_data, spatial_dims)
 
 
-def build_pyvista_mesh(sim_data: SimData, spatial_dims: EDim) -> pv.UnstructuredGrid:
+def build_pyvista_mesh(
+    sim_data: SimData, spatial_dims: EDim | int
+) -> pv.UnstructuredGrid:
     """Build a convention-normalised PyVista mesh without attached fields."""
     mesh = enforce_mesh_convention(sim_data)
     if mesh.mesh_type is EMeshType.SURF:

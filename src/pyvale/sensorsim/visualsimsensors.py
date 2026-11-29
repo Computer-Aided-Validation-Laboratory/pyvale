@@ -19,7 +19,6 @@ import vtk  #NOTE: has to be here to fix latex bug in pyvista/vtk
 
 import pyvale.geomops as _geom
 from pyvale.dataio.simdata import SimData
-from pyvale.sensorsim.fieldconverter import simdata_to_pyvista_interp
 from pyvale.sensorsim.sensordescriptor import SensorDescriptor
 from pyvale.sensorsim.sensorspoint import SensorsPoint
 from pyvale.sensorsim.visualopts import VisOptsImageSave, VisOptsSimSensors
@@ -199,8 +198,7 @@ def plot_sim_mesh(sim_data: SimData,
     if vis_opts is None:
         vis_opts = VisOptsSimSensors()
 
-    (_,sim_vis) = _geom.simdata_to_pyvista_vis(sim_data=sim_data,
-                                         elem_dims=elem_dims)
+    sim_vis = _geom.simdata_to_pyvista_vis(sim_data, elem_dims)
 
     pv_plot = create_pv_plotter(vis_opts)
     pv_plot.add_mesh(sim_vis,
@@ -243,10 +241,7 @@ def plot_sim_data(sim_data: SimData,
     if vis_opts is None:
         vis_opts = VisOptsSimSensors()
 
-    (_,sim_vis) = simdata_to_pyvista_interp(sim_data,
-                                            (component,),
-                                            elem_dims)
-
+    sim_vis = _geom.simdata_to_pyvista_vis(sim_data, elem_dims)
     sim_vis[component] = sim_data.node_vars[component][:,time_step]
 
     pv_plot = create_pv_plotter(vis_opts)
