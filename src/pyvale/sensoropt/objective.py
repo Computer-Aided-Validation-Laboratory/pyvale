@@ -123,6 +123,7 @@ class ObjTerm:
     normalisation: IObjNormalisation | None = None
     empty_score: float | None = None
     sensor_keys: tuple[str, ...] | None = None
+    label: str | None = None
 
 
 @dataclass(slots=True, kw_only=True)

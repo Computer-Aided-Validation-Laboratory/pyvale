@@ -84,6 +84,7 @@ def test_each_sensor_can_select_an_angle_at_a_distinct_site(
         objectives=(opt.ObjSignalRMS(sensor_keys=("g",)),),
         optimiser=optimiser,
         seed=23,
+        history_stride=10,
     )
 
     result = engine.optimise()
@@ -99,6 +100,16 @@ def test_each_sensor_can_select_an_angle_at_a_distinct_site(
     assert array.get_sensor_data().angles is None
     if isinstance(optimiser, (opt.OptFixedLayout, opt.OptExhaustive)):
         assert result.num_iterations == 8
+        assert result.history is not None
+        assert all(not run.moves for run in result.history.runs)
+    if isinstance(optimiser, opt.OptExchange):
+        assert result.history is not None
+        run = result.history.runs[1]
+        assert [(move.kind, move.site_index) for move in run.moves] == [
+            (opt.EOptMoveKind.START, 0),
+            (opt.EOptMoveKind.START, 1),
+            (opt.EOptMoveKind.ROTATED, 1),
+        ]
     if isinstance(optimiser, opt.OptGreedyForward) and optimiser.start is not None:
         assert result.num_start_layouts == 8
 

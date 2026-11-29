@@ -109,6 +109,12 @@ def test_placement_examples_match_reference(
         assert not np.array_equal(positions, peak_positions)
         assert (image_path.parent / "peak_abs_sensor_locations.png").is_file()
         assert (image_path.parent / "final_mean_sensor_locations.png").is_file()
+        assert (image_path.parent / "peak_abs_objective_history.png").stat().st_size > 0
+        assert (image_path.parent / "placement_order.png").stat().st_size > 0
+    else:
+        assert (image_path.parent / "objective_history.png").stat().st_size > 0
+    if example == "ex03_sensor_removal":
+        assert (image_path.parent / "removal_order.png").stat().st_size > 0
 
 
 @pytest.mark.data
@@ -163,6 +169,9 @@ def test_exchange_example_matches_enumerated_optimum(
     output_path = prepare_example_output / "sensopt_ex04_fixed_count_refinement"
     for name in namespace["results"]:
         assert (output_path / f"{name}_sensor_locations.png").stat().st_size > 0
+    for name in ("exchange", "exhaustive"):
+        assert (output_path / f"{name}_objective_history.png").stat().st_size > 0
+    assert (output_path / "exchange_search_counts.png").stat().st_size > 0
     max_error_result = namespace["exhaustive_max_error"]
     assert max_error_result.stop_condition is opt.EOptStopCond.SEARCH_EXHAUSTED
     assert not np.array_equal(
@@ -179,6 +188,10 @@ def test_plate_exclusion_compares_signal_and_reconstruction(
     namespace = runpy.run_module(f"pyvale.examples.sensopt.{example}")
     results = namespace["results"]
     output_path = prepare_example_output / f"sensopt_{example}"
+    if example == "ex05_temperature_sensor_mix":
+        for scale in opt.EOptTermScale:
+            path = output_path / f"objective_terms_{scale.name.lower()}.png"
+            assert path.stat().st_size > 0
 
     np.testing.assert_allclose(
         [

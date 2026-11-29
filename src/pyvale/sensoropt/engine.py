@@ -9,7 +9,6 @@
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from itertools import product
-from math import prod
 from numbers import Integral
 
 import numpy as np
@@ -20,6 +19,14 @@ from pyvale.dataio.simdata import SimData
 from pyvale.sensoropt.constraintout import ConstrainObjVal
 from pyvale.sensoropt.designspace import DesignSpace, EDesignAxis, IConstrainOut
 from pyvale.sensoropt.evalstrat import ESampling, ISimSampler
+from pyvale.sensoropt.history import (
+    EOptMoveKind,
+    OptHistory,
+    OptHistoryMove,
+    OptHistoryRun,
+    OptTermValue,
+    _HistoryRecorder,
+)
 from pyvale.sensoropt.objective import (
     IObjFunc,
     ObjFieldRecon,
@@ -87,6 +94,7 @@ class OptResult:
     num_iterations: int
     success: bool
     num_start_layouts: int = 0
+    history: OptHistory | None = None
 
 
 @dataclass(slots=True, kw_only=True)
@@ -108,11 +116,16 @@ class SensorOptEngine:
     sim_scenarios: Mapping[str, SimData] | ISimSampler | None = None
     num_virtual_exps: int = 1
     sampling: ESampling = ESampling.NESTED
+    history_stride: int | None = None
 
     def optimise(self) -> OptResult:
         """Search the configured design space without mutating any supplied array."""
         if not self.sensor_arrays:
             raise ValueError("Supply at least one sensor array.")
+        if self.history_stride is not None and not _is_integer(
+            self.history_stride, minimum=1
+        ):
+            raise ValueError("history_stride must be a positive integer.")
         # Position, time and angle domains
         optimiser = self.optimiser
         fixed_layout = isinstance(optimiser, OptFixedLayout)
@@ -409,12 +422,71 @@ class SensorOptEngine:
 
                 scenario_arrays[scenario_key] = arrays
 
+        history_runs: list[OptHistoryRun] = []
+
         # Spatial search for one combination of schedules and angles
         def search_configuration(
             scheduled_data: Mapping[str, SensorData],
             resolved_objectives: tuple[IObjFunc, ...],
             output_constraints: tuple[IConstrainOut, ...],
+            chosen_times: dict[str, npt.NDArray[np.float64]],
         ) -> OptResult:
+            recorder = (
+                None if self.history_stride is None
+                else _HistoryRecorder(stride=self.history_stride, steps=[])
+            )
+
+            moves: list[OptHistoryMove] = []
+            previous_candidates: dict[int, int] = {}
+            best_orientations: dict[Layout, _ScoredLayout] = {}
+            initial_candidates: Layout = ()
+            tracks_moves = isinstance(
+                optimiser, (OptGreedyForward, OptGreedyBackward, OptExchange)
+            )
+
+            def record_step(iteration: int, layout: _ScoredLayout | None) -> None:
+                assert recorder is not None
+                step = recorder.record_step(
+                    iteration,
+                    None if layout is None else layout.objective,
+                    None if layout is None else len(layout.sites),
+                    () if layout is None else layout.term_values,
+                )
+                if layout is not None and layout.history_step is None:
+                    layout.history_step = step
+                if not tracks_moves or (iteration > 0 and layout is None):
+                    return
+
+                if layout is None:
+                    candidates = initial_candidates
+                elif isinstance(optimiser, OptGreedyBackward):
+                    candidates = best_orientations[layout.sites].sites
+                else:
+                    candidates = layout.sites
+                current = {candidate_sites[index]: index for index in candidates}
+
+                for site in sorted(previous_candidates.keys() | current.keys()):
+                    if site not in current:
+                        kind = EOptMoveKind.REMOVED
+                    elif site not in previous_candidates:
+                        kind = EOptMoveKind.START if iteration == 0 else EOptMoveKind.PLACED
+                    elif current[site] != previous_candidates[site]:
+                        kind = EOptMoveKind.ROTATED
+                    else:
+                        continue
+                    key = site_keys[site]
+                    x, y, z = all_sites[site]
+                    moves.append(
+                        OptHistoryMove(
+                            iteration, kind, key, site - site_domains[key].start,
+                            (float(x), float(y), float(z)),
+                        )
+                    )
+                previous_candidates.clear()
+                previous_candidates.update(current)
+
+            observe = None if recorder is None else record_step
+
             def decode_layout(layout: Layout) -> dict[str, SensorData]:
                 by_array: dict[str, list[int]] = {}
                 for candidate in layout:
@@ -440,14 +512,20 @@ class SensorOptEngine:
                     layout_data[key] = replace(data, positions=positions, angles=rotations)
                 return layout_data
 
-            def score_layout(layout: Layout) -> float | None:
+            def score_layout(layout: Layout) -> _ScoredLayout | None:
+                if recorder is not None:
+                    recorder.num_considered += 1
                 if len({candidate_sites[index] for index in layout}) != len(layout):
+                    if recorder is not None:
+                        recorder.num_input_rejected += 1
                     return None
                 sensor_data = decode_layout(layout)
 
                 for key, data in sensor_data.items():
                     assert data.positions is not None
                     if len(data.positions) > inventories[key]:
+                        if recorder is not None:
+                            recorder.num_input_rejected += 1
                         return None
 
                 for constraint in self.design_space.input_constraints:
@@ -455,6 +533,8 @@ class SensorOptEngine:
                     if not np.all(np.isfinite(residuals)):
                         raise ValueError("Input constraint residuals must be finite.")
                     if np.any(residuals > 0):
+                        if recorder is not None:
+                            recorder.num_input_rejected += 1
                         return None
 
                 experiment_data = ExperimentSimulator.collect_virtual_exps(
@@ -473,9 +553,12 @@ class SensorOptEngine:
                     if not np.all(np.isfinite(residuals)):
                         raise ValueError("Output constraint residuals must be finite.")
                     if np.any(residuals > 0):
+                        if recorder is not None:
+                            recorder.num_output_rejected += 1
                         return None
 
                 score = 0.0
+                term_values: list[OptTermValue] | None = [] if recorder else None
 
                 for term, keys, objective, spec in zip(
                     terms,
@@ -520,14 +603,20 @@ class SensorOptEngine:
 
                     if not np.isfinite(value):
                         raise ValueError("An objective must return a finite value.")
+                    normalised = value
                     if term.normalisation is not None:
-                        value = term.normalisation.eval(value)
-                    score += term.weight * value
+                        normalised = term.normalisation.eval(value)
+                    weighted = term.weight * normalised
+                    if term_values is not None:
+                        term_values.append(OptTermValue(value, normalised, weighted))
+                    score += weighted
 
                 if not np.isfinite(score):
                     raise ValueError("The combined objective score must be finite.")
 
-                return score
+                if recorder is not None:
+                    recorder.record_score(score)
+                return _ScoredLayout(layout, score, term_values=tuple(term_values or ()))
 
             num_start_layouts = 0
 
@@ -577,11 +666,11 @@ class SensorOptEngine:
 
                     for layout in starts:
                         num_start_layouts += 1
-                        score = score_layout(layout)
-                        if score is not None and (
-                            best_start is None or score < best_start.objective
+                        candidate = score_layout(layout)
+                        if candidate is not None and (
+                            best_start is None or candidate.objective < best_start.objective
                         ):
-                            best_start = _ScoredLayout(layout, score)
+                            best_start = candidate
 
                 if start is not None and best_start is None:
                     if (
@@ -590,6 +679,8 @@ class SensorOptEngine:
                         and not angle_domains
                     ):
                         raise ValueError("The starting layout violates constraints.")
+                    if observe is not None:
+                        observe(0, None)
                     search = _SearchResult(
                         None, EOptStopCond.NO_FEASIBLE_START, 0, False
                     )
@@ -600,25 +691,29 @@ class SensorOptEngine:
                         inventory=available_count,
                         score_layout=score_layout,
                         start=best_start,
+                        observe=observe,
                     )
             elif isinstance(optimiser, OptGreedyBackward):
-                best_orientations: dict[Layout, _ScoredLayout] = {}
+                initial_candidates = tuple(variants[site][0] for site in initial_sites)
 
-                def score_sites(sites: Layout) -> float | None:
+                def score_sites(sites: Layout) -> _ScoredLayout | None:
                     best = _select_best_layout(orient_layout(sites), score_layout)
                     if best is None:
                         return None
                     best_orientations[sites] = best
-                    return best.objective
+                    return replace(best, sites=sites)
 
                 search = _search_backward(
-                    optimiser, initial_sites=initial_sites, score_layout=score_sites
+                    optimiser, initial_sites=initial_sites, score_layout=score_sites,
+                    observe=observe,
                 )
                 if search.layout is not None:
-                    search = replace(search, layout=best_orientations[search.layout.sites])
+                    oriented = best_orientations[search.layout.sites]
+                    oriented.history_step = search.layout.history_step
+                    search = replace(search, layout=oriented)
             elif isinstance(optimiser, OptExchange):
                 # Start at the configured orientation when it is in the domain.
-                initial_candidates: list[int] = []
+                installed_candidates: list[int] = []
                 for site in initial_sites:
                     key = site_keys[site]
                     angles = scheduled_data[key].angles
@@ -637,18 +732,27 @@ class SensorOptEngine:
                             if (nominal.inv() * rotation).magnitude() < 1e-8:
                                 initial = candidate
                                 break
-                    initial_candidates.append(initial)
+                    installed_candidates.append(initial)
+                initial_candidates = tuple(installed_candidates)
 
                 search = _search_exchange(
                     optimiser,
-                    initial_sites=tuple(initial_candidates),
+                    initial_sites=initial_candidates,
                     num_sites=len(candidate_sites),
                     score_layout=score_layout,
+                    observe=observe,
                 )
             elif isinstance(optimiser, OptFixedLayout):
-                layouts = orient_layout(initial_sites)
-                selected = _select_best_layout(layouts, score_layout)
-                count = prod(len(variants[site]) for site in initial_sites)
+                selected: _ScoredLayout | None = None
+                count = 0
+                for count, layout in enumerate(orient_layout(initial_sites), start=1):
+                    candidate = score_layout(layout)
+                    if observe is not None:
+                        observe(count, candidate)
+                    if candidate is not None and (
+                        selected is None or candidate.objective < selected.objective
+                    ):
+                        selected = candidate
                 search = _SearchResult(
                     selected, EOptStopCond.SEARCH_EXHAUSTED, count, selected is not None
                 )
@@ -659,6 +763,7 @@ class SensorOptEngine:
                     inventory=available_count,
                     score_layout=score_layout,
                     variants=variants,
+                    observe=observe,
                 )
 
             selected_data: dict[str, SensorData] = {}
@@ -667,6 +772,17 @@ class SensorOptEngine:
             if search.layout is not None:
                 selected_data = decode_layout(search.layout.sites)
                 objective_values = np.array([search.layout.objective], dtype=np.float64)
+
+            if recorder is not None:
+                selected_step = None if search.layout is None else search.layout.history_step
+                history_runs.append(
+                    recorder.finish(
+                        selected_step,
+                        {key: times.copy() for key, times in chosen_times.items()},
+                        num_start_layouts,
+                        tuple(moves),
+                    )
+                )
 
             return OptResult(
                 sensor_data=selected_data,
@@ -691,6 +807,7 @@ class SensorOptEngine:
         )
 
         selected_result: OptResult | None = None
+        selected_run_index: int | None = None
         num_iterations = 0
         num_start_layouts = 0
 
@@ -760,7 +877,7 @@ class SensorOptEngine:
                 output_constraints.append(constraint)
 
             candidate = search_configuration(
-                scheduled_data, resolved, tuple(output_constraints)
+                scheduled_data, resolved, tuple(output_constraints), chosen_times
             )
             num_iterations += candidate.num_iterations
             num_start_layouts += candidate.num_start_layouts
@@ -771,7 +888,22 @@ class SensorOptEngine:
                 target_mode=stops_on_target,
             ):
                 selected_result = candidate
+                if history_runs and candidate.objective_values.size:
+                    selected_run_index = len(history_runs) - 1
+                else:
+                    selected_run_index = None
 
+        history = (
+            None if self.history_stride is None
+            else OptHistory(
+                tuple(history_runs),
+                selected_run_index,
+                tuple(
+                    term.label or type(objective).__name__
+                    for term, objective in zip(terms, objectives, strict=True)
+                ),
+            )
+        )
         if selected_result is None:
             return OptResult(
                 sensor_data={},
@@ -779,12 +911,14 @@ class SensorOptEngine:
                 stop_condition=EOptStopCond.NO_FEASIBLE_MOVE,
                 num_iterations=0,
                 success=False,
+                history=history,
             )
 
         return replace(
             selected_result,
             num_iterations=num_iterations,
             num_start_layouts=num_start_layouts,
+            history=history,
         )
 
 

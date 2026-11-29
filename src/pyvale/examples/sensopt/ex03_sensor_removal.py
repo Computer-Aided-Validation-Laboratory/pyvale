@@ -14,6 +14,7 @@ Reduce an existing sensor layout while minimising shear strain reconstruction er
 from pathlib import Path
 from typing import cast
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pyvista as pv
 
@@ -99,7 +100,11 @@ engine: opt.SensorOptEngine = opt.SensorOptEngine(
 # 4. Run the placement search
 # ---------------------------
 
+engine.history_stride = 1
 result: opt.OptResult = engine.optimise()
+history_figure, _ = opt.plot_opt_history(result)
+history_figure.savefig(output_path / "objective_history.png", bbox_inches="tight")
+plt.close(history_figure)
 
 # %%
 # 5. Inspect the result
@@ -134,3 +139,20 @@ if SHOW_PLOTS:
 else:
     pv_plot.screenshot(image_path)
 pv_plot.close()
+
+# %%
+# Number the removals and show which sensors remain.
+
+order_plotter: pv.Plotter = opt.plot_opt_sensor_order(
+    result,
+    sensor_array=strain,
+    sensor_key="strain",
+    comp_key=strain_key,
+    vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+)
+order_path: Path = output_path / "removal_order.png"
+if SHOW_PLOTS:
+    order_plotter.show(screenshot=order_path)
+else:
+    order_plotter.screenshot(order_path)
+order_plotter.close()

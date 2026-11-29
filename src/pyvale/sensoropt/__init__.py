@@ -36,6 +36,14 @@ from pyvale.sensoropt.evalstrat import (
     SimSamplerLibrary,
 )
 from pyvale.sensoropt.fieldrecon import FieldReconLinear, FieldReconNearest, IFieldRecon
+from pyvale.sensoropt.history import (
+    EOptMoveKind,
+    OptHistory,
+    OptHistoryMove,
+    OptHistoryRun,
+    OptHistoryStep,
+    OptTermValue,
+)
 from pyvale.sensoropt.objective import (
     EErrMetric,
     EReconRef,
@@ -84,6 +92,14 @@ from pyvale.sensoropt.sites import (
     SensSiteNot,
     SensSiteSelector,
 )
+from pyvale.sensoropt.visualhistory import (
+    EOptHistoryAxis,
+    EOptTermScale,
+    plot_opt_history,
+    plot_opt_objective_terms,
+    plot_opt_search_counts,
+    plot_opt_sensor_order,
+)
 
 __all__ = [
     "ConstrainChannCount",
@@ -96,7 +112,10 @@ __all__ = [
     "EDesignAxis",
     "EErrMetric",
     "EEvalAxis",
+    "EOptHistoryAxis",
+    "EOptMoveKind",
     "EOptStopCond",
+    "EOptTermScale",
     "EReconRef",
     "ESampling",
     "ESignalAxis",
@@ -138,10 +157,15 @@ __all__ = [
     "OptFixedLayout",
     "OptGreedyBackward",
     "OptGreedyForward",
+    "OptHistory",
+    "OptHistoryMove",
+    "OptHistoryRun",
+    "OptHistoryStep",
     "OptResult",
     "OptStartExhaustive",
     "OptStartLayout",
     "OptStartRandom",
+    "OptTermValue",
     "SensSiteAll",
     "SensSiteAny",
     "SensSiteBounds",
@@ -156,4 +180,8 @@ __all__ = [
     "gen_sample_times_from_freqs",
     "gen_sample_times_from_periods",
     "gen_sensor_angles",
+    "plot_opt_history",
+    "plot_opt_objective_terms",
+    "plot_opt_search_counts",
+    "plot_opt_sensor_order",
 ]

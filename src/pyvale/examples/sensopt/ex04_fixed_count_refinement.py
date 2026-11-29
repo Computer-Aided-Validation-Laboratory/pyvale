@@ -15,6 +15,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import cast
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pyvista as pv
 
@@ -98,6 +99,7 @@ exchange: opt.OptResult = opt.SensorOptEngine(
     design_space=design_space,
     objectives=(objective,),
     optimiser=opt.OptExchange(max_iterations=20),
+    history_stride=1,
 ).optimise()
 
 exhaustive: opt.OptResult = opt.SensorOptEngine(
@@ -106,6 +108,7 @@ exhaustive: opt.OptResult = opt.SensorOptEngine(
     design_space=design_space,
     objectives=(objective,),
     optimiser=opt.OptExhaustive(num_sensors=3),
+    history_stride=1,
 ).optimise()
 
 # Compare the best RMSE across counts with the fewest sensors meeting a target.
@@ -155,6 +158,14 @@ for name, result in results.items():
         f"{result.num_iterations} iterations ({result.stop_condition.name})"
     )
 
+for name, result in (("exchange", exchange), ("exhaustive", exhaustive)):
+    history_figure, _ = opt.plot_opt_history(
+        result, x_axis=opt.EOptHistoryAxis.SCORED_CANDIDATES
+    )
+    history_figure.savefig(
+        output_path / f"{name}_objective_history.png", bbox_inches="tight"
+    )
+    plt.close(history_figure)
 
 # %%
 # 6. Visualise the selected sensors
@@ -185,3 +196,10 @@ for name, result in results.items():
     else:
         pv_plot.screenshot(image_path)
     pv_plot.close()
+
+# %%
+# Compare selected sensor count and cumulative candidate outcomes.
+
+counts_figure, _ = opt.plot_opt_search_counts(exchange)
+counts_figure.savefig(output_path / "exchange_search_counts.png", bbox_inches="tight")
+plt.close(counts_figure)

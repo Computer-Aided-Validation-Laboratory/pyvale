@@ -14,6 +14,7 @@ Add sensors until the normal strain along Y is reconstructed within the target R
 from pathlib import Path
 from typing import cast
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pyvista as pv
 
@@ -101,7 +102,11 @@ engine: opt.SensorOptEngine = opt.SensorOptEngine(
 # ---------------------------
 
 # Check whether RMSE reached the target before inventory was exhausted.
+engine.history_stride = 1
 result: opt.OptResult = engine.optimise()
+history_figure, _ = opt.plot_opt_history(result)
+history_figure.savefig(output_path / "objective_history.png", bbox_inches="tight")
+plt.close(history_figure)
 
 # %%
 # 5. Inspect the result

@@ -15,6 +15,7 @@ accuracy against the cost of the selected sensors.
 from pathlib import Path
 from typing import cast
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pyvista as pv
 
@@ -79,10 +80,12 @@ objective: opt.ObjWeighted = opt.ObjWeighted(
     terms=(
         opt.ObjTerm(
             objective=temperature_recon,
+            label="Temperature reconstruction error",
             normalisation=opt.ObjNormAffine(gain=1.0 / temperature_tolerance),
         ),
         opt.ObjTerm(
             objective=opt.ObjSensorCost(unit_costs=unit_costs),
+            label="Sensor cost",
             normalisation=opt.ObjNormAffine(gain=1.0 / budget),
             weight=0.5,
         ),
@@ -106,6 +109,7 @@ result: opt.OptResult = opt.SensorOptEngine(
     design_space=design_space,
     objectives=objective,
     optimiser=opt.OptGreedyForward(num_sensors=3),
+    history_stride=1,
     seed=123,
 ).optimise()
 print(f"Weighted temperature and cost score: {result.objective_values[0]:.6g}")
@@ -155,3 +159,14 @@ for prefix, layout in layouts.items():
         else:
             plotter.screenshot(image_path)
         plotter.close()
+
+
+# %%
+# Compare each objective term in its original units and on the combined scale.
+
+for scale in opt.EOptTermScale:
+    terms_figure, _ = opt.plot_opt_objective_terms(result, scale=scale)
+    terms_figure.savefig(
+        output_path / f"objective_terms_{scale.name.lower()}.png", bbox_inches="tight"
+    )
+    plt.close(terms_figure)

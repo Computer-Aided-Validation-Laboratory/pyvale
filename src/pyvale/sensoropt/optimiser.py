@@ -13,6 +13,8 @@ from itertools import chain, combinations, product
 from math import comb, prod
 from random import Random
 
+from pyvale.sensoropt.history import OptHistoryStep, OptTermValue
+
 
 class EOptStopCond(Enum):
     """Reason a placement search terminated."""
@@ -97,13 +99,18 @@ OptDiscrete = (
     OptGreedyForward | OptGreedyBackward | OptExchange | OptExhaustive | OptFixedLayout
 )
 Layout = tuple[int, ...]
-ScoreLayout = Callable[[Layout], float | None]
 
 
 @dataclass(slots=True)
 class _ScoredLayout:
     sites: Layout
     objective: float
+    history_step: OptHistoryStep | None = None
+    term_values: tuple[OptTermValue, ...] = ()
+
+
+ScoreLayout = Callable[[Layout], _ScoredLayout | None]
+_StepObserver = Callable[[int, _ScoredLayout | None], None]
 
 
 @dataclass(slots=True)
@@ -120,9 +127,9 @@ def _select_best_layout(
     best: _ScoredLayout | None = None
 
     for layout in layouts:
-        objective = score_layout(layout)
-        if objective is not None and (best is None or objective < best.objective):
-            best = _ScoredLayout(layout, objective)
+        candidate = score_layout(layout)
+        if candidate is not None and (best is None or candidate.objective < best.objective):
+            best = candidate
     return best
 
 
@@ -133,10 +140,14 @@ def _search_forward(
     inventory: int,
     score_layout: ScoreLayout,
     start: _ScoredLayout | None = None,
+    observe: _StepObserver | None = None,
 ) -> _SearchResult:
     current_sites = () if start is None else start.sites
     best = start
     target = optimiser.target_objective
+
+    if observe is not None:
+        observe(0, start)
 
     if start is not None:
         if len(current_sites) == optimiser.num_sensors:
@@ -154,6 +165,8 @@ def _search_forward(
             if site not in current_sites
         )
         selected = _select_best_layout(moves, score_layout)
+        if observe is not None:
+            observe(iteration, selected)
 
         if selected is None:
             return _SearchResult(best, EOptStopCond.NO_FEASIBLE_MOVE, iteration, False)
@@ -252,9 +265,12 @@ def _search_backward(
     *,
     initial_sites: Layout,
     score_layout: ScoreLayout,
+    observe: _StepObserver | None = None,
 ) -> _SearchResult:
     current_sites = initial_sites
     best = _select_best_layout((current_sites,), score_layout)
+    if observe is not None:
+        observe(0, best)
     if len(current_sites) == optimiser.num_sensors:
         if best is None:
             return _SearchResult(None, EOptStopCond.NO_FEASIBLE_MOVE, 0, False)
@@ -267,6 +283,8 @@ def _search_backward(
             for index in range(len(current_sites))
         )
         selected = _select_best_layout(moves, score_layout)
+        if observe is not None:
+            observe(iteration, selected)
 
         if selected is None:
             return _SearchResult(best, EOptStopCond.NO_FEASIBLE_MOVE, iteration, False)
@@ -281,9 +299,12 @@ def _search_exchange(
     initial_sites: Layout,
     num_sites: int,
     score_layout: ScoreLayout,
+    observe: _StepObserver | None = None,
 ) -> _SearchResult:
     current_sites = initial_sites
     best = _select_best_layout((current_sites,), score_layout)
+    if observe is not None:
+        observe(0, best)
 
     for iteration in range(1, optimiser.max_iterations + 1):
         moves = (
@@ -293,6 +314,12 @@ def _search_exchange(
             for index in range(len(current_sites))
         )
         selected = _select_best_layout(moves, score_layout)
+
+        if observe is not None:
+            accepted = selected
+            if best is not None and (selected is None or selected.objective >= best.objective):
+                accepted = best
+            observe(iteration, accepted)
 
         if selected is None and best is None:
             return _SearchResult(None, EOptStopCond.NO_FEASIBLE_MOVE, iteration, False)
@@ -316,6 +343,7 @@ def _search_exhaustive(
     inventory: int,
     score_layout: ScoreLayout,
     variants: Sequence[range],
+    observe: _StepObserver | None = None,
 ) -> _SearchResult:
     count = optimiser.num_sensors
     if count is None:
@@ -343,11 +371,16 @@ def _search_exhaustive(
             break
         num_iterations += 1
 
-        score = score_layout(layout)
-        if score is None:
+        candidate = score_layout(layout)
+        if candidate is None:
+            if observe is not None:
+                observe(num_iterations, None)
             continue
+        score = candidate.objective
+        if observe is not None:
+            observe(num_iterations, candidate)
         if best is None or score < best.objective:
-            best = _ScoredLayout(layout, score)
+            best = candidate
         if (
             target is not None
             and score <= target
@@ -359,7 +392,7 @@ def _search_exhaustive(
                 )
             )
         ):
-            qualifying = _ScoredLayout(layout, score)
+            qualifying = candidate
 
     success = best is not None if target is None else qualifying is not None
     return _SearchResult(qualifying or best, stop_condition, num_iterations, success)

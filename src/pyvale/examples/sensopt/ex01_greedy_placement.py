@@ -13,6 +13,7 @@ Compare three signal criteria for placing five normal-strain sensors.
 
 from pathlib import Path
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pyvista as pv
 
@@ -107,7 +108,13 @@ for name, objective in objectives.items():
         objectives=(objective,),
         optimiser=optimiser,
     )
+    engine.history_stride = 1
     results[name] = engine.optimise()
+    history_figure, _ = opt.plot_opt_history(results[name])
+    history_figure.savefig(
+        output_path / f"{name}_objective_history.png", bbox_inches="tight"
+    )
+    plt.close(history_figure)
 
 result: opt.OptResult = results["rms"]
 
@@ -149,3 +156,20 @@ for name, placement in results.items():
     else:
         pv_plot.screenshot(image_path)
     pv_plot.close()
+
+# %%
+# Number the accepted placements on the mesh.
+
+order_plotter: pv.Plotter = opt.plot_opt_sensor_order(
+    result,
+    sensor_array=strain,
+    sensor_key="strain",
+    comp_key=strain_key,
+    vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+)
+order_path: Path = output_path / "placement_order.png"
+if SHOW_PLOTS:
+    order_plotter.show(screenshot=order_path)
+else:
+    order_plotter.screenshot(order_path)
+order_plotter.close()
