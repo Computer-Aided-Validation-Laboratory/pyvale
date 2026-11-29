@@ -141,11 +141,11 @@ class IntegratorSpatialFactory:
             Quadrature integrator that can be used to sample the physical field
             at specified locations.
         """
-        gauss_pt_offsets = (sensor_data.spatial_dims * 1/np.sqrt(3)
-                                            * np.array([[-1,-1,0],
-                                                        [-1,1,0],
-                                                        [1,-1,0],
-                                                        [1,1,0]]))
+        half_widths = sensor_data.spatial_dims / 2.0
+        reference_nodes = np.array(
+            [[-1, -1, 0], [-1, 1, 0], [1, -1, 0], [1, 1, 0]]
+        ) / np.sqrt(3)
+        gauss_pt_offsets = half_widths * reference_nodes
 
         gauss_weight_func = create_gauss_weights_2d_4pts
 
@@ -177,16 +177,21 @@ class IntegratorSpatialFactory:
             Quadrature integrator that can be used to sample the physical field
             at specified locations.
         """
-        gauss_pt_offsets = (sensor_data.spatial_dims
-                            * np.array([[-np.sqrt(0.6),-np.sqrt(0.6),0],
-                                        [-np.sqrt(0.6),np.sqrt(0.6),0],
-                                        [np.sqrt(0.6),-np.sqrt(0.6),0],
-                                        [np.sqrt(0.6),np.sqrt(0.6),0],
-                                        [-np.sqrt(0.6),0,0],
-                                        [0,-np.sqrt(0.6),0],
-                                        [0,np.sqrt(0.6),0],
-                                        [np.sqrt(0.6),0,0],
-                                        [0,0,0]]))
+        half_widths = sensor_data.spatial_dims / 2.0
+        reference_nodes = np.sqrt(0.6) * np.array(
+            [
+                [-1, -1, 0],
+                [-1, 1, 0],
+                [1, -1, 0],
+                [1, 1, 0],
+                [-1, 0, 0],
+                [0, -1, 0],
+                [0, 1, 0],
+                [1, 0, 0],
+                [0, 0, 0],
+            ]
+        )
+        gauss_pt_offsets = half_widths * reference_nodes
 
         gauss_weight_func = create_gauss_weights_2d_9pts
 

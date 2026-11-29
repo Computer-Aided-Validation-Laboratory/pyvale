@@ -34,13 +34,17 @@ def create_int_pt_array(sens_data: SensorData,
     n_sens = sens_data.positions.shape[0]
     n_int_pts = int_pt_offsets.shape[0]
 
-    # shape=(n_sens*n_int_pts,n_dims)
-    offset_array = np.tile(int_pt_offsets,(n_sens,1))
+    angles = sens_data.angles
+    if angles is not None and len(angles) == 1:
+        int_pt_offsets = angles[0].apply(int_pt_offsets)
+        angles = None
 
-    if sens_data.angles is not None:
-        for ii,rr in enumerate(sens_data.angles):
-            offset_array[ii*n_int_pts:(ii+1)*n_int_pts,:] = \
-                np.matmul(rr.as_matrix(),int_pt_offsets.T).T
+    # shape=(n_sens*n_int_pts,n_dims)
+    offset_array = np.tile(int_pt_offsets, (n_sens, 1))
+    if angles is not None:
+        for sensor_index, rotation in enumerate(angles):
+            start = sensor_index * n_int_pts
+            offset_array[start:start + n_int_pts] = rotation.apply(int_pt_offsets)
 
     # shape=(n_sens*n_int_pts,n_dims)
     int_pt_array = np.repeat(sens_data.positions,int_pt_offsets.shape[0],axis=0)
