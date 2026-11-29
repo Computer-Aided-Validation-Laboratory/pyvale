@@ -329,6 +329,44 @@ class ObjSignalRMS(IObjFunc):
 
 
 @dataclass(slots=True, kw_only=True)
+class ObjSignalToNoise(IObjFunc):
+    """Maximise nominal RMS signal divided by a supplied RMS noise level.
+
+    Signal and noise use the same units. SNR is expressed in dB and bounded
+    below by min_snr_db so that a zero signal has a finite loss.
+    """
+
+    sensor_keys: tuple[str, ...]
+    noise_rms: float
+    min_snr_db: float = -120.0
+
+    def __post_init__(self) -> None:
+        if not np.isfinite(self.noise_rms) or self.noise_rms <= 0:
+            raise ValueError("noise_rms must be positive and finite.")
+        if not np.isfinite(self.min_snr_db):
+            raise ValueError("min_snr_db must be finite.")
+
+    def get_required_outputs(self) -> frozenset[EExpSimKeys]:
+        return frozenset({EExpSimKeys.TRUTH})
+
+    def eval(
+        self,
+        *,
+        sensor_data: Mapping[str, SensorData],
+        experiment_data: ExperimentData,
+        scenario_keys: tuple[str, ...],
+    ) -> npt.NDArray[np.float64]:
+        signal_rms = -ObjSignalRMS(sensor_keys=self.sensor_keys).eval(
+            sensor_data=sensor_data,
+            experiment_data=experiment_data,
+            scenario_keys=scenario_keys,
+        )
+        with np.errstate(divide="ignore"):
+            snr_db = 20.0 * (np.log10(signal_rms) - np.log10(self.noise_rms))
+        return -np.maximum(snr_db, self.min_snr_db)
+
+
+@dataclass(slots=True, kw_only=True)
 class ObjSignalPeakAbs(IObjFunc):
     """Maximise the PeakAbs statistic pooled across all selected readings."""
 
@@ -384,6 +422,47 @@ def _reduce_error(
             return np.max(np.abs(error), axis=axes)
         case _:
             raise ValueError(f"Unsupported error metric {metric!r}.")
+
+
+@dataclass(slots=True, kw_only=True)
+class ObjMeasErr(IObjFunc):
+    """Minimise measurement error against nominal truth in each experiment.
+
+    Pool individual readings across the selected arrays. Their channels must
+    use comparable units.
+    """
+
+    sensor_keys: tuple[str, ...]
+    metric: EErrMetric = EErrMetric.RMSE
+
+    def get_required_outputs(self) -> frozenset[EExpSimKeys]:
+        return frozenset({EExpSimKeys.MEASUREMENT, EExpSimKeys.TRUTH})
+
+    def eval(
+        self,
+        *,
+        sensor_data: Mapping[str, SensorData],
+        experiment_data: ExperimentData,
+        scenario_keys: tuple[str, ...],
+    ) -> npt.NDArray[np.float64]:
+        selected_keys = tuple(key for key in self.sensor_keys if key in sensor_data)
+        if not selected_keys:
+            raise ValueError("Measurement error scoring requires a selected sensor.")
+
+        scenario_losses: list[npt.NDArray[np.float64]] = []
+        for scenario in scenario_keys:
+            errors: list[npt.NDArray[np.float64]] = []
+            for key in selected_keys:
+                measured = experiment_data[scenario, key, EExpSimKeys.MEASUREMENT]
+                truth = experiment_data[scenario, key, EExpSimKeys.TRUTH]
+                if measured.ndim != 4 or not measured.size or measured.shape != truth.shape:
+                    raise ValueError("Measurement and truth need matching 4D histories.")
+                errors.append((measured - truth).reshape(measured.shape[0], -1))
+
+            pooled = errors[0] if len(errors) == 1 else np.concatenate(errors, axis=1)
+            scenario_losses.append(_reduce_error(pooled, metric=self.metric, axes=(1,)))
+
+        return np.stack(scenario_losses)
 
 
 @dataclass(slots=True, kw_only=True)

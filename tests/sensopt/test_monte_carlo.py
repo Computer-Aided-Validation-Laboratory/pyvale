@@ -22,12 +22,9 @@ from pyvale.verif import pointsensscalar
 def test_named_reduction_order_and_weights() -> None:
     losses = np.array([[2.0, 0.0], [0.0, 4.0]])
     scenarios = ("left", "right")
-    worst = opt.EvalReduction(
-        axis=opt.EEvalAxis.VIRTUAL_EXP, method=opt.EEvalReduce.MAX
-    )
-    expected = opt.EvalReduction(
+    worst = opt.EvalMax(axis=opt.EEvalAxis.VIRTUAL_EXP)
+    expected = opt.EvalMean(
         axis=opt.EEvalAxis.SIM_SCENARIO,
-        method=opt.EEvalReduce.MEAN,
         weights={"right": 3.0, "left": 1.0},
     )
     for steps, score in (((worst, expected), 3.5), ((expected, worst), 3.0)):
@@ -103,11 +100,7 @@ def test_automatic_reference_modes(
             opt.ObjSpec(
                 objective=objective,
                 eval_strat=opt.EvalStrat(
-                    reductions=(
-                        opt.EvalReduction(
-                            axis=opt.EEvalAxis.SIM_SCENARIO, method=opt.EEvalReduce.MEAN
-                        ),
-                    )
+                    reductions=(opt.EvalMean(axis=opt.EEvalAxis.SIM_SCENARIO),)
                 ),
             ),
         ),
@@ -160,12 +153,8 @@ def test_physics_is_sampled_once_per_search_and_seed_is_repeatable(
                 ),
                 eval_strat=opt.EvalStrat(
                     reductions=(
-                        opt.EvalReduction(
-                            axis=opt.EEvalAxis.VIRTUAL_EXP, method=opt.EEvalReduce.MEAN
-                        ),
-                        opt.EvalReduction(
-                            axis=opt.EEvalAxis.SIM_SCENARIO, method=opt.EEvalReduce.MEAN
-                        ),
+                        opt.EvalMean(axis=opt.EEvalAxis.VIRTUAL_EXP),
+                        opt.EvalMean(axis=opt.EEvalAxis.SIM_SCENARIO),
                     )
                 ),
             ),
@@ -226,6 +215,27 @@ def test_dual_blob_examples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         atol=1e-6,
     )
     for key in library_results:
+        assert (discrete["output_path"] / f"{key}.png").stat().st_size > 0
+    quality_results = discrete["quality_results"]
+    assert all(result.success for result in quality_results.values())
+    assert quality_results["snr"].objective_values.item() == pytest.approx(
+        -33.82, abs=0.005
+    )
+    np.testing.assert_allclose(
+        [
+            quality_results[key].objective_values.item()
+            for key in ("mean_error", "tail_error")
+        ],
+        [0.4804, 0.6575],
+        rtol=0.0,
+        atol=0.00005,
+    )
+    positions = [
+        result.sensor_data["temperature"].positions[0]
+        for result in quality_results.values()
+    ]
+    assert len(np.unique(positions, axis=0)) == 3
+    for key in quality_results:
         assert (discrete["output_path"] / f"{key}.png").stat().st_size > 0
     sampled = runpy.run_module("pyvale.examples.sensopt.ex09_sampled_sim_scenarios")
     assert set(sampled["validation_scores"]) == set(opt.ESampling)

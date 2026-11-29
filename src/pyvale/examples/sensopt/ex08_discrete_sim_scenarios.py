@@ -67,12 +67,9 @@ array.set_error_chain([sens.ErrRandGen(sens.GenNormal(std=0.5, seed=123))])
 scenario_weights: dict[str, float] = dict(
     zip(scenario_keys, (0.2, 0.5, 0.3), strict=True)
 )
-worst_experiment: opt.EvalReduction = opt.EvalReduction(
-    axis=opt.EEvalAxis.VIRTUAL_EXP, method=opt.EEvalReduce.MAX
-)
-expected_scenario: opt.EvalReduction = opt.EvalReduction(
+worst_experiment: opt.EvalMax = opt.EvalMax(axis=opt.EEvalAxis.VIRTUAL_EXP)
+expected_scenario: opt.EvalMean = opt.EvalMean(
     axis=opt.EEvalAxis.SIM_SCENARIO,
-    method=opt.EEvalReduce.MEAN,
     weights=scenario_weights,
 )
 experiment_first: opt.EvalStrat = opt.EvalStrat(
@@ -153,12 +150,8 @@ library_runs: dict[str, tuple[opt.SimSamplerLibrary, opt.ESampling, int]] = {
         1,
     ),
 }
-scenario_mean: opt.EvalReduction = opt.EvalReduction(
-    axis=opt.EEvalAxis.SIM_SCENARIO, method=opt.EEvalReduce.MEAN
-)
-experiment_mean: opt.EvalReduction = opt.EvalReduction(
-    axis=opt.EEvalAxis.VIRTUAL_EXP, method=opt.EEvalReduce.MEAN
-)
+scenario_mean: opt.EvalMean = opt.EvalMean(axis=opt.EEvalAxis.SIM_SCENARIO)
+experiment_mean: opt.EvalMean = opt.EvalMean(axis=opt.EEvalAxis.VIRTUAL_EXP)
 library_results: dict[str, opt.OptResult] = {}
 for name, (sampler, sampling, num_virtual_exps) in library_runs.items():
     reductions = (scenario_mean,)
@@ -184,3 +177,72 @@ for name, (sampler, sampling, num_virtual_exps) in library_runs.items():
         f"estimated expected RMSE {result.objective_values[0]:.6f}"
     )
     save_dual_blob_layout(result, array, output_path / f"{name}.png", title=name)
+
+# %%
+# 5. Compare signal-to-noise, typical error and upper-tail error
+# -------------------------------------------------------------
+
+# Mounting variation affects the reading most on steep temperature gradients.
+# Repeat the virtual experiments at each site to estimate its upper-tail error.
+quality_array: sens.SensorsPoint = sens.SensorsPoint(
+    sensor_data=sens.SensorData(positions=sites[:1]),
+    field=array_field,
+    descriptor=sens.DescriptorFactory.temperature(),
+)
+noise_rms: float = 0.5
+quality_array.set_error_chain(
+    [
+        sens.ErrSysField(
+            array_field,
+            sens.ErrFieldData(
+                pos_rand_xyz=(
+                    sens.GenNormal(std=0.35, seed=123),
+                    sens.GenNormal(std=0.35, seed=124),
+                    None,
+                )
+            ),
+        ),
+        sens.ErrRandGen(sens.GenNormal(std=noise_rms, seed=125)),
+    ]
+)
+measurement_error: opt.ObjMeasErr = opt.ObjMeasErr(sensor_keys=("temperature",))
+tail_experiment: opt.EvalCVaR = opt.EvalCVaR(
+    axis=opt.EEvalAxis.VIRTUAL_EXP, probability=0.9
+)
+mean_quality: opt.EvalStrat = opt.EvalStrat(
+    reductions=(experiment_mean, expected_scenario)
+)
+quality_cases: dict[str, opt.ObjSpec] = {
+    "snr": opt.ObjSpec(
+        objective=opt.ObjSignalToNoise(
+            sensor_keys=("temperature",), noise_rms=noise_rms
+        ),
+        eval_strat=mean_quality,
+    ),
+    "mean_error": opt.ObjSpec(objective=measurement_error, eval_strat=mean_quality),
+    "tail_error": opt.ObjSpec(
+        objective=measurement_error,
+        eval_strat=opt.EvalStrat(reductions=(tail_experiment, expected_scenario)),
+    ),
+}
+quality_results: dict[str, opt.OptResult] = {}
+for name, objective in quality_cases.items():
+    result = opt.SensorOptEngine(
+        sensor_arrays={"temperature": quality_array},
+        design_space=design_space,
+        sim_scenarios=sim_scenarios,
+        num_virtual_exps=32,
+        objectives=(objective,),
+        optimiser=opt.OptExhaustive(num_sensors=1),
+        seed=123,
+    ).optimise()
+    quality_results[name] = result
+    score = result.objective_values.item()
+    position = result.sensor_data["temperature"].positions
+    if name == "snr":
+        print(f"{name}: {-score:.2f} dB at {position}")
+    else:
+        print(f"{name}: {score:.4f} temperature units at {position}")
+    save_dual_blob_layout(
+        result, quality_array, output_path / f"{name}.png", title=name
+    )

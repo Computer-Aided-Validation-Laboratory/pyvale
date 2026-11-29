@@ -90,12 +90,8 @@ objective: opt.ObjSpec = opt.ObjSpec(
     ),
     eval_strat=opt.EvalStrat(
         reductions=(
-            opt.EvalReduction(
-                axis=opt.EEvalAxis.VIRTUAL_EXP, method=opt.EEvalReduce.MEAN
-            ),
-            opt.EvalReduction(
-                axis=opt.EEvalAxis.SIM_SCENARIO, method=opt.EEvalReduce.MEAN
-            ),
+            opt.EvalMean(axis=opt.EEvalAxis.VIRTUAL_EXP),
+            opt.EvalMean(axis=opt.EEvalAxis.SIM_SCENARIO),
         )
     ),
 )
@@ -104,11 +100,7 @@ objective: opt.ObjSpec = opt.ObjSpec(
 paired_objective: opt.ObjSpec = replace(
     objective,
     eval_strat=opt.EvalStrat(
-        reductions=(
-            opt.EvalReduction(
-                axis=opt.EEvalAxis.SIM_SCENARIO, method=opt.EEvalReduce.MEAN
-            ),
-        )
+        reductions=(opt.EvalMean(axis=opt.EEvalAxis.SIM_SCENARIO),)
     ),
 )
 design_space: opt.DesignSpace = opt.DesignSpace(

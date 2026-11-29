@@ -76,28 +76,26 @@ class EEvalAxis(Enum):
     VIRTUAL_EXP = 1
 
 
-class EEvalReduce(Enum):
-    """Statistics for reducing losses along an evaluation axis."""
-
-    MEAN = auto()
-    MAX = auto()
-    MEDIAN = auto()
-
-
-@dataclass(slots=True, kw_only=True)
-class EvalReduction:
-    """One reduction step. Weights apply to a mean over named scenarios."""
+class IEvalReduction(ABC):
+    """Reduce one axis, retaining it as a singleton in the returned array."""
 
     axis: EEvalAxis
-    method: EEvalReduce
-    weights: Mapping[str, float] | None = None
+
+    @abstractmethod
+    def reduce(
+        self,
+        losses: npt.NDArray[np.float64],
+        *,
+        scenario_keys: tuple[str, ...],
+    ) -> npt.NDArray[np.float64]:
+        """Return the reduced losses."""
 
 
 @dataclass(slots=True, kw_only=True)
 class EvalStrat:
     """Ordered reductions over a loss array shaped (sim_scenario, virtual_exp)."""
 
-    reductions: tuple[EvalReduction, ...]
+    reductions: tuple[IEvalReduction, ...]
 
     def reduce(
         self,
@@ -111,35 +109,196 @@ class EvalStrat:
             raise ValueError("Losses must have shape (sim_scenario, virtual_exp).")
 
         reduced_axes: set[EEvalAxis] = set()
-
         for step in self.reductions:
+            if not isinstance(step.axis, EEvalAxis):
+                raise TypeError("The reduction axis must be an EEvalAxis.")
             if step.axis in reduced_axes:
                 raise ValueError("Each evaluation axis can be reduced only once.")
             reduced_axes.add(step.axis)
 
-            axis = step.axis.value
-            if step.weights is not None and (
-                step.axis is not EEvalAxis.SIM_SCENARIO
-                or step.method is not EEvalReduce.MEAN
-            ):
-                raise ValueError("Weights require a mean over SIM_SCENARIO.")
-
-            match step.method:
-                case EEvalReduce.MEAN:
-                    weights = _get_scenario_weights(step.weights, scenario_keys)
-                    losses = np.average(
-                        losses, axis=axis, weights=weights, keepdims=True
-                    )
-                case EEvalReduce.MAX:
-                    losses = np.max(losses, axis=axis, keepdims=True)
-                case EEvalReduce.MEDIAN:
-                    losses = np.median(losses, axis=axis, keepdims=True)
-                case _:
-                    raise ValueError(
-                        f"Unsupported evaluation reduction {step.method!r}."
-                    )
+            expected_shape = list(losses.shape)
+            expected_shape[step.axis.value] = 1
+            losses = step.reduce(losses, scenario_keys=scenario_keys)
+            if losses.shape != tuple(expected_shape):
+                raise ValueError("A reduction must retain its axis with length one.")
 
         return losses
+
+
+@dataclass(slots=True, kw_only=True)
+class EvalMean(IEvalReduction):
+    """Mean loss with optional relative weights for named scenarios."""
+
+    axis: EEvalAxis
+    weights: Mapping[str, float] | None = None
+
+    def reduce(
+        self,
+        losses: npt.NDArray[np.float64],
+        *,
+        scenario_keys: tuple[str, ...],
+    ) -> npt.NDArray[np.float64]:
+        if self.weights is not None and self.axis is not EEvalAxis.SIM_SCENARIO:
+            raise ValueError("Weights require a mean over SIM_SCENARIO.")
+        weights = _get_scenario_weights(self.weights, scenario_keys)
+        return np.average(losses, axis=self.axis.value, weights=weights, keepdims=True)
+
+
+@dataclass(slots=True, kw_only=True)
+class EvalMedian(IEvalReduction):
+    """Median loss."""
+
+    axis: EEvalAxis
+
+    def reduce(
+        self,
+        losses: npt.NDArray[np.float64],
+        *,
+        scenario_keys: tuple[str, ...],
+    ) -> npt.NDArray[np.float64]:
+        return np.median(losses, axis=self.axis.value, keepdims=True)
+
+
+@dataclass(slots=True, kw_only=True)
+class EvalMax(IEvalReduction):
+    """Worst loss."""
+
+    axis: EEvalAxis
+
+    def reduce(
+        self,
+        losses: npt.NDArray[np.float64],
+        *,
+        scenario_keys: tuple[str, ...],
+    ) -> npt.NDArray[np.float64]:
+        return np.max(losses, axis=self.axis.value, keepdims=True)
+
+
+def _validate_penalty(penalty: float) -> None:
+    if not np.isfinite(penalty) or penalty < 0:
+        raise ValueError("The dispersion penalty must be finite and nonnegative.")
+
+
+@dataclass(slots=True, kw_only=True)
+class EvalMeanVar(IEvalReduction):
+    """Mean loss plus a penalty times the population variance."""
+
+    axis: EEvalAxis
+    penalty: float
+
+    def __post_init__(self) -> None:
+        _validate_penalty(self.penalty)
+
+    def reduce(
+        self,
+        losses: npt.NDArray[np.float64],
+        *,
+        scenario_keys: tuple[str, ...],
+    ) -> npt.NDArray[np.float64]:
+        mean = np.mean(losses, axis=self.axis.value, keepdims=True)
+        variance = np.var(losses, axis=self.axis.value, keepdims=True)
+        return mean + self.penalty * variance
+
+
+@dataclass(slots=True, kw_only=True)
+class EvalMeanStd(IEvalReduction):
+    """Mean loss plus a penalty times the population standard deviation."""
+
+    axis: EEvalAxis
+    penalty: float
+
+    def __post_init__(self) -> None:
+        _validate_penalty(self.penalty)
+
+    def reduce(
+        self,
+        losses: npt.NDArray[np.float64],
+        *,
+        scenario_keys: tuple[str, ...],
+    ) -> npt.NDArray[np.float64]:
+        mean = np.mean(losses, axis=self.axis.value, keepdims=True)
+        deviation = np.std(losses, axis=self.axis.value, keepdims=True)
+        return mean + self.penalty * deviation
+
+
+@dataclass(slots=True, kw_only=True)
+class EvalMedianMAD(IEvalReduction):
+    """Median loss plus a penalty times the unscaled median absolute deviation."""
+
+    axis: EEvalAxis
+    penalty: float
+
+    def __post_init__(self) -> None:
+        _validate_penalty(self.penalty)
+
+    def reduce(
+        self,
+        losses: npt.NDArray[np.float64],
+        *,
+        scenario_keys: tuple[str, ...],
+    ) -> npt.NDArray[np.float64]:
+        median = np.median(losses, axis=self.axis.value, keepdims=True)
+        deviation = np.median(
+            np.abs(losses - median), axis=self.axis.value, keepdims=True
+        )
+        return median + self.penalty * deviation
+
+
+@dataclass(slots=True, kw_only=True)
+class EvalQuantile(IEvalReduction):
+    """Loss quantile with linear interpolation between sorted samples."""
+
+    axis: EEvalAxis
+    probability: float
+
+    def __post_init__(self) -> None:
+        if not 0 <= self.probability <= 1:
+            raise ValueError("Quantile probability must be between zero and one.")
+
+    def reduce(
+        self,
+        losses: npt.NDArray[np.float64],
+        *,
+        scenario_keys: tuple[str, ...],
+    ) -> npt.NDArray[np.float64]:
+        return np.quantile(
+            losses, self.probability, axis=self.axis.value, keepdims=True
+        )
+
+
+@dataclass(slots=True, kw_only=True)
+class EvalCVaR(IEvalReduction):
+    """Average the worst (1 - probability) mass of the empirical distribution.
+
+    Each loss has equal mass. Include only the needed fraction of the loss at
+    the tail boundary when the tail size is not a whole number of samples.
+    """
+
+    axis: EEvalAxis
+    probability: float
+
+    def __post_init__(self) -> None:
+        if not 0 <= self.probability < 1:
+            raise ValueError(
+                "CVaR probability must be at least zero and less than one."
+            )
+
+    def reduce(
+        self,
+        losses: npt.NDArray[np.float64],
+        *,
+        scenario_keys: tuple[str, ...],
+    ) -> npt.NDArray[np.float64]:
+        axis = self.axis.value
+        ordered = np.sort(np.moveaxis(losses, axis, -1), axis=-1)
+        tail_size = ordered.shape[-1] * (1.0 - self.probability)
+        full_samples = int(tail_size)
+        fraction = tail_size - full_samples
+
+        tail_sum = np.sum(ordered[..., ordered.shape[-1] - full_samples :], axis=-1)
+        if fraction:
+            tail_sum += fraction * ordered[..., -full_samples - 1]
+        return np.expand_dims(tail_sum / tail_size, axis=axis)
 
 
 def _get_scenario_weights(
