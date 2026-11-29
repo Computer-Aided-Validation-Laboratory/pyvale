@@ -9,10 +9,12 @@
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from itertools import product
+from math import prod
 from numbers import Integral
 
 import numpy as np
 import numpy.typing as npt
+from scipy.spatial.transform import Rotation
 
 from pyvale.dataio.simdata import SimData
 from pyvale.sensoropt.constraintout import ConstrainObjVal
@@ -47,11 +49,16 @@ from pyvale.sensoropt.optimiser import (
     _search_exhaustive,
     _search_forward,
     _SearchResult,
+    _select_best_layout,
 )
 from pyvale.sensoropt.sampletimes import _validate_sample_times
 from pyvale.sensoropt.simscenario import _prepare_objective
+from pyvale.sensorsim.enums import EDim
 from pyvale.sensorsim.experimentsimulator import ExperimentSimulator
 from pyvale.sensorsim.field import _build_scenario_sampler
+from pyvale.sensorsim.fieldtensor import FieldTensor
+from pyvale.sensorsim.fieldtransform import validate_rotation_planar_2d
+from pyvale.sensorsim.fieldvector import FieldVector
 from pyvale.sensorsim.sensorarray import ISensorArray, copy_sensor_array
 from pyvale.sensorsim.sensordata import SensorData
 
@@ -70,8 +77,8 @@ class OptResult:
 
     num_start_layouts counts layouts considered before greedy additions,
     including rejected layouts. num_iterations counts the subsequent rounds.
-    With schedule search, counts are summed across the spatial searches. A
-    fixed-layout search counts each scored or constraint-checked schedule once.
+    Counts are summed across sampling schedules. A fixed-layout search counts
+    each evaluated orientation assignment once.
     """
 
     sensor_data: dict[str, SensorData]
@@ -89,8 +96,8 @@ class SensorOptEngine:
     Each array's configured count is its inventory limit. Backward and exchange
     start at the configured positions. Each candidate gets one scalar score and
     virtual experiments for each simulation scenario. Unselected arrays are omitted.
-    Each schedule combination gets a separate spatial search and its own
-    optimiser iteration limit, if specified.
+    Each schedule combination gets a separate search and its own optimiser
+    iteration limit, if specified. Sensors can select orientations independently.
     """
 
     sensor_arrays: Mapping[str, ISensorArray]
@@ -106,7 +113,7 @@ class SensorOptEngine:
         """Search the configured design space without mutating any supplied array."""
         if not self.sensor_arrays:
             raise ValueError("Supply at least one sensor array.")
-        # Position and time domains
+        # Position, time and angle domains
         optimiser = self.optimiser
         fixed_layout = isinstance(optimiser, OptFixedLayout)
         if not fixed_layout:
@@ -127,6 +134,25 @@ class SensorOptEngine:
                 _validate_sample_times(times) for times in schedules
             )
         time_search_keys = frozenset(time_domains)
+        angle_domains: dict[str, tuple[Rotation, ...]] = {}
+        for key, candidates in self.design_space.angles.items():
+            rotations = (candidates,) if isinstance(candidates, Rotation) else candidates
+            if key not in self.sensor_arrays or not rotations:
+                raise ValueError(f"Invalid angle domain for {key!r}.")
+            field = self.sensor_arrays[key].get_field()
+            for rotation in rotations:
+                if not isinstance(rotation, Rotation) or not rotation.single:
+                    raise ValueError(
+                        f"Each angle candidate for {key!r} must be a single Rotation."
+                    )
+                matrix = rotation.as_matrix()
+                if not np.all(np.isfinite(matrix)):
+                    raise ValueError(f"Angle candidates for {key!r} must be finite.")
+                if isinstance(field, (FieldVector, FieldTensor)) and (
+                    field.get_spatial_dims() is EDim.TWOD
+                ):
+                    validate_rotation_planar_2d(matrix)
+            angle_domains[key] = rotations
 
         nominal_data: dict[str, SensorData] = {}
         inventories: dict[str, int] = {}
@@ -167,7 +193,12 @@ class SensorOptEngine:
                     raise ValueError(
                         f"The position domain for {key!r} needs unique sites."
                     )
-            if not fixed_layout and data.angles is not None and len(data.angles) != 1:
+            if (
+                not fixed_layout
+                and key not in angle_domains
+                and data.angles is not None
+                and len(data.angles) != 1
+            ):
                 raise ValueError(
                     "Discrete placement requires a shared rotation per array."
                 )
@@ -200,6 +231,18 @@ class SensorOptEngine:
 
         all_sites = np.concatenate(array_sites)
         initial_sites: Layout = tuple(sorted(installed_sites))
+        variants: list[range] = []
+        candidate_sites: list[int] = []
+        candidate_angles: list[Rotation | None] = []
+        for site, key in enumerate(site_keys):
+            angles = angle_domains.get(key, (None,))
+            first = len(candidate_sites)
+            variants.append(range(first, first + len(angles)))
+            candidate_sites.extend([site] * len(angles))
+            candidate_angles.extend(angles)
+
+        def orient_layout(sites: Layout) -> Iterable[Layout]:
+            return product(*(variants[site] for site in sites))
 
         if isinstance(optimiser, (OptExchange, OptExhaustive)):
             limit = optimiser.max_iterations
@@ -366,22 +409,40 @@ class SensorOptEngine:
 
                 scenario_arrays[scenario_key] = arrays
 
-        # Spatial search for one combination of array schedules
-        def search_schedule(
+        # Spatial search for one combination of schedules and angles
+        def search_configuration(
             scheduled_data: Mapping[str, SensorData],
             resolved_objectives: tuple[IObjFunc, ...],
             output_constraints: tuple[IConstrainOut, ...],
         ) -> OptResult:
             def decode_layout(layout: Layout) -> dict[str, SensorData]:
-                sensor_indices: dict[str, list[int]] = {}
-                for index in layout:
-                    sensor_indices.setdefault(site_keys[index], []).append(index)
-                return {
-                    key: replace(scheduled_data[key], positions=all_sites[indices])
-                    for key, indices in sensor_indices.items()
-                }
+                by_array: dict[str, list[int]] = {}
+                for candidate in layout:
+                    site = candidate_sites[candidate]
+                    by_array.setdefault(site_keys[site], []).append(candidate)
+
+                layout_data: dict[str, SensorData] = {}
+                for key, candidates in by_array.items():
+                    site_indices = [candidate_sites[index] for index in candidates]
+                    positions = all_sites[site_indices]
+                    data = scheduled_data[key]
+                    rotations = data.angles
+                    if key in angle_domains:
+                        if len(angle_domains[key]) == 1:
+                            rotations = angle_domains[key]
+                        else:
+                            chosen: list[Rotation] = []
+                            for index in candidates:
+                                rotation = candidate_angles[index]
+                                assert rotation is not None
+                                chosen.append(rotation)
+                            rotations = tuple(chosen)
+                    layout_data[key] = replace(data, positions=positions, angles=rotations)
+                return layout_data
 
             def score_layout(layout: Layout) -> float | None:
+                if len({candidate_sites[index] for index in layout}) != len(layout):
+                    return None
                 sensor_data = decode_layout(layout)
 
                 for key, data in sensor_data.items():
@@ -499,15 +560,19 @@ class SensorOptEngine:
                                     f"Invalid or duplicate starting sites for {key!r}."
                                 )
                             indices.extend(domain[int(site)] for site in local_sites)
-                        starts = (tuple(sorted(indices)),)
+                        starts = orient_layout(tuple(sorted(indices)))
                     elif isinstance(start, OptStartExhaustive):
-                        starts = _enumerate_starts(domains)
+                        starts = (
+                            layout
+                            for sites in _enumerate_starts(domains)
+                            for layout in orient_layout(sites)
+                        )
                     else:
                         if not _is_integer(start.num_layouts, minimum=1):
                             raise ValueError("num_layouts must be a positive integer.")
                         random_seed = None if self.seed is None else int(self.seed)
                         starts = _sample_starts(
-                            domains, int(start.num_layouts), random_seed
+                            domains, int(start.num_layouts), random_seed, variants=variants
                         )
 
                     for layout in starts:
@@ -519,7 +584,11 @@ class SensorOptEngine:
                             best_start = _ScoredLayout(layout, score)
 
                 if start is not None and best_start is None:
-                    if isinstance(start, OptStartLayout) and not time_domains:
+                    if (
+                        isinstance(start, OptStartLayout)
+                        and not time_domains
+                        and not angle_domains
+                    ):
                         raise ValueError("The starting layout violates constraints.")
                     search = _SearchResult(
                         None, EOptStopCond.NO_FEASIBLE_START, 0, False
@@ -527,29 +596,61 @@ class SensorOptEngine:
                 else:
                     search = _search_forward(
                         optimiser,
-                        num_sites=len(all_sites),
+                        num_sites=len(candidate_sites),
                         inventory=available_count,
                         score_layout=score_layout,
                         start=best_start,
                     )
             elif isinstance(optimiser, OptGreedyBackward):
+                best_orientations: dict[Layout, _ScoredLayout] = {}
+
+                def score_sites(sites: Layout) -> float | None:
+                    best = _select_best_layout(orient_layout(sites), score_layout)
+                    if best is None:
+                        return None
+                    best_orientations[sites] = best
+                    return best.objective
+
                 search = _search_backward(
-                    optimiser, initial_sites=initial_sites, score_layout=score_layout
+                    optimiser, initial_sites=initial_sites, score_layout=score_sites
                 )
+                if search.layout is not None:
+                    search = replace(search, layout=best_orientations[search.layout.sites])
             elif isinstance(optimiser, OptExchange):
+                # Start at the configured orientation when it is in the domain.
+                initial_candidates: list[int] = []
+                for site in initial_sites:
+                    key = site_keys[site]
+                    angles = scheduled_data[key].angles
+                    candidates = variants[site]
+                    initial = candidates[0]
+                    if angles and len(candidates) > 1:
+                        nominal = angles[0]
+                        if len(angles) > 1:
+                            positions = scheduled_data[key].positions
+                            assert positions is not None
+                            matches = np.all(positions == all_sites[site], axis=1)
+                            nominal = angles[int(np.flatnonzero(matches)[0])]
+                        for candidate in candidates:
+                            rotation = candidate_angles[candidate]
+                            assert rotation is not None
+                            if (nominal.inv() * rotation).magnitude() < 1e-8:
+                                initial = candidate
+                                break
+                    initial_candidates.append(initial)
+
                 search = _search_exchange(
                     optimiser,
-                    initial_sites=initial_sites,
-                    num_sites=len(all_sites),
+                    initial_sites=tuple(initial_candidates),
+                    num_sites=len(candidate_sites),
                     score_layout=score_layout,
                 )
             elif isinstance(optimiser, OptFixedLayout):
-                value = score_layout(initial_sites)
-                selected = (
-                    None if value is None else _ScoredLayout(initial_sites, value)
-                )
+                layouts = orient_layout(initial_sites)
+                selected = _select_best_layout(layouts, score_layout)
+                count = prod(len(variants[site]) for site in initial_sites)
                 search = _SearchResult(
-                    selected, EOptStopCond.SEARCH_EXHAUSTED, 1, selected is not None
+                    selected, EOptStopCond.SEARCH_EXHAUSTED, count, selected is not None
                 )
             else:
                 search = _search_exhaustive(
@@ -557,6 +658,7 @@ class SensorOptEngine:
                     num_sites=len(all_sites),
                     inventory=available_count,
                     score_layout=score_layout,
+                    variants=variants,
                 )
 
             selected_data: dict[str, SensorData] = {}
@@ -575,7 +677,7 @@ class SensorOptEngine:
                 num_start_layouts=num_start_layouts,
             )
 
-        # Compare the best layouts across schedules
+        # Compare the best layouts across schedules and angles
         constraints = self.design_space.output_constraints
         objectives_to_prepare = list(objectives)
 
@@ -657,7 +759,7 @@ class SensorOptEngine:
 
                 output_constraints.append(constraint)
 
-            candidate = search_schedule(
+            candidate = search_configuration(
                 scheduled_data, resolved, tuple(output_constraints)
             )
             num_iterations += candidate.num_iterations

@@ -6,10 +6,10 @@
 
 """Deterministic search algorithms for discrete sensor sites."""
 
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum, auto
-from itertools import chain, combinations
+from itertools import chain, combinations, product
 from math import comb, prod
 from random import Random
 
@@ -90,7 +90,7 @@ class OptExhaustive:
 
 @dataclass(slots=True, kw_only=True)
 class OptFixedLayout:
-    """Keep every array at its configured positions and search sample times."""
+    """Keep configured positions and search sample times and orientations."""
 
 
 OptDiscrete = (
@@ -194,9 +194,18 @@ def _enumerate_starts(
 
 
 def _sample_starts(
-    domains: tuple[tuple[range, int], ...], num_layouts: int, seed: int | None
+    domains: tuple[tuple[range, int], ...],
+    num_layouts: int,
+    seed: int | None,
+    *,
+    variants: Sequence[range],
 ) -> Iterator[Layout]:
-    pool_sizes = tuple(comb(len(sites), count) for sites, count in domains)
+    # Each site in one array has the same number of angle candidates.
+    angle_counts = tuple(len(variants[sites.start]) for sites, _ in domains)
+    pool_sizes = tuple(
+        comb(len(sites), count) * angle_count**count
+        for (sites, count), angle_count in zip(domains, angle_counts, strict=True)
+    )
     total = prod(pool_sizes)
     rng = Random(seed)
     # Sample ranks without replacement using a sparse partial shuffle.
@@ -210,11 +219,16 @@ def _sample_starts(
             del swaps[draw]
 
         selections: list[Layout] = []
-        for (sites, count), size in zip(
-            reversed(domains), reversed(pool_sizes), strict=True
+        for (sites, count), size, angle_count in zip(
+            reversed(domains), reversed(pool_sizes), reversed(angle_counts), strict=True
         ):
             rank, local_rank = divmod(rank, size)
-            selections.append(_unrank_combination(sites, count, local_rank))
+            site_rank, angle_rank = divmod(local_rank, angle_count**count)
+            selected = []
+            for site in _unrank_combination(sites, count, site_rank):
+                angle_rank, angle_index = divmod(angle_rank, angle_count)
+                selected.append(variants[site][angle_index])
+            selections.append(tuple(selected))
         yield tuple(chain.from_iterable(reversed(selections)))
 
 
@@ -301,6 +315,7 @@ def _search_exhaustive(
     num_sites: int,
     inventory: int,
     score_layout: ScoreLayout,
+    variants: Sequence[range],
 ) -> _SearchResult:
     count = optimiser.num_sensors
     if count is None:
@@ -319,7 +334,10 @@ def _search_exhaustive(
     num_iterations = 0
     stop_condition = EOptStopCond.SEARCH_EXHAUSTED
 
-    for layout in layouts:
+    oriented_layouts = (
+        layout for sites in layouts for layout in product(*(variants[site] for site in sites))
+    )
+    for layout in oriented_layouts:
         if optimiser.max_iterations == num_iterations:
             stop_condition = EOptStopCond.ITERATION_LIMIT
             break

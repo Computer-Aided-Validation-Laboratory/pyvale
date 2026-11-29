@@ -6,6 +6,7 @@
 
 """Experimental design through sensor placement optimisation."""
 
+from pyvale.sensoropt.angles import gen_sensor_angles
 from pyvale.sensoropt.constraintout import ConstrainMeasErr, ConstrainObjVal
 from pyvale.sensoropt.designspace import (
     ConstrainChannCount,
@@ -136,4 +137,5 @@ __all__ = [
     "gen_sample_time_combinations",
     "gen_sample_times_from_freqs",
     "gen_sample_times_from_periods",
+    "gen_sensor_angles",
 ]

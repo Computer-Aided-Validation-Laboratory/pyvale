@@ -16,6 +16,7 @@ from numbers import Integral
 import numpy as np
 import numpy.typing as npt
 from scipy.spatial.distance import cdist, pdist
+from scipy.spatial.transform import Rotation
 
 from pyvale.dataio.simdata import EMeshType, SimData
 from pyvale.sensorsim.enums import EDim, EExpSimKeys
@@ -180,6 +181,9 @@ class DesignSpace:
     Each entry in sample_times supplies complete candidate schedules for one
     array. A schedule is a strictly increasing 1D array shared by that array.
     Omit an array to use its configured times.
+    In angles, a single rotation fixes the orientation for the whole array.
+    A tuple supplies candidates that each selected sensor can choose from.
+    Omit an array to preserve its configured orientations.
     """
 
     positions: Mapping[str, npt.NDArray[np.float64]] = field(default_factory=dict)
@@ -189,6 +193,7 @@ class DesignSpace:
     sample_times: Mapping[str, tuple[npt.NDArray[np.float64], ...]] = field(
         default_factory=dict
     )
+    angles: Mapping[str, Rotation | tuple[Rotation, ...]] = field(default_factory=dict)
 
 
 def filter_sensor_sites_in_mesh(

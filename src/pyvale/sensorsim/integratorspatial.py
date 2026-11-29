@@ -5,7 +5,11 @@
 # ==============================================================================
 
 from abc import ABC, abstractmethod
+from itertools import chain, repeat
+
 import numpy as np
+from scipy.spatial.transform import Rotation
+
 from pyvale.sensorsim.sensordata import SensorData
 
 
@@ -50,6 +54,18 @@ def create_int_pt_array(sens_data: SensorData,
     int_pt_array = np.repeat(sens_data.positions,int_pt_offsets.shape[0],axis=0)
 
     return int_pt_array + offset_array
+
+
+def _expand_int_pt_angles(
+    angles: tuple[Rotation, ...] | None,
+    num_points_per_sensor: int,
+) -> tuple[Rotation, ...] | None:
+    """Match the sensor-major point order from create_int_pt_array."""
+    if angles is None or len(angles) <= 1 or num_points_per_sensor == 1:
+        return angles
+    return tuple(
+        chain.from_iterable(repeat(angle, num_points_per_sensor) for angle in angles)
+    )
 
 
 class IIntegratorSpatial(ABC):

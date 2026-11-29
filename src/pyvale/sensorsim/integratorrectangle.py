@@ -6,8 +6,11 @@
 
 import numpy as np
 from pyvale.sensorsim.field import IField
-from pyvale.sensorsim.integratorspatial import (IIntegratorSpatial,
-                                           create_int_pt_array)
+from pyvale.sensorsim.integratorspatial import (
+    IIntegratorSpatial,
+    _expand_int_pt_angles,
+    create_int_pt_array,
+)
 from pyvale.sensorsim.sensordata import SensorData
 
 #NOTE: code below is very similar to quadrature integrator should be able to
@@ -126,9 +129,12 @@ class Rectangle2D(IIntegratorSpatial):
 
 
         # shape=(n_int_pts*n_sens,n_comps,n_timesteps)
-        int_vals = self._field.sample_field(self._int_pts,
-                                            self._sens_data.sample_times,
-                                            self._sens_data.angles)
+        point_angles = _expand_int_pt_angles(
+            self._sens_data.angles, self._n_int_pts
+        )
+        int_vals = self._field.sample_field(
+            self._int_pts, self._sens_data.sample_times, point_angles
+        )
 
         meas_shape = (self._sens_data.positions.shape[0],
                       int_vals.shape[1],
