@@ -20,17 +20,23 @@ basic sensor simulation examples to understand how the underlying engine works
 as well as the sensor simulation workflow.
 """
 
+import os
 import time
 from pathlib import Path
+
+import matplotlib.pyplot as plt
 import numpy as np
 from scipy.spatial.transform import Rotation
-import matplotlib.pyplot as plt
+
+import pyvale.data as dataset
+import pyvale.dataio as io
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 
 # pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
-import pyvale.mooseherder as mh
-import pyvale.data as dataset
+
+SHOW_PLOTS = False
 
 #%%
 # 1. Load physics simulation data
@@ -44,7 +50,7 @@ disp_keys = ("disp_x","disp_y")
 sim_data_dict: dict[str,io.SimData] = {}
 for ss,kk in zip(sim_paths,sim_keys):
     sim_data = mh.ExodusLoader(ss).load_all_sim_data()
-    sim_data = sens.scale_length_units(scale=1000.0,
+    sim_data = geom.scale_length_units(scale=1000.0,
                                        sim_data=sim_data,
                                        disp_keys=disp_keys)
     sim_data_dict[kk] = sim_data
@@ -53,7 +59,7 @@ for ss,kk in zip(sim_paths,sim_keys):
 # 2. Build virtual sensor arrays
 # ------------------------------
 
-sim_dims: dict[str,tuple[float,float]] = sens.simtools.get_sim_dims(sim_data)
+sim_dims: dict[str,tuple[float,float]] = geom.get_sim_dims(sim_data)
 
 sample_times = np.linspace(0.0,np.max(sim_data.time),50)
 
@@ -61,7 +67,7 @@ sample_times = np.linspace(0.0,np.max(sim_data.time),50)
 # 2.1 Build scalar field sensor array
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-temp_sens_pos: np.ndarray = sens.gen_pos_grid_inside(num_sensors=(4,1,1),
+temp_sens_pos: np.ndarray = geom.gen_pos_grid_inside(num_sensors=(4,1,1),
                                                      x_lims=sim_dims["x"],
                                                      y_lims=sim_dims["y"],
                                                      z_lims=(0.0,0.0))
@@ -69,11 +75,14 @@ temp_sens_pos: np.ndarray = sens.gen_pos_grid_inside(num_sensors=(4,1,1),
 temp_sens_data = sens.SensorData(positions=temp_sens_pos,
                                  sample_times=sample_times)
 
-temp_sens: sens.SensorsPoint = sens.SensorFactory.scalar_point(
+temp_sens_field = sens.FieldScalar(
     sim_data,
-    temp_sens_data,
     comp_key="temperature",
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
+)
+temp_sens: sens.SensorsPoint = sens.SensorsPoint(
+    sensor_data=temp_sens_data,
+    field=temp_sens_field,
     descriptor=sens.DescriptorFactory.temperature(),
 )
 
@@ -103,7 +112,7 @@ temp_sens.set_error_chain(temp_err_chain)
 #%%
 # 2.3 Build vector field sensor array
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-disp_sens_pos: np.ndarray = sens.gen_pos_grid_inside(num_sensors=(2,2,1),
+disp_sens_pos: np.ndarray = geom.gen_pos_grid_inside(num_sensors=(2,2,1),
                                                      x_lims=sim_dims["x"],
                                                      y_lims=sim_dims["y"],
                                                      z_lims=(0.0,0.0))
@@ -115,11 +124,14 @@ sens_angles: tuple[Rotation] = (
 disp_sens_data = sens.SensorData(positions=disp_sens_pos,
                                  sample_times=sample_times)
 
-disp_sens: sens.SensorsPoint = sens.SensorFactory.vector_point(
+disp_sens_field = sens.FieldVector(
     sim_data,
-    disp_sens_data,
     comp_keys=disp_keys,
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
+)
+disp_sens: sens.SensorsPoint = sens.SensorsPoint(
+    sensor_data=disp_sens_data,
+    field=disp_sens_field,
     descriptor=sens.DescriptorFactory.displacement(),
 )
 
@@ -152,13 +164,15 @@ sensor_arrays: dict[str,sens.ISensorArray] = {
     "disp": disp_sens,
 }
 
-exp_sim_opts = sens.ExpSimOpts(workers=4,para=sens.EExpSimPara.ALL)
 exp_save_keys = sens.ExpSimSaveKeys(pert_sens_times=None)
 
-exp_sim = sens.ExperimentSimulator(sim_data_dict,
-                                   sensor_arrays,
-                                   exp_sim_opts,
-                                   exp_save_keys)
+exp_sim = sens.ExperimentSimulator(
+    sim_data_dict,
+    sensor_arrays,
+    workers=4,
+    exp_save_keys=exp_save_keys,
+    progress=os.getenv("PYVALE_EXAMPLE_PROGRESS") != "0",
+)
 
 start_exp: float = time.perf_counter()
 exp_data: dict[tuple[str,...],np.ndarray] = (
@@ -244,18 +258,19 @@ exp_data = sens.load_exp_sim_data(output_path/"ex5a_exp_sim_data.npz")
 
 
 pert_sens_pos = exp_data[("sim_nominal","temp","pert_sens_pos")][-1,:,:]
-pv_plot = sens.plot_point_sensors_on_sim(sensor_array=temp_sens,
-                                         comp_key="temperature",
-                                         time_step=-1,
-                                         perturbed_sens_pos=pert_sens_pos)
+pv_plot = sens.plot_point_sensors_on_sim(
+    sensor_array=temp_sens,
+    comp_key="temperature",
+    time_step=-1,
+    perturbed_sens_pos=pert_sens_pos,
+    vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+)
 pv_plot.camera_position = "xy"
 
-# Set to False to show an interactive plot instead of saving the figure
-pv_plot.off_screen = True
-if pv_plot.off_screen:
-    pv_plot.screenshot(output_path/"ext_ex5a_temp_locs.png")
-else:
+pv_plot.screenshot(output_path/"ext_ex5a_temp_locs.png")
+if SHOW_PLOTS:
     pv_plot.show()
+pv_plot.close()
 
 # %%
 # Visualisation of the virtual temperature sensor locations:
@@ -266,21 +281,19 @@ else:
 #    :align: center
 
 pert_sens_pos = exp_data[("sim_nominal","disp","pert_sens_pos")][-1,:,:]
-pv_plot = sens.plot_point_sensors_on_sim(sensor_array=disp_sens,
-                                         comp_key="disp_x",
-                                         time_step=-1,
-                                         perturbed_sens_pos=pert_sens_pos)
+pv_plot = sens.plot_point_sensors_on_sim(
+    sensor_array=disp_sens,
+    comp_key="disp_x",
+    time_step=-1,
+    perturbed_sens_pos=pert_sens_pos,
+    vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+)
 pv_plot.camera_position = "xy"
 
-# Set to False to show an interactive plot instead of saving the figure
-pv_plot.off_screen = True
-if pv_plot.off_screen:
-    pv_plot.screenshot(output_path/"ext_ex5a_disp_locs.png")
-else:
+pv_plot.screenshot(output_path/"ext_ex5a_disp_locs.png")
+if SHOW_PLOTS:
     pv_plot.show()
-
-# Uncomment to show interactive figure and set off_screen = False above
-# pv_plot.show()
+pv_plot.close()
 
 # %%
 # Visualisation of the virtual displacement sensor locations:

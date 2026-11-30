@@ -12,7 +12,7 @@ import numpy as np
 import pyvista as pv
 
 from pyvale.dataio.simdata import SimData
-from pyvale.sensorsim.fieldconverter import simdata_to_pyvista_vis
+from pyvale.geomops import simdata_to_pyvista_vis
 from pyvale.sensorsim.sensordescriptor import SensorDescriptor
 from pyvale.sensorsim.visualopts import VisOptsSimSensors
 from pyvale.sensorsim.visualtools import create_pv_plotter

@@ -10,7 +10,7 @@ import warnings
 import bpy
 
 # Pyvale
-import pyvale.sensorsim.simtools as simtools
+import pyvale.geomops as geom
 from pyvale.render import Camera, Mesh3D
 
 from pyvale.blender.blenderexceptions import BlenderError
@@ -181,8 +181,7 @@ class Scene():
         bpy.data.objects
             The Blender part object that is created.
         """
-        nodes_centred = simtools.centre_mesh_nodes(render_mesh.coords.copy(),
-                                                    sim_spat_dim)
+        nodes_centred = geom.centre_mesh_nodes(render_mesh.coords.copy(), sim_spat_dim)
         vertices = nodes_centred[:, :3]
         faces = render_mesh.connectivity
 

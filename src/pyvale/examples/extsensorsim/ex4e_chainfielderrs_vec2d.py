@@ -21,16 +21,20 @@ Under the hood the `pyvale` sensor simulation module uses and
 """
 
 from pathlib import Path
+
+import matplotlib.pyplot as plt
 import numpy as np
 from scipy.spatial.transform import Rotation
-import matplotlib.pyplot as plt
+
+import pyvale.data as dataset
+import pyvale.dataio as io
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 
 # pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
-import pyvale.mooseherder as mh
-import pyvale.data as dataset
 
+SHOW_PLOTS = False
 
 #%%
 # 1. Load physics simulation data
@@ -47,8 +51,8 @@ strain_dev_keys = ("strain_xy",)
 # 2. Build virtual sensor arrays
 # --------------------------------
 
-sim_dims: dict[str,tuple[float,float]] = sens.simtools.get_sim_dims(sim_data)
-sens_pos: np.ndarray = sens.gen_pos_grid_inside(num_sensors=(2,2,1),
+sim_dims: dict[str,tuple[float,float]] = geom.get_sim_dims(sim_data)
+sens_pos: np.ndarray = geom.gen_pos_grid_inside(num_sensors=(2,2,1),
                                                 x_lims=sim_dims["x"],
                                                 y_lims=sim_dims["y"],
                                                 z_lims=(0.0,0.0))
@@ -63,11 +67,14 @@ sens_data = sens.SensorData(positions=sens_pos,
                             sample_times=sample_times,
                             angles=sens_angles)
 
-sens_array: sens.SensorsPoint = sens.SensorFactory.vector_point(
+sens_array_field = sens.FieldVector(
     sim_data,
-    sens_data,
     comp_keys=disp_keys,
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
+)
+sens_array: sens.SensorsPoint = sens.SensorsPoint(
+    sensor_data=sens_data,
+    field=sens_array_field,
     descriptor=sens.DescriptorFactory.displacement(),
 )
 
@@ -92,7 +99,10 @@ angle_offset = np.zeros_like(sens_pos)
 angle_offset[:,0] = 1.0 # only rotate about z in 2D
 angle_error_data = sens.ErrFieldData(ang_offset_zyx=angle_offset)
 
-time_offset = 2.0*np.ones_like(sens_array.get_sample_times())
+sample_times = sens.resolve_sample_times(
+    sens_array.get_sensor_data(), sens_array.get_field()
+)
+time_offset = 2.0 * np.ones_like(sample_times)
 time_error_data = sens.ErrFieldData(time_offset=time_offset)
 
 #%%
@@ -198,16 +208,19 @@ output_path = Path.cwd() / "pyvale-output"
 if not output_path.is_dir():
     output_path.mkdir(parents=True, exist_ok=True)
 
-pv_plot = sens.plot_point_sensors_on_sim(sens_array,"disp_y")
+pv_plot = sens.plot_point_sensors_on_sim(
+    sens_array,
+    "disp_y",
+    vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+)
 pv_plot.camera_position = "xy"
 
 save_render = output_path/"ext_ex4e_locs.png"
 
-pv_plot.off_screen = True
-if pv_plot.off_screen:
-    pv_plot.screenshot(save_render)
-else:
+pv_plot.screenshot(save_render)
+if SHOW_PLOTS:
     pv_plot.show()
+pv_plot.close()
 
 # %%
 # .. image:: /_static/ext_ex4e_locs.png

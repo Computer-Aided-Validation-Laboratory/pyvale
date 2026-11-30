@@ -14,6 +14,7 @@ from plate_fixture import load_plate_case
 from scipy import stats
 
 import pyvale.data as dataset
+import pyvale.geomops as geom
 import pyvale.mooseherder as mh
 import pyvale.sensorsim as sens
 import pyvale.validation as vl
@@ -262,9 +263,9 @@ def test_real_simdata_expdata_and_direct_arrays_agree() -> None:
     }
     nominal_path = dataset.thermomechanical_2d_experiment_paths()[0]
     sim_data = mh.ExodusLoader(nominal_path).load_all_sim_data()
-    sens.scale_length_units(1000.0, sim_data, disp_keys=("disp_x", "disp_y"))
+    geom.scale_length_units(1000.0, sim_data, disp_keys=("disp_x", "disp_y"))
     sim = vl.sample_sim_sweep_for_valid(
-        {"temperature": sens.FieldScalar(sim_data, "temperature", sens.EDim.TWOD)},
+        {"temperature": sens.FieldScalar(sim_data, "temperature", geom.EDim.TWOD)},
         observables,
         [((), sim_data)],
     )
@@ -326,7 +327,7 @@ def test_global_and_sensor_sim_extraction(
     """Reuse SensorSim's averaging and existing MOOSE global output."""
     sim_path = dataset.thermomechanical_2d_experiment_paths()[0]
     sim_data = mh.ExodusLoader(sim_path).load_all_sim_data()
-    sens.scale_length_units(1000.0, sim_data, disp_keys=("disp_x", "disp_y"))
+    geom.scale_length_units(1000.0, sim_data, disp_keys=("disp_x", "disp_y"))
     coords = np.array([[50.0, 25.0, 0.0]])
     times = np.array([0.0, 100.0, 200.0])
     average_sensor = sens.SensorData(
@@ -351,11 +352,11 @@ def test_global_and_sensor_sim_extraction(
             phys_units="degC",
         ),
     }
-    field = sens.FieldScalar(sim_data, "temperature", sens.EDim.TWOD)
+    field = sens.FieldScalar(sim_data, "temperature", geom.EDim.TWOD)
     result = vl.sample_sim_sweep_for_valid(
         {
             "temperature_average": sens.FieldScalar(
-                sim_data, "temperature", sens.EDim.TWOD
+                sim_data, "temperature", geom.EDim.TWOD
             )
         },
         observables,

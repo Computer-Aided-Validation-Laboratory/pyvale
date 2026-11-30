@@ -12,6 +12,8 @@ from multiprocessing import get_start_method
 from pathlib import Path
 from time import perf_counter
 
+import pyvale.geomops as geom
+
 # Set native thread limits before NumPy/SciPy imports and spawned workers.
 NATIVE_THREADS = 1
 for variable in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
@@ -79,7 +81,7 @@ def prepare_cases(
     nominal = mh.ExodusLoader(nominal_path).load_all_sim_data()
     biased = mh.ExodusLoader(biased_path).load_all_sim_data()
     for sim_data in (nominal, biased):
-        sens.scale_length_units(1000.0, sim_data, disp_keys=("disp_x", "disp_y"))
+        geom.scale_length_units(1000.0, sim_data, disp_keys=("disp_x", "disp_y"))
     if not 1 <= time_steps <= len(nominal.time):
         raise ValueError("TIME_STEPS must select between 1 and all plate time steps.")
     if not np.array_equal(nominal.time, biased.time):
@@ -127,9 +129,9 @@ def prepare_cases(
         observations = []
         for sim_data in (nominal, biased):
             if len(components) == 1:
-                field = sens.FieldScalar(sim_data, components[0], sens.EDim.TWOD)
+                field = sens.FieldScalar(sim_data, components[0], geom.EDim.TWOD)
             else:
-                field = sens.FieldVector(sim_data, components, sens.EDim.TWOD)
+                field = sens.FieldVector(sim_data, components, geom.EDim.TWOD)
             observations.append(field.sample_field(coords, times))
         nominal_observations, biased_observations = observations
         physical_shape = (len(coords), len(components), len(times))

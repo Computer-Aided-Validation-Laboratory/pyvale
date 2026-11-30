@@ -12,8 +12,8 @@ import numpy as np
 import pytest
 
 import pyvale.dataio as io
+import pyvale.geomops as geom
 from pyvale.dataio.exceptions import SimLoadErr
-
 
 GOLD_DIR = Path(__file__).resolve().parent / "txt_gold"
 
@@ -55,7 +55,7 @@ def test_mesh_loader_matches_field_loader(suffix: str) -> None:
     assert mesh.node_vars is None
     assert mesh.elem_vars is None
     assert mesh.glob_vars is None
-    assert not io.check_mesh_convention(mesh)
+    assert not geom.check_mesh_convention(mesh)
 
 
 @pytest.mark.parametrize(
@@ -91,7 +91,7 @@ def test_mesh_loader_can_preserve_raw_connectivity() -> None:
 
     assert mesh.connect is not None
     assert int(np.min(mesh.connect["hex20_connect1"])) == 1
-    assert io.check_mesh_convention(mesh)
+    assert geom.check_mesh_convention(mesh)
 
 
 def test_mesh_loader_uses_text_options_and_infers_surface(

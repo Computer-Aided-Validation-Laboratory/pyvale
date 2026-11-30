@@ -21,6 +21,7 @@ import numpy as np
 import scipy
 
 import pyvale.data as dataset
+import pyvale.geomops as geom
 import pyvale.mooseherder as mh
 import pyvale.sensorsim as sens
 
@@ -105,7 +106,7 @@ def main() -> None:
     nominal = mh.ExodusLoader(nominal_path).load_all_sim_data()
     perturbed = mh.ExodusLoader(perturbed_path).load_all_sim_data()
     for simulation in (nominal, perturbed):
-        sens.scale_length_units(1000.0, simulation, disp_keys=("disp_x", "disp_y"))
+        geom.scale_length_units(1000.0, simulation, disp_keys=("disp_x", "disp_y"))
 
     x = np.linspace(10.0, 90.0, 4)
     y = np.linspace(10.0, 40.0, 3)
@@ -114,19 +115,25 @@ def main() -> None:
     times = np.linspace(0.0, float(nominal.time[-1]), 5)
     sensor_data = sens.SensorData(positions=coords, sample_times=times)
 
-    temp = sens.SensorFactory.scalar_point(
+    temp_field = sens.FieldScalar(
         nominal,
-        sensor_data,
-        "temperature",
-        sens.EDim.TWOD,
+        comp_key="temperature",
+        spatial_dims=geom.EDim.TWOD,
+    )
+    temp = sens.SensorsPoint(
+        sensor_data=sensor_data,
+        field=temp_field,
         descriptor=sens.DescriptorFactory.temperature(),
     )
-    strain = sens.SensorFactory.tensor_point(
+    strain_field = sens.FieldTensor(
         nominal,
-        sensor_data,
         norm_comp_keys=("strain_xx", "strain_yy"),
         dev_comp_keys=("strain_xy",),
-        spatial_dims=sens.EDim.TWOD,
+        spatial_dims=geom.EDim.TWOD,
+    )
+    strain = sens.SensorsPoint(
+        sensor_data=sensor_data,
+        field=strain_field,
     )
     # Zero stochastic error keeps SensorSim's output deterministic. The
     # measurement noise below uses a fixed seed and known physical units.
@@ -135,8 +142,7 @@ def main() -> None:
     simulator = sens.ExperimentSimulator(
         {"nominal": nominal, "perturbed": perturbed},
         {"temperature": temp, "strain": strain},
-        sens.ExpSimOpts(workers=None),
-        sens.ExpSimSaveKeys(
+        exp_save_keys=sens.ExpSimSaveKeys(
             sys=None, rand=None, pert_sens_pos=None, pert_sens_times=None
         ),
     )

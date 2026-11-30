@@ -4,8 +4,11 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 import copy
+
 import matplotlib.pyplot as plt
 import numpy as np
+
+import pyvale.geomops as geom
 import pyvale.sensorsim as sens
 import pyvale.verif as verif
 
@@ -39,7 +42,7 @@ def main() -> None:
     x_lims = (0.0,10.0)
     y_lims = (0.0,7.5)
     z_lims = (0.0,0.0)
-    sens_pos = sens.gen_pos_grid_inside(n_sens,x_lims,y_lims,z_lims)
+    sens_pos = geom.gen_pos_grid_inside(n_sens,x_lims,y_lims,z_lims)
 
     use_sim_time = False
     if use_sim_time:

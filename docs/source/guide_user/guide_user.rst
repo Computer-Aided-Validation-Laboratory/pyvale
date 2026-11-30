@@ -110,5 +110,6 @@ simulation runs, but the rabbit came first.
    guide_render
    guide_mooseherder
    guide_meshing
+   guide_geomops
    guide_simdata
    guide_valid

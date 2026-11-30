@@ -16,16 +16,20 @@ to the case with no rotation.
 """
 
 from pathlib import Path
-import numpy as np
+
 import matplotlib.pyplot as plt
+import numpy as np
 from scipy.spatial.transform import Rotation
+
+import pyvale.data as dataset
+import pyvale.dataio as io
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 
 # pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
-import pyvale.mooseherder as mh
-import pyvale.data as dataset
 
+SHOW_PLOTS = False
 
 #%%
 # 1. Load physics simulation data
@@ -41,8 +45,8 @@ strain_keys = ("strain_xx","strain_yy","strain_xy")
 # 2. Build virtual sensor arrays
 # --------------------------------
 
-sim_dims: dict[str,tuple[float,float]] = sens.simtools.get_sim_dims(sim_data)
-sens_pos: np.ndarray = sens.gen_pos_grid_inside(num_sensors=(2,2,1),
+sim_dims: dict[str,tuple[float,float]] = geom.get_sim_dims(sim_data)
+sens_pos: np.ndarray = geom.gen_pos_grid_inside(num_sensors=(2,2,1),
                                                 x_lims=sim_dims["x"],
                                                 y_lims=sim_dims["y"],
                                                 z_lims=(0.0,0.0))
@@ -58,11 +62,14 @@ sens_data_norot = sens.SensorData(positions=sens_pos,
                                   angles=sens_angles_norot)
 
 
-sens_array_norot: sens.SensorsPoint = sens.SensorFactory.vector_point(
+sens_array_norot_field = sens.FieldVector(
     sim_data,
-    sens_data_norot,
     comp_keys=disp_keys,
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
+)
+sens_array_norot: sens.SensorsPoint = sens.SensorsPoint(
+    sensor_data=sens_data_norot,
+    field=sens_array_norot_field,
     descriptor=sens.DescriptorFactory.displacement(),
 )
 
@@ -88,11 +95,14 @@ sens_data_rot = sens.SensorData(positions=sens_pos,
                                 sample_times=sample_times,
                                 angles=sens_angles_rot)
 
-sens_array_rot: sens.SensorsPoint = sens.SensorFactory.vector_point(
+sens_array_rot_field = sens.FieldVector(
     sim_data,
-    sens_data_rot,
     comp_keys=disp_keys,
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
+)
+sens_array_rot: sens.SensorsPoint = sens.SensorsPoint(
+    sensor_data=sens_data_rot,
+    field=sens_array_rot_field,
     descriptor=sens.DescriptorFactory.displacement(),
 )
 
@@ -157,16 +167,17 @@ if not output_path.is_dir():
     output_path.mkdir(parents=True, exist_ok=True)
 
 
-pv_plot = sens.plot_point_sensors_on_sim(sens_array_norot,
-                                         comp_key="disp_y")
+pv_plot = sens.plot_point_sensors_on_sim(
+    sens_array_norot,
+    comp_key="disp_y",
+    vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+)
 pv_plot.camera_position = "xy"
 
-# Set to False to show an interactive plot instead of saving the figure
-pv_plot.off_screen = True
-if pv_plot.off_screen:
-    pv_plot.screenshot(output_path/"ext_ex4c_locs.png")
-else:
+pv_plot.screenshot(output_path/"ext_ex4c_locs.png")
+if SHOW_PLOTS:
     pv_plot.show()
+pv_plot.close()
 
 # %%
 # Virtual sensor locations:

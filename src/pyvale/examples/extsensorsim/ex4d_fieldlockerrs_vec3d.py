@@ -16,14 +16,19 @@ of the 6 faces of the cube.
 """
 
 from pathlib import Path
-import numpy as np
+
 import matplotlib.pyplot as plt
+import numpy as np
+
+import pyvale.data as dataset
+import pyvale.dataio as io
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 
 # pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
-import pyvale.mooseherder as mh
-import pyvale.data as dataset
+
+SHOW_PLOTS = False
 
 #%%
 # 1. Load physics simulation data
@@ -33,7 +38,7 @@ data_path: Path = dataset.element_case_output_path(dataset.EElemTest.HEX20)
 sim_data: io.SimData = mh.ExodusLoader(data_path).load_all_sim_data()
 
 disp_keys = ("disp_x","disp_y","disp_z")
-sim_data: io.SimData = sens.scale_length_units(scale=1000.0,
+sim_data: io.SimData = geom.scale_length_units(scale=1000.0,
                                                sim_data=sim_data,
                                                disp_keys=disp_keys)
 
@@ -55,11 +60,14 @@ sens_data = sens.SensorData(positions=sensor_positions,
                             sample_times=sample_times)
 
 
-sens_array: sens.SensorsPoint = sens.SensorFactory.vector_point(
+sens_array_field = sens.FieldVector(
     sim_data,
-    sens_data,
     comp_keys=disp_keys,
-    spatial_dims=sens.EDim.THREED,
+    spatial_dims=geom.EDim.THREED,
+)
+sens_array: sens.SensorsPoint = sens.SensorsPoint(
+    sensor_data=sens_data,
+    field=sens_array_field,
     descriptor=sens.DescriptorFactory.displacement(),
 )
 
@@ -150,17 +158,19 @@ if not output_path.is_dir():
     output_path.mkdir(parents=True, exist_ok=True)
 
 for kk in disp_keys:
-    pv_plot = sens.plot_point_sensors_on_sim(sens_array,kk)
+    pv_plot = sens.plot_point_sensors_on_sim(
+        sens_array,
+        kk,
+        vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+    )
     pv_plot.camera_position = "yz"
     pv_plot.camera.azimuth = 45
     pv_plot.camera.elevation = 45
 
-    # Set to False to show an interactive plot instead of saving the figure
-    pv_plot.off_screen = True
-    if pv_plot.off_screen:
-        pv_plot.screenshot(output_path/f"ext_ex4d_locs_{kk}.png")
-    else:
+    pv_plot.screenshot(output_path/f"ext_ex4d_locs_{kk}.png")
+    if SHOW_PLOTS:
         pv_plot.show()
+    pv_plot.close()
 
 # %%
 # .. image:: /_static/ext_ex4d_locs_disp_y.png

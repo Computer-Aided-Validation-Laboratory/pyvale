@@ -5,90 +5,84 @@
 # ==============================================================================
 
 import numpy as np
-from scipy.spatial import Delaunay
 from scipy.interpolate import LinearNDInterpolator
 
+import pyvale.geomops as _geom
 from pyvale.dataio.simdata import SimData
-from pyvale.sensorsim.simtools import (coords_to_2D)
-from pyvale.sensorsim.fieldinterp import (IFieldInterp,
-                                          interp_to_sample_time)
-from pyvale.sensorsim.enums import EDim
+from pyvale.sensorsim.enums import ETimeInterp
+from pyvale.sensorsim.fieldsamplerinterface import IFieldSampler, interp_to_sample_time
 
 
-class FieldInterpPoints(IFieldInterp):
-    """Class for interpolating mesh-free simulation fields to the virtual
-    sensor locations and sample times.
+class FieldInterpPoints(IFieldSampler):
+    __slots__ = (
+        "_comp_keys",
+        "_interpolate",
+        "_sim_data",
+        "_sim_time_steps",
+        "_spatial_dims",
+        "_time_interp",
+    )
 
-    Implements the `IFieldInterp` interface.
-    """
-    __slots__ = ("_sim_time_steps", "_comp_keys","_spatial_dims",
-                 "_interp_funcs","_coords")
-
-    def __init__(self,
-                 sim_data: SimData,
-                 comp_keys: tuple[str,...],
-                 spatial_dims: EDim,
-                 ) -> None:
-        """
-        Parameters
-        ----------
-        sim_data : SimData
-            Simulation data object containing the physical field(s) that the
-            virtual sensors will sample.
-        comp_keys : tuple[str,...]
-            Tuple of string keys for the components of the field(s) to be
-            interpolated.
-        spatial_dims : EDim
-            Enumeration used to determine the number of spatial dimensions of
-            the simulation to determine the underlying element types in the
-            mesh.
-        """
+    def __init__(
+        self,
+        sim_data: SimData,
+        comp_keys: tuple[str, ...],
+        spatial_dims: _geom.EDim,
+        *,
+        time_interp: ETimeInterp = ETimeInterp.LINEAR,
+    ) -> None:
+        if (
+            sim_data.time is None
+            or sim_data.coords is None
+            or sim_data.node_vars is None
+        ):
+            raise ValueError(
+                "Point field sampling requires coordinates, times and nodal fields."
+            )
+        self._time_interp = time_interp
+        self._sim_data = sim_data
         self._sim_time_steps = sim_data.time
         self._comp_keys = comp_keys
         self._spatial_dims = spatial_dims
 
-        # Collapse problem to 2D
-        self._coords = sim_data.coords
-        if self._spatial_dims == EDim.TWOD:
-            self._coords = coords_to_2D(self._coords)
+        coordinates = sim_data.coords
+        if spatial_dims is _geom.EDim.TWOD:
+            coordinates = _geom.coords_to_2D(coordinates)
 
-        # We do this once instead of inside the loop to save a lot of time as
-        # the coordinates don't change between frames
-        triang = Delaunay(self._coords)
+        # Interpolate all (component, time) values with one simplex lookup per point.
+        history_shape = (len(coordinates), len(self._sim_time_steps))
+        component_histories = [sim_data.node_vars[key] for key in self._comp_keys]
+        if not component_histories or any(
+            history.shape != history_shape for history in component_histories
+        ):
+            raise ValueError("Nodal components must each have shape (node, time).")
+        nodal_values = np.stack(component_histories, axis=1, dtype=np.float64)
+        self._interpolate = LinearNDInterpolator(coordinates, nodal_values)
 
-        self._interp_funcs = {}
-        for cc in self._comp_keys:
-            interp_frames = []
-            for tt in range(self._sim_time_steps.shape[0]):
-                interp = LinearNDInterpolator(triang,
-                                              sim_data.node_vars[cc][:,tt])
-                interp_frames.append(interp)
+    def get_time_interp(self) -> ETimeInterp:
+        return self._time_interp
 
-            self._interp_funcs[cc] = interp_frames
+    def get_time_steps(self) -> np.ndarray:
+        return self._sim_time_steps
 
+    def get_num_components(self) -> int:
+        return len(self._comp_keys)
 
-    def interp_field(self,
-                    points: np.ndarray,
-                    sample_times: np.ndarray | None = None,
-                    ) -> np.ndarray:
-        if self._spatial_dims == EDim.TWOD:
-            points = coords_to_2D(points)
+    def get_component_keys(self) -> tuple[str, ...]:
+        return self._comp_keys
 
-        n_points = points.shape[0]
-        n_comps = len(self._comp_keys)
-        n_sim_time = self._sim_time_steps.shape[0]
-        sample_at_sim_time = np.empty((n_points,n_comps,n_sim_time),
-                                      dtype=np.float64)
+    def get_sim_data(self) -> SimData:
+        return self._sim_data
 
-        for ii,cc in enumerate(self._comp_keys):
-            for tt in range(self._sim_time_steps.shape[0]):
-                interp_func = self._interp_funcs[cc][tt]
-                sample_at_sim_time[:,ii,tt] = interp_func(points)
+    def sample(self, points: np.ndarray, times: np.ndarray | None = None) -> np.ndarray:
+        if self._spatial_dims == _geom.EDim.TWOD:
+            points = _geom.coords_to_2D(points)
 
-        if sample_times is None:
+        sample_at_sim_time = self._interpolate(points)
+
+        if times is None:
             return sample_at_sim_time
 
-        return interp_to_sample_time(sample_at_sim_time,
-                                     self._sim_time_steps,
-                                     sample_times)
-
+        return interp_to_sample_time(
+            sample_at_sim_time, self._sim_time_steps, times, method=self._time_interp
+        )

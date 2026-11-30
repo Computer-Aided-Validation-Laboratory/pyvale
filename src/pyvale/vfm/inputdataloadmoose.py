@@ -11,8 +11,8 @@ import numpy.typing as npt
 import pyvista as pv
 
 from pyvale.dataio import SimData
+from pyvale.geomops import EDim
 from pyvale.mooseherder import ExodusLoader
-from pyvale.sensorsim.enums import EDim
 from pyvale.sensorsim.fieldconverter import simdata_to_pyvista_interp
 from pyvale.vfm.inputdataconfig import MooseConfig
 

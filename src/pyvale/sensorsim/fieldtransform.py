@@ -4,9 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Functions for transforming vector and tensor fields based on an input
-transformation matrix.
-"""
 
 import numpy as np
 
@@ -15,31 +12,14 @@ def transform_vector_2d(
     trans_mat: np.ndarray,
     vector: np.ndarray,
 ) -> np.ndarray:
-    """Transforms a 2D vector field based on the input transformation matrix.
-
-    Parameters
-    ----------
-    trans_mat : np.ndarray
-        Transformation matrix with shape (2, 2).
-    vector : np.ndarray
-        Vector field with shape (2, num_points), where row 0 is the X component
-        and row 1 is the Y component.
-
-    Returns
-    -------
-    np.ndarray
-        Transformed vector field with shape (2, num_points).
-    """
     vector_trans = np.zeros_like(vector)
     (xx, yy) = (0, 1)
 
     vector_trans[xx, :] = (
-        trans_mat[0, 0] * vector[xx, :]
-        + trans_mat[0, 1] * vector[yy, :]
+        trans_mat[0, 0] * vector[xx, :] + trans_mat[0, 1] * vector[yy, :]
     )
     vector_trans[yy, :] = (
-        trans_mat[1, 0] * vector[xx, :]
-        + trans_mat[1, 1] * vector[yy, :]
+        trans_mat[1, 0] * vector[xx, :] + trans_mat[1, 1] * vector[yy, :]
     )
     return vector_trans
 
@@ -48,21 +28,6 @@ def transform_vector_3d(
     trans_mat: np.ndarray,
     vector: np.ndarray,
 ) -> np.ndarray:
-    """Transforms a 3D vector field based on the input transformation matrix.
-
-    Parameters
-    ----------
-    trans_mat : np.ndarray
-        Transformation matrix with shape (3, 3).
-    vector : np.ndarray
-        Vector field with shape (3, num_points), where rows are X, Y, and Z
-        components of the vector field.
-
-    Returns
-    -------
-    np.ndarray
-        Transformed vector field with shape (3, num_points).
-    """
     vector_trans = np.zeros_like(vector)
     (xx, yy, zz) = (0, 1, 2)
 
@@ -89,33 +54,14 @@ def transform_vector_2d_batch(
     trans_mat: np.ndarray,
     vector: np.ndarray,
 ) -> np.ndarray:
-    """Performs a batched 2D vector transformation for an array of sensors.
-
-    Assumes all sensors share the same transformation matrix.
-
-    Parameters
-    ----------
-    trans_mat : np.ndarray
-        Transformation matrix with shape (2, 2).
-    vector : np.ndarray
-        Input vector field with shape (num_sensors, 2, num_time_steps) where
-        dimension 1 holds the X and Y components.
-
-    Returns
-    -------
-    np.ndarray
-        Transformed vector field with shape (num_sensors, 2, num_time_steps).
-    """
     vector_trans = np.zeros_like(vector)
     (xx, yy) = (0, 1)
 
     vector_trans[:, xx, :] = (
-        trans_mat[0, 0] * vector[:, xx, :]
-        + trans_mat[0, 1] * vector[:, yy, :]
+        trans_mat[0, 0] * vector[:, xx, :] + trans_mat[0, 1] * vector[:, yy, :]
     )
     vector_trans[:, yy, :] = (
-        trans_mat[1, 0] * vector[:, xx, :]
-        + trans_mat[1, 1] * vector[:, yy, :]
+        trans_mat[1, 0] * vector[:, xx, :] + trans_mat[1, 1] * vector[:, yy, :]
     )
 
     return vector_trans
@@ -125,23 +71,6 @@ def transform_vector_3d_batch(
     trans_mat: np.ndarray,
     vector: np.ndarray,
 ) -> np.ndarray:
-    """Performs a batched 3D vector transformation for an array of sensors.
-
-    Assumes all sensors share the same transformation matrix.
-
-    Parameters
-    ----------
-    trans_mat : np.ndarray
-        Transformation matrix with shape (3, 3).
-    vector : np.ndarray
-        Input vector field with shape (num_sensors, 3, num_time_steps) where
-        dimension 1 holds X, Y, and Z components.
-
-    Returns
-    -------
-    np.ndarray
-        Transformed vector field with shape (num_sensors, 3, num_time_steps).
-    """
     vector_trans = np.zeros_like(vector)
     (xx, yy, zz) = (0, 1, 2)
 
@@ -168,21 +97,6 @@ def transform_tensor_2d(
     trans_mat: np.ndarray,
     tensor: np.ndarray,
 ) -> np.ndarray:
-    """Transforms a 2D symmetric tensor field (XX, YY, XY).
-
-    Parameters
-    ----------
-    trans_mat : np.ndarray
-        Transformation matrix with shape (2, 2).
-    tensor : np.ndarray
-        Tensor field with shape (3, num_points) where rows are the XX, YY, and
-        XY components.
-
-    Returns
-    -------
-    np.ndarray
-        Transformed tensor field with shape (3, num_points).
-    """
     tensor_trans = np.zeros_like(tensor)
     (xx, yy, xy) = (0, 1, 2)
 
@@ -200,10 +114,7 @@ def transform_tensor_2d(
 
     tensor_trans[xy, :] = (
         trans_mat[0, 0] * trans_mat[1, 0] * tensor[xx, :]
-        + (
-            trans_mat[0, 0] * trans_mat[1, 1]
-            + trans_mat[0, 1] * trans_mat[1, 0]
-        )
+        + (trans_mat[0, 0] * trans_mat[1, 1] + trans_mat[0, 1] * trans_mat[1, 0])
         * tensor[xy, :]
         + trans_mat[0, 1] * trans_mat[1, 1] * tensor[yy, :]
     )
@@ -215,21 +126,6 @@ def transform_tensor_3d(
     trans_mat: np.ndarray,
     tensor: np.ndarray,
 ) -> np.ndarray:
-    """Transforms a 3D symmetric tensor field (XX, YY, ZZ, XY, XZ, YZ).
-
-    Parameters
-    ----------
-    trans_mat : np.ndarray
-        Transformation matrix with shape (3, 3).
-    tensor : np.ndarray
-        Tensor field with shape (6, num_points) where rows are the XX, YY, ZZ,
-        XY, XZ, and YZ components.
-
-    Returns
-    -------
-    np.ndarray
-        Transformed tensor field with shape (6, num_points).
-    """
     tensor_trans = np.zeros_like(tensor)
     (xx, yy, zz, xy, xz, yz) = (0, 1, 2, 3, 4, 5)
 
@@ -266,21 +162,6 @@ def transform_tensor_2d_batch(
     trans_mat: np.ndarray,
     tensor: np.ndarray,
 ) -> np.ndarray:
-    """Performs a batched transformation of a 2D symmetric tensor field.
-
-    Parameters
-    ----------
-    trans_mat : np.ndarray
-        Transformation matrix with shape (2, 2).
-    tensor : np.ndarray
-        Tensor field with shape (num_sensors, 3, num_time_steps) where dimension
-        1 holds the XX, YY, and XY components.
-
-    Returns
-    -------
-    np.ndarray
-        Transformed tensor field with shape (num_sensors, 3, num_time_steps).
-    """
     tensor_trans = np.zeros_like(tensor)
     (xx, yy, xy) = (0, 1, 2)
 
@@ -298,10 +179,7 @@ def transform_tensor_2d_batch(
 
     tensor_trans[:, xy, :] = (
         trans_mat[0, 0] * trans_mat[1, 0] * tensor[:, xx, :]
-        + (
-            trans_mat[0, 0] * trans_mat[1, 1]
-            + trans_mat[0, 1] * trans_mat[1, 0]
-        )
+        + (trans_mat[0, 0] * trans_mat[1, 1] + trans_mat[0, 1] * trans_mat[1, 0])
         * tensor[:, xy, :]
         + trans_mat[0, 1] * trans_mat[1, 1] * tensor[:, yy, :]
     )
@@ -313,21 +191,6 @@ def transform_tensor_3d_batch(
     trans_mat: np.ndarray,
     tensor: np.ndarray,
 ) -> np.ndarray:
-    """Performs a batched transformation of a 3D symmetric tensor field.
-
-    Parameters
-    ----------
-    trans_mat : np.ndarray
-        Transformation matrix with shape (3, 3).
-    tensor : np.ndarray
-        Tensor field with shape (num_sensors, 6, num_time_steps) where dimension
-        1 holds the XX, YY, ZZ, XY, XZ, and YZ components.
-
-    Returns
-    -------
-    np.ndarray
-        Transformed tensor field with shape (num_sensors, 6, num_time_steps).
-    """
     tensor_trans = np.zeros_like(tensor)
     (xx, yy, zz, xy, xz, yz) = (0, 1, 2, 3, 4, 5)
 
@@ -364,20 +227,6 @@ def validate_rotation_planar_2d(
     rmat: np.ndarray,
     tol: float = 1e-6,
 ) -> None:
-    """Validates that a 3D rotation matrix represents a planar rotation about Z.
-
-    Parameters
-    ----------
-    rmat : np.ndarray
-        Transformation matrix with shape (3, 3) or larger.
-    tol : float, optional
-        Tolerance for checking out-of-plane elements (default 1e-6).
-
-    Raises
-    ------
-    ValueError
-        If any out-of-plane rotation component exceeds tolerance.
-    """
     if rmat.shape[0] < 3 or rmat.shape[1] < 3:
         return
 

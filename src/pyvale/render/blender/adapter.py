@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation
 
-from pyvale.sensorsim.simtools import centre_mesh_nodes
+from pyvale.geomops import centre_mesh_nodes
 
 from ..capabilities import RenderCapabilities
 from ..errors import ValidationIssue

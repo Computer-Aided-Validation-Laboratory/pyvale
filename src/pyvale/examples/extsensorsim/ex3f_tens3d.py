@@ -18,15 +18,20 @@ as well as the sensor simulation workflow.
 """
 
 from pathlib import Path
-import numpy as np
+
 import matplotlib.pyplot as plt
+import numpy as np
 from scipy.spatial.transform import Rotation
+
+import pyvale.data as dataset
+import pyvale.dataio as io
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 
 # pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
-import pyvale.mooseherder as mh
-import pyvale.data as dataset
+
+SHOW_PLOTS = False
 
 #%%
 # 1. Load physics simulation data
@@ -39,7 +44,7 @@ disp_keys = ("disp_x","disp_y","disp_z")
 norm_comp_keys = ("strain_xx","strain_yy","strain_zz")
 dev_comp_keys = ("strain_xy", "strain_xz", "strain_yz")
 
-sim_data: io.SimData = sens.scale_length_units(scale=1000.0,
+sim_data: io.SimData = geom.scale_length_units(scale=1000.0,
                                                sim_data=sim_data,
                                                disp_keys=disp_keys)
 
@@ -75,12 +80,15 @@ descriptor = sens.SensorDescriptor(name="Strain",
                                    tag="SG",
                                    components=('xx','yy','zz','xy','yz','xz'))
 
-sens_array: sens.SensorsPoint = sens.SensorFactory.tensor_point(
+sens_array_field = sens.FieldTensor(
     sim_data,
-    sens_data,
     norm_comp_keys=norm_comp_keys,
     dev_comp_keys=dev_comp_keys,
-    spatial_dims=sens.EDim.THREED,
+    spatial_dims=geom.EDim.THREED,
+)
+sens_array: sens.SensorsPoint = sens.SensorsPoint(
+    sensor_data=sens_data,
+    field=sens_array_field,
     descriptor=descriptor,
 )
 
@@ -163,17 +171,19 @@ if not output_path.is_dir():
     output_path.mkdir(parents=True, exist_ok=True)
 
 for kk in (norm_comp_keys+dev_comp_keys):
-    pv_plot = sens.plot_point_sensors_on_sim(sens_array,kk)
+    pv_plot = sens.plot_point_sensors_on_sim(
+        sens_array,
+        kk,
+        vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+    )
     pv_plot.camera_position = "yz"
     pv_plot.camera.azimuth = 45
     pv_plot.camera.elevation = 45
 
-    # Set to False to show an interactive plot instead of saving the figure
-    pv_plot.off_screen = True
-    if pv_plot.off_screen:
-        pv_plot.screenshot(output_path/f"ext_ex3f_locs_{kk}.png")
-    else:
+    pv_plot.screenshot(output_path/f"ext_ex3f_locs_{kk}.png")
+    if SHOW_PLOTS:
         pv_plot.show()
+    pv_plot.close()
 
 # %%
 # .. image:: /_static/ext_ex3f_locs_strain_yy.png

@@ -28,6 +28,17 @@ Build sensor arrays, error chains and repeated virtual experiments.
 
    pyvale.sensorsim
 
+Optimise sensor designs
+-----------------------
+
+Use ``pyvale.sensoropt`` to search sensor layouts, sample times and gauge
+angles. See :doc:`Sensor Optimisation examples <examples/examples_sensoropt>`.
+
+.. toctree::
+   :maxdepth: 1
+
+   pyvale.sensoropt
+
 Generate camera images
 ----------------------
 
