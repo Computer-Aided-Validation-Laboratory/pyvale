@@ -43,9 +43,7 @@ def test_signal_presets_pool_arrays_by_reading_count() -> None:
     keys = ("first", "second")
     for objective, expected in (
         (
-            opt.ObjSignal(
-                sensor_keys=keys, reductions=opt.ESignalReduce.RMS
-            ),
+            opt.ObjSignal(sensor_keys=keys, reductions=opt.ESignalReduce.RMS),
             -np.sqrt(39 / 4),
         ),
         (opt.ObjSignal(sensor_keys=keys, reductions=opt.ESignalReduce.MAX_ABS), -5.0),

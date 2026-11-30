@@ -46,9 +46,10 @@ def test_scale_nodal_fields_preserves_coordinates_and_other_fields(
     ]
     sim_data = simulations if use_list else simulations[0]
 
-    assert sens.scale_nodal_fields(
-        1000.0, sim_data, field_keys=("strain_xx", "strain_xy")
-    ) is sim_data
+    assert (
+        sens.scale_nodal_fields(1000.0, sim_data, field_keys=("strain_xx", "strain_xy"))
+        is sim_data
+    )
     for simulation in simulations:
         assert simulation.node_vars is not None
         np.testing.assert_array_equal(simulation.coords, [[1.0, 2.0, 3.0]])

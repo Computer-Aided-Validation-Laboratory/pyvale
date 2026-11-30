@@ -21,14 +21,14 @@ from pyvale.sensorsim.sensordata import SensorData
 
 class IConstrainInp(ABC):
     @abstractmethod
-    def eval(self, sensor_data: Mapping[str, SensorData]) -> npt.NDArray[np.float64]:
-        ...
+    def eval(
+        self, sensor_data: Mapping[str, SensorData]
+    ) -> npt.NDArray[np.float64]: ...
 
 
 class IConstrainOut(ABC):
     @abstractmethod
-    def get_required_outputs(self) -> frozenset[EExpSimKeys]:
-        ...
+    def get_required_outputs(self) -> frozenset[EExpSimKeys]: ...
 
     @abstractmethod
     def eval(
@@ -37,8 +37,7 @@ class IConstrainOut(ABC):
         sensor_data: Mapping[str, SensorData],
         experiment_data: Mapping[tuple[str, str, EExpSimKeys], npt.NDArray[np.float64]],
         scenario_keys: tuple[str, ...],
-    ) -> npt.NDArray[np.float64]:
-        ...
+    ) -> npt.NDArray[np.float64]: ...
 
 
 @dataclass(slots=True, kw_only=True)

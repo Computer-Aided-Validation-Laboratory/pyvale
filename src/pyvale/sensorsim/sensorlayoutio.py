@@ -38,28 +38,29 @@ def save_sensor_layout(path: Path | str, layout: Mapping[str, SensorData]) -> No
         {"version": _LAYOUT_VERSION, "arrays": arrays}, indent=2, allow_nan=False
     )
     # Write alongside the destination so it can be replaced atomically.
-    temporary = NamedTemporaryFile(
-        mode="w", encoding="utf-8", dir=path.parent, delete=False
-    )
-    temporary_path = Path(temporary.name)
+    temporary_path: Path | None = None
     try:
-        with temporary:
+        with NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent, delete=False
+        ) as temporary:
+            temporary_path = Path(temporary.name)
             temporary.write(contents + "\n")
         temporary_path.replace(path)
     finally:
-        temporary_path.unlink(missing_ok=True)
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
 
 
 def load_sensor_layout(path: Path | str) -> dict[str, SensorData]:
     contents = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(contents, dict):
-        raise ValueError("A sensor layout must be a JSON object.")
+        raise TypeError("A sensor layout must be a JSON object.")
     version = contents.get("version")
     if type(version) is not int or version != _LAYOUT_VERSION:
         raise ValueError(f"Unsupported sensor layout version {version!r}.")
     arrays = contents.get("arrays")
     if not isinstance(arrays, list):
-        raise ValueError("A sensor layout must contain an ordered list of arrays.")
+        raise TypeError("A sensor layout must contain an ordered list of arrays.")
 
     layout: dict[str, SensorData] = {}
     for entry in arrays:
@@ -90,17 +91,21 @@ def load_sensor_layout(path: Path | str) -> dict[str, SensorData]:
                 ),
                 angles=(
                     # Keep the stored rotations exact for seeded layout replay.
-                    None if quaternions is None else tuple(
+                    None
+                    if quaternions is None
+                    else tuple(
                         Rotation(quaternion, normalize=False)
                         for quaternion in quaternions
                     )
                 ),
                 spatial_averager=(
-                    None if spatial_averager is None
+                    None
+                    if spatial_averager is None
                     else EIntSpatialType[spatial_averager]
                 ),
                 spatial_dims=(
-                    None if dimensions is None
+                    None
+                    if dimensions is None
                     else _as_array(dimensions, "Spatial dimensions", (3,))
                 ),
             )
@@ -118,8 +123,7 @@ def _encode_array(name: str, data: SensorData) -> _LayoutArray:
     quaternions = None
     if data.angles is not None:
         if any(
-            not isinstance(angle, Rotation) or not angle.single
-            for angle in data.angles
+            not isinstance(angle, Rotation) or not angle.single for angle in data.angles
         ):
             raise ValueError("Sensor angles must each be a single SciPy Rotation.")
         rotation_values = [angle.as_quat() for angle in data.angles]
@@ -134,13 +138,15 @@ def _encode_array(name: str, data: SensorData) -> _LayoutArray:
         "name": name,
         "positions": positions.tolist(),
         "sample_times": (
-            None if times is None
+            None
+            if times is None
             else _as_array(times, "Sample times", (None,)).tolist()
         ),
         "quaternions_xyzw": None if quaternions is None else quaternions.tolist(),
         "spatial_averager": None if averager is None else averager.name,
         "spatial_dims": (
-            None if dimensions is None
+            None
+            if dimensions is None
             else _as_array(dimensions, "Spatial dimensions", (3,)).tolist()
         ),
     }
@@ -153,9 +159,7 @@ def _as_positions(value: object) -> npt.NDArray[np.float64]:
     return _as_array(value, "Sensor positions", (None, 3))
 
 
-def _as_quaternions(
-    value: object, count: int
-) -> npt.NDArray[np.float64] | None:
+def _as_quaternions(value: object, count: int) -> npt.NDArray[np.float64] | None:
     if value is None:
         return None
     if count == 0 and isinstance(value, list) and not value:

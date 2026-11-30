@@ -21,8 +21,7 @@ class IFieldRecon(ABC):
         sensor_positions: npt.NDArray[np.float64],
         sensor_values: npt.NDArray[np.float64],
         target_positions: npt.NDArray[np.float64],
-    ) -> npt.NDArray[np.float64]:
-        ...
+    ) -> npt.NDArray[np.float64]: ...
 
 
 class FieldReconNearest(IFieldRecon):

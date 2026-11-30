@@ -27,7 +27,8 @@ def evaluate_quadratic_field(points: np.ndarray, times: np.ndarray) -> np.ndarra
     ],
 )
 def test_spatial_rule_matches_rotated_quadratic_average(
-    spatial_averager: sens.EIntSpatialType, second_moment: float,
+    spatial_averager: sens.EIntSpatialType,
+    second_moment: float,
 ) -> None:
     times = np.array([0.0, 2.0])
     sampler = sens.FieldSampleAnalytic(
@@ -53,7 +54,9 @@ def test_spatial_rule_matches_rotated_quadratic_average(
 
 def test_one_footprint_rotation_applies_to_all_sensors() -> None:
     sampler = sens.FieldSampleAnalytic(
-        evaluate=evaluate_quadratic_field, default_times=np.array([0.0]), num_components=1
+        evaluate=evaluate_quadratic_field,
+        default_times=np.array([0.0]),
+        num_components=1,
     )
     field = sens.FieldScalar(sampler, "temperature", geom.EDim.TWOD)
     rotation = Rotation.from_euler("z", 90, degrees=True)

@@ -7,18 +7,17 @@
 import copy
 from collections.abc import Callable
 from dataclasses import dataclass
+
 import numpy as np
 from scipy.spatial.transform import Rotation
 
+from pyvale.sensorsim.errordriftcalc import IDriftCalculator
+from pyvale.sensorsim.errorsimulator import EErrDep, EErrType, IErrSimulator
 from pyvale.sensorsim.field import IField
 from pyvale.sensorsim.fieldsampler import sample_field_with_sensor_data
-from pyvale.sensorsim.sensordata import SensorData
-from pyvale.sensorsim.integratortype import EIntSpatialType
-from pyvale.sensorsim.errorsimulator import (IErrSimulator,
-                                    EErrType,
-                                    EErrDep)
-from pyvale.sensorsim.errordriftcalc import IDriftCalculator
 from pyvale.sensorsim.generatorsrandom import IGenRandom
+from pyvale.sensorsim.integratortype import EIntSpatialType
+from pyvale.sensorsim.sensordata import SensorData
 
 # TODO:
 # - Implement different perturbed sampling times for each sensor or allow all
@@ -36,13 +35,17 @@ class ErrFieldData:
 
     time_offset: np.ndarray | None = None
 
-    pos_rand_xyz: tuple[IGenRandom | None,
-                        IGenRandom | None,
-                        IGenRandom | None] = (None,None,None)
+    pos_rand_xyz: tuple[IGenRandom | None, IGenRandom | None, IGenRandom | None] = (
+        None,
+        None,
+        None,
+    )
 
-    ang_rand_zyx: tuple[IGenRandom | None,
-                        IGenRandom | None,
-                        IGenRandom | None] = (None,None,None)
+    ang_rand_zyx: tuple[IGenRandom | None, IGenRandom | None, IGenRandom | None] = (
+        None,
+        None,
+        None,
+    )
 
     time_rand: IGenRandom | None = None
 
@@ -51,20 +54,22 @@ class ErrFieldData:
     spatial_dims: np.ndarray | None = None
 
     pos_lock_xyz: np.ndarray | None = None
-    
+
     ang_lock_zyx: np.ndarray | None = None
-    
+
     # TODO: implement drift for other dimensions, pos/angle
     time_drift: IDriftCalculator | None = None
 
 
 class ErrSysField(IErrSimulator):
-    __slots__ = ("_field","_sensor_data_perturbed","_field_err_data","_err_dep")
+    __slots__ = ("_err_dep", "_field", "_field_err_data", "_sensor_data_perturbed")
 
-    def __init__(self,
-                field: IField,
-                field_err_data: ErrFieldData,
-                err_dep: EErrDep = EErrDep.DEPENDENT) -> None:
+    def __init__(
+        self,
+        field: IField,
+        field_err_data: ErrFieldData,
+        err_dep: EErrDep = EErrDep.DEPENDENT,
+    ) -> None:
         self._field = field
         self._field_err_data = field_err_data
         self._err_dep = err_dep
@@ -105,14 +110,16 @@ class ErrSysField(IErrSimulator):
         *,
         project_channels: Callable[[np.ndarray], np.ndarray] | None = None,
     ) -> tuple[np.ndarray, SensorData]:
+        if sens_data.positions is None:
+            raise ValueError("Field errors require nominal sensor positions.")
         self._sensor_data_perturbed = copy.deepcopy(sens_data)
-        self._sensor_data_perturbed.spatial_averager = \
+        self._sensor_data_perturbed.spatial_averager = (
             self._field_err_data.spatial_averager
-        self._sensor_data_perturbed.spatial_dims = \
-            self._field_err_data.spatial_dims
+        )
+        self._sensor_data_perturbed.spatial_dims = self._field_err_data.spatial_dims
 
         self._sensor_data_perturbed.positions = _perturb_sensor_positions(
-            self._sensor_data_perturbed.positions,
+            sens_data.positions,
             self._field_err_data.pos_offset_xyz,
             self._field_err_data.pos_rand_xyz,
             self._field_err_data.pos_lock_xyz,
@@ -134,30 +141,32 @@ class ErrSysField(IErrSimulator):
             self._field_err_data.ang_lock_zyx,
         )
 
-        perturbed = sample_field_with_sensor_data(self._field, self._sensor_data_perturbed)
+        perturbed = sample_field_with_sensor_data(
+            self._field, self._sensor_data_perturbed
+        )
         if project_channels is not None:
             perturbed = project_channels(perturbed)
 
         return perturbed - err_basis, self._sensor_data_perturbed
 
 
-def _perturb_sensor_positions(sens_pos_nominal: np.ndarray,
-                             pos_offset_xyz: np.ndarray | None,
-                             pos_rand_xyz: tuple[IGenRandom | None,
-                                                 IGenRandom | None,
-                                                 IGenRandom | None] | None,
-                             pos_loc_xyz: np.ndarray | None,
-                            ) -> np.ndarray:
+def _perturb_sensor_positions(
+    sens_pos_nominal: np.ndarray,
+    pos_offset_xyz: np.ndarray | None,
+    pos_rand_xyz: tuple[IGenRandom | None, IGenRandom | None, IGenRandom | None] | None,
+    pos_loc_xyz: np.ndarray | None,
+) -> np.ndarray:
     sens_pos_perturbed = np.copy(sens_pos_nominal)
 
     if pos_offset_xyz is not None:
         sens_pos_perturbed = sens_pos_perturbed + pos_offset_xyz
 
     if pos_rand_xyz is not None:
-        for ii,rng in enumerate(pos_rand_xyz):
+        for ii, rng in enumerate(pos_rand_xyz):
             if rng is not None:
-                sens_pos_perturbed[:,ii] = sens_pos_perturbed[:,ii] + \
-                    rng.generate(shape=sens_pos_perturbed.shape[0])
+                sens_pos_perturbed[:, ii] = sens_pos_perturbed[:, ii] + rng.generate(
+                    shape=sens_pos_perturbed.shape[0]
+                )
 
     if pos_loc_xyz is not None:
         sens_pos_perturbed[pos_loc_xyz] = sens_pos_nominal[pos_loc_xyz]
@@ -165,16 +174,15 @@ def _perturb_sensor_positions(sens_pos_nominal: np.ndarray,
     return sens_pos_perturbed
 
 
-def _perturb_sample_times(sim_time: np.ndarray,
-                         time_nominal: np.ndarray | None,
-                         time_offset: np.ndarray | None,
-                         time_rand: IGenRandom | None,
-                         time_drift: IDriftCalculator | None
-                         ) -> np.ndarray | None:
+def _perturb_sample_times(
+    sim_time: np.ndarray,
+    time_nominal: np.ndarray | None,
+    time_offset: np.ndarray | None,
+    time_rand: IGenRandom | None,
+    time_drift: IDriftCalculator | None,
+) -> np.ndarray | None:
     if time_nominal is None:
-        if (time_offset is not None
-            or time_rand is not None
-            or time_drift is not None):
+        if time_offset is not None or time_rand is not None or time_drift is not None:
             time_nominal = sim_time
         else:
             return None
@@ -184,49 +192,50 @@ def _perturb_sample_times(sim_time: np.ndarray,
     if time_offset is not None:
         time_perturbed = time_perturbed + time_offset
     if time_rand is not None:
-        time_perturbed = time_perturbed + time_rand.generate(
-            shape=time_nominal.shape)
+        time_perturbed = time_perturbed + time_rand.generate(shape=time_nominal.shape)
     if time_drift is not None:
         time_perturbed = time_perturbed + time_drift.calc_drift(time_nominal)
 
     return time_perturbed
 
 
-def _perturb_sensor_angles(n_sensors: int,
-                          angles_nominal: tuple[Rotation,...] | None,
-                          angle_offsets_zyx: np.ndarray | None,
-                          rand_ang_zyx: tuple[IGenRandom | None,
-                                              IGenRandom | None,
-                                              IGenRandom | None] | None,
-                          angle_loc_zyx: np.ndarray | None,
-                          ) -> tuple[Rotation,...] | None:
+def _perturb_sensor_angles(
+    n_sensors: int,
+    angles_nominal: tuple[Rotation, ...] | None,
+    angle_offsets_zyx: np.ndarray | None,
+    rand_ang_zyx: tuple[IGenRandom | None, IGenRandom | None, IGenRandom | None] | None,
+    angle_loc_zyx: np.ndarray | None,
+) -> tuple[Rotation, ...] | None:
     if angles_nominal is None:
         if angle_offsets_zyx is not None or rand_ang_zyx is not None:
-            angles_nominal = n_sensors * \
-                (Rotation.from_euler("zyx",[0,0,0], degrees=True),)
+            angles_nominal = n_sensors * (
+                Rotation.from_euler("zyx", [0, 0, 0], degrees=True),
+            )
         else:
             return None
 
-    angles_perturbed = [Rotation.from_euler("zyx",[0,0,0], degrees=True)] * \
-        len(angles_nominal)
-    for ii,rot_nom in enumerate(angles_nominal): # loop over sensors
+    angles_perturbed = [Rotation.from_euler("zyx", [0, 0, 0], degrees=True)] * len(
+        angles_nominal
+    )
+    for ii, rot_nom in enumerate(angles_nominal):  # loop over sensors
         # NOTE: adding angles here might not be correct
         sensor_rot_angs = np.zeros((3,))
 
         if angle_offsets_zyx is not None:
-            sensor_rot_angs = sensor_rot_angs + angle_offsets_zyx[ii,:]
+            sensor_rot_angs = sensor_rot_angs + angle_offsets_zyx[ii, :]
 
         if rand_ang_zyx is not None:
-            for jj,rand_ang in enumerate(rand_ang_zyx): # loop over components
+            for jj, rand_ang in enumerate(rand_ang_zyx):  # loop over components
                 if rand_ang is not None:
-                    sensor_rot_angs[jj] = sensor_rot_angs[jj] + \
-                        rand_ang.generate(shape=(1,))[0]
+                    sensor_rot_angs[jj] = (
+                        sensor_rot_angs[jj] + rand_ang.generate(shape=(1,))[0]
+                    )
 
         if angle_loc_zyx is not None:
             # No rotation about locked axes using mask
-            sensor_rot_angs[angle_loc_zyx[ii,:]] = 0.0
+            sensor_rot_angs[angle_loc_zyx[ii, :]] = 0.0
 
-        sensor_rot = Rotation.from_euler("zyx",sensor_rot_angs, degrees=True)
-        angles_perturbed[ii] = sensor_rot*rot_nom
+        sensor_rot = Rotation.from_euler("zyx", sensor_rot_angs, degrees=True)
+        angles_perturbed[ii] = sensor_rot * rot_nom
 
     return tuple(angles_perturbed)

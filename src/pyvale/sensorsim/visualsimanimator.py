@@ -4,81 +4,78 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-import numpy as np
+from dataclasses import replace
 
-#import vtk #NOTE: has to be here to fix latex bug in pyvista/vtk
-# See: https://github.com/pyvista/pyvista/discussions/2928
-#NOTE: causes output to console to be suppressed unfortunately
+import numpy as np
 import pyvista as pv
 
-from pyvale.sensorsim.sensorarray import resolve_sample_times
 from pyvale.sensorsim.sensorspoint import SensorsPoint
 from pyvale.sensorsim.visualopts import VisOptsAnimation, VisOptsSimSensors
-from pyvale.sensorsim.visualsimsensors import (
-    add_sensor_points_nom,
-    add_sensor_points_pert,
-    add_sim_field,
-)
-from pyvale.sensorsim.visualtools import (
-    create_pv_plotter,
-    get_colour_lims,
-    set_animation_writer,
-)
+from pyvale.sensorsim.visualsimsensors import plot_point_sensors_on_sim
+from pyvale.sensorsim.visualtools import get_colour_lims, set_animation_writer
 
 
-def animate_sim_with_sensors(sensor_array: SensorsPoint,
-                            component: str,
-                            time_steps: np.ndarray | None = None,
-                            vis_opts: VisOptsSimSensors | None = None,
-                            anim_opts: VisOptsAnimation | None = None,
-                            ) -> pv.Plotter:
+def animate_sim_with_sensors(
+    sensor_array: SensorsPoint,
+    component: str,
+    *,
+    time_steps: np.ndarray | None = None,
+    vis_opts: VisOptsSimSensors | None = None,
+    anim_opts: VisOptsAnimation | None = None,
+) -> pv.Plotter:
     if vis_opts is None:
         vis_opts = VisOptsSimSensors()
-
     if anim_opts is None:
         anim_opts = VisOptsAnimation()
 
+    field = sensor_array.get_field()
+    simulation = field.get_sim_data()
+    simulation_times = simulation.time
+    if simulation_times is None or not simulation_times.size:
+        raise ValueError("Animation requires simulation time steps.")
+    if simulation.node_vars is None or component not in simulation.node_vars:
+        raise ValueError(f"Simulation has no nodal component {component!r}.")
+    field_values = simulation.node_vars[component]
+
     if time_steps is None:
-        sample_times = resolve_sample_times(
-            sensor_array.get_sensor_data(), sensor_array.get_field()
-        )
-        time_steps = np.arange(len(sample_times))
+        frame_indices = np.arange(simulation_times.size)
+    else:
+        frame_indices = np.asarray(time_steps)
+        if (
+            frame_indices.ndim != 1
+            or not frame_indices.size
+            or frame_indices.dtype.kind not in "iu"
+            or np.any(frame_indices >= simulation_times.size)
+            or np.any(frame_indices < 0)
+        ):
+            raise ValueError("Animation frames must be valid simulation time indices.")
 
-    sim_data = sensor_array._field.get_sim_data()
-    vis_opts.colour_bar_lims = get_colour_lims(
-        sim_data.node_vars[component][:,time_steps],
-        vis_opts.colour_bar_lims)
+    vis_opts = replace(
+        vis_opts,
+        interactive=vis_opts.interactive and not anim_opts.off_screen,
+        colour_bar_lims=get_colour_lims(
+            field_values[:, frame_indices], vis_opts.colour_bar_lims
+        ),
+    )
+    plotter = plot_point_sensors_on_sim(
+        sensor_array, component, time_step=int(frame_indices[0]), vis_opts=vis_opts
+    )
+    grid = field.get_visualiser()
+    descriptor = sensor_array.get_descriptor()
+    plotter.show(auto_close=False, interactive=False)
+    set_animation_writer(plotter, replace(anim_opts))
 
-    #---------------------------------------------------------------------------
-    pv_plot = create_pv_plotter(vis_opts)
-
-    pv_plot = add_sensor_points_pert(pv_plot,sensor_array,vis_opts)
-    pv_plot = add_sensor_points_nom(pv_plot,sensor_array,vis_opts)
-    (pv_plot,sim_vis) = add_sim_field(pv_plot,
-                                      sensor_array,
-                                      component,
-                                      time_step = 0,
-                                      vis_opts = vis_opts)
-
-    pv_plot.camera_position = vis_opts.camera_position
-    pv_plot.show(auto_close=False,interactive=False)
-
-    pv_plot = set_animation_writer(pv_plot,anim_opts)
-
-    #---------------------------------------------------------------------------
-    for tt in time_steps:
-        # Updates the field plotted on the mesh
-        sim_vis[component] = sim_data.node_vars[component][:,tt]
-
+    for frame_index in frame_indices:
+        grid[component] = field_values[:, frame_index]
         if vis_opts.time_label_pos is not None:
-            pv_plot.add_text(f"Time: {sim_data.time[tt]} " + \
-                             f"{sensor_array._descriptor.time_units}",
-                             position=vis_opts.time_label_pos,
-                             font_size=vis_opts.time_label_font_size,
-                             name='time-label')
-
+            plotter.add_text(
+                f"Time: {simulation_times[frame_index]} {descriptor.time_units}",
+                position=vis_opts.time_label_pos,
+                font_size=vis_opts.time_label_font_size,
+                name="time-label",
+            )
         if anim_opts.save_animation is not None:
-            pv_plot.write_frame()
+            plotter.write_frame()
 
-    pv_plot.show(auto_close=False,interactive=vis_opts.interactive)
-    return pv_plot
+    plotter.show(auto_close=False, interactive=vis_opts.interactive)
+    return plotter

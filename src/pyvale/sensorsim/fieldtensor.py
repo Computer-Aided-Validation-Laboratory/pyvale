@@ -20,7 +20,6 @@ from pyvale.sensorsim.field import (
     _rotate_field_samples,
 )
 from pyvale.sensorsim.fieldsamplerinterface import IFieldSampler
-
 from pyvale.sensorsim.fieldtransform import (
     transform_tensor_2d,
     transform_tensor_2d_batch,

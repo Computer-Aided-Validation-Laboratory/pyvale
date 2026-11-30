@@ -55,7 +55,7 @@ def test_stochastic_greedy_samples_sites_and_checks_all_their_angles(
 
     # Seed 42 chooses physical site 0 when drawing one of sites 0, 1 and 2.
     problem = opt.DiscreteSearchProblem(
-        variants=(range(0, 2), range(2, 4), range(4, 6)),
+        variants=(range(2), range(2, 4), range(4, 6)),
         site_domains={"point": range(3)},
         inventories={"point": 1},
         inventory=1,
@@ -64,9 +64,7 @@ def test_stochastic_greedy_samples_sites_and_checks_all_their_angles(
         installed_candidates=(),
         score_layouts=score_layouts,
     )
-    search = opt.OptGreedyForward(
-        num_sensors=1, num_candidate_sites=1
-    )
+    search = opt.OptGreedyForward(num_sensors=1, num_candidate_sites=1)
     (result,) = search.search(problem, rng=np.random.default_rng(42))
     assert result.success
     assert result.layout is not None
@@ -80,14 +78,25 @@ def test_stochastic_greedy_samples_sites_and_checks_all_their_angles(
 
 def test_multistart_ranks_finished_layouts_and_tracks_winning_run() -> None:
     sim, _ = scalar_linear_2d()
-    sites = np.array([[1., 1., 0.], [2., 1., 0.], [3., 1., 0.], [4., 1., 0.]])
+    sites = np.array(
+        [[1.0, 1.0, 0.0], [2.0, 1.0, 0.0], [3.0, 1.0, 0.0], [4.0, 1.0, 0.0]]
+    )
     data = sens.SensorData(positions=sites[:2])
     field = sens.FieldScalar(sim, "temperature", geom.EDim.TWOD)
-    loss = TableLoss({
-        (1,): 0, (2,): 1, (3,): 2, (4,): 3,
-        (1, 2): 8, (1, 3): 5, (1, 4): 6,
-        (2, 3): 1, (2, 4): 2, (3, 4): 3,
-    })
+    loss = TableLoss(
+        {
+            (1,): 0,
+            (2,): 1,
+            (3,): 2,
+            (4,): 3,
+            (1, 2): 8,
+            (1, 3): 5,
+            (1, 4): 6,
+            (2, 3): 1,
+            (2, 4): 2,
+            (3, 4): 3,
+        }
+    )
     engine = opt.SensorOptEngine(
         progress=False,
         sensor_arrays={"point": sens.SensorsPoint(data, field)},
@@ -133,7 +142,7 @@ def test_multistart_ranks_finished_layouts_and_tracks_winning_run() -> None:
 
 def test_seeded_multistart_stochastic_preserves_parallel_results() -> None:
     sim, _ = scalar_linear_2d()
-    sites = np.column_stack((np.arange(1., 9.), np.ones(8), np.zeros(8)))
+    sites = np.column_stack((np.arange(1.0, 9.0), np.ones(8), np.zeros(8)))
     field = sens.FieldScalar(sim, "temperature", geom.EDim.TWOD)
     array = sens.SensorsPoint(sens.SensorData(positions=sites[:3]), field)
     array.set_error_chain([sens.ErrRandGen(sens.GenNormal())])
@@ -152,9 +161,7 @@ def test_seeded_multistart_stochastic_preserves_parallel_results() -> None:
             ),
         ),
         optimiser=opt.OptMultiStart(
-            optimiser=opt.OptGreedyForward(
-                num_sensors=3, num_candidate_sites=2
-            ),
+            optimiser=opt.OptGreedyForward(num_sensors=3, num_candidate_sites=2),
             starts=opt.OptStartRandom(counts={"point": 1}, num_layouts=3),
         ),
         seed=24,

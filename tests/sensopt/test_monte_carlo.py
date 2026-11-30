@@ -336,7 +336,9 @@ def test_parallel_candidate_batches_preserve_history_and_ties(
         node_vars={"temperature": np.ones_like(simulation.node_vars["temperature"])},
     )
     field = sens.FieldScalar(simulation, "temperature", geom.EDim.TWOD)
-    sites = np.array([[1., 1., 0.], [2., 2., 0.], [3., 3., 0.], [4., 4., 0.]])
+    sites = np.array(
+        [[1.0, 1.0, 0.0], [2.0, 2.0, 0.0], [3.0, 3.0, 0.0], [4.0, 4.0, 0.0]]
+    )
     array = sens.SensorsPoint(sens.SensorData(positions=sites[:2]), field)
     engine = opt.SensorOptEngine(
         progress=False,

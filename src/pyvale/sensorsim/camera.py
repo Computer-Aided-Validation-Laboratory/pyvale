@@ -26,14 +26,22 @@ from pyvale.sensorsim.sensordescriptor import SensorDescriptor
 
 
 class CameraBasic2D(ISensorArray):
-    __slots__ = ("_cam_data","_field","_error_integrator","_descriptor",
-                 "_sensor_data","_truth","_measurements")
+    __slots__ = (
+        "_cam_data",
+        "_descriptor",
+        "_error_integrator",
+        "_field",
+        "_measurements",
+        "_sensor_data",
+        "_truth",
+    )
 
-    def __init__(self,
-                 cam_data: Camera,
-                 field: IField,
-                 descriptor: SensorDescriptor | None = None,
-                 ) -> None:
+    def __init__(
+        self,
+        cam_data: Camera,
+        field: IField,
+        descriptor: SensorDescriptor | None = None,
+    ) -> None:
 
         self._cam_data = cam_data
         self._field = field
@@ -41,14 +49,12 @@ class CameraBasic2D(ISensorArray):
 
         self._descriptor = _resolve_sensor_descriptor(field, descriptor)
 
-        self._sensor_data = (
-            CameraTools.build_sensor_data_from_camera_2d(self._cam_data)
-        )
+        self._sensor_data = CameraTools.build_sensor_data_from_camera_2d(self._cam_data)
 
         self._truth = None
         self._measurements = None
 
-    #---------------------------------------------------------------------------
+    # ---------------------------------------------------------------------------
     # Accessors
     def get_sensor_data(self) -> SensorData:
         return copy.deepcopy(self._sensor_data)
@@ -113,21 +119,20 @@ class CameraBasic2D(ISensorArray):
     def get_descriptor(self) -> SensorDescriptor:
         return self._descriptor
 
-    #---------------------------------------------------------------------------
+    # ---------------------------------------------------------------------------
     # Truth calculation from simulation
     def calc_truth(self) -> np.ndarray:
-        self._truth = sample_field_with_sensor_data(self._field,
-                                                    self._sensor_data)
-        #shape=(n_pixels,n_field_comps,n_time_steps)
+        self._truth = sample_field_with_sensor_data(self._field, self._sensor_data)
+        # shape=(n_pixels,n_field_comps,n_time_steps)
         return self._truth
 
     def get_truth(self) -> np.ndarray:
         if self._truth is None:
             self._truth = self.calc_truth()
-        #shape=(n_pixels,n_field_comps,n_time_steps)
+        # shape=(n_pixels,n_field_comps,n_time_steps)
         return self._truth
 
-    #---------------------------------------------------------------------------
+    # ---------------------------------------------------------------------------
     # Errors
     def get_error_integrator(self) -> ErrIntegrator | None:
         return self._error_integrator
@@ -140,53 +145,55 @@ class CameraBasic2D(ISensorArray):
         if self._error_integrator is None:
             return None
 
-        #shape=(n_pixels,n_field_comps,n_time_steps)
+        # shape=(n_pixels,n_field_comps,n_time_steps)
         return self._error_integrator.get_errs_systematic()
 
     def get_errors_random(self) -> np.ndarray | None:
         if self._error_integrator is None:
             return None
 
-        #shape=(n_pixels,n_field_comps,n_time_steps)
+        # shape=(n_pixels,n_field_comps,n_time_steps)
         return self._error_integrator.get_errs_random()
 
     def get_errors_total(self) -> np.ndarray | None:
         if self._error_integrator is None:
             return None
 
-        #shape=(n_pixels,n_field_comps,n_time_steps)
+        # shape=(n_pixels,n_field_comps,n_time_steps)
         return self._error_integrator.get_errs_total()
 
-    #---------------------------------------------------------------------------
+    # ---------------------------------------------------------------------------
     # Measurements
     def sim_measurements(self) -> np.ndarray:
         if self._error_integrator is None:
             self._measurements = self.get_truth()
         else:
-            self._measurements = self.get_truth() + \
-                self._error_integrator.calc_errors_from_chain(self.get_truth())
+            self._measurements = (
+                self.get_truth()
+                + self._error_integrator.calc_errors_from_chain(self.get_truth())
+            )
 
-        #shape=(n_pixels,n_field_comps,n_time_steps)
+        # shape=(n_pixels,n_field_comps,n_time_steps)
         return self._measurements
 
     def get_measurements(self) -> np.ndarray:
         if self._measurements is None:
             self._measurements = self.sim_measurements()
 
-        #shape=(n_pixels,n_field_comps,n_time_steps)
+        # shape=(n_pixels,n_field_comps,n_time_steps)
         return self._measurements
 
-    #---------------------------------------------------------------------------
+    # ---------------------------------------------------------------------------
     # Images
     def calc_measurement_images(self) -> np.ndarray:
-        #shape=(n_pixels,n_field_comps,n_time_steps)
+        # shape=(n_pixels,n_field_comps,n_time_steps)
         self._measurements = self.sim_measurements()
         image_shape = self.get_image_measurements_shape()
-        #shape=(n_pixels_y,n_pixels_x,n_field_comps,n_time_steps)
-        return np.reshape(self._measurements,image_shape)
+        # shape=(n_pixels_y,n_pixels_x,n_field_comps,n_time_steps)
+        return np.reshape(self._measurements, image_shape)
 
     def get_measurement_images(self) -> np.ndarray:
         self._measurements = self.get_measurements()
         image_shape = self.get_image_measurements_shape()
-        #shape=(n_pixels_y,n_pixels_x,n_field_comps,n_time_steps)
-        return np.reshape(self._measurements,image_shape)
+        # shape=(n_pixels_y,n_pixels_x,n_field_comps,n_time_steps)
+        return np.reshape(self._measurements, image_shape)

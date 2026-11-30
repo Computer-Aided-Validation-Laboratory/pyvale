@@ -50,8 +50,8 @@ from pyvale.sensoropt.sampletimes import _validate_sample_times
 from pyvale.sensoropt.simscenario import _prepare_objective
 from pyvale.sensorsim.enums import EExpSimKeys
 from pyvale.sensorsim.experimentsimulator import (
-    ExperimentSimulator,
     _MEASURED_OUTPUTS,
+    ExperimentSimulator,
     _map_balanced,
     _validate_workers,
 )
@@ -122,11 +122,10 @@ class SensorOptEngine:
         optimiser = self.optimiser
         settings = optimiser.get_search_settings()
         fixed_layout = settings.layout is EDiscreteLayout.FIXED
-        if not fixed_layout:
-            if self.design_space.positions.keys() != self.sensor_arrays.keys():
-                raise ValueError(
-                    "Position domains must match the supplied sensor arrays."
-                )
+        if not fixed_layout and (
+            self.design_space.positions.keys() != self.sensor_arrays.keys()
+        ):
+            raise ValueError("Position domains must match the supplied sensor arrays.")
 
         time_domains: dict[str, tuple[npt.NDArray[np.float64], ...]] = {}
         for key, schedules in self.design_space.sample_times.items():
@@ -141,7 +140,9 @@ class SensorOptEngine:
             raise ValueError("Site frames must refer to supplied sensor arrays.")
         angle_domains: dict[str, tuple[Rotation, ...]] = {}
         for key, candidates in self.design_space.angles.items():
-            rotations = (candidates,) if isinstance(candidates, Rotation) else candidates
+            rotations = (
+                (candidates,) if isinstance(candidates, Rotation) else candidates
+            )
             if key not in self.sensor_arrays or not rotations:
                 raise ValueError(f"Invalid angle domain for {key!r}.")
             field = self.sensor_arrays[key].get_field()
@@ -213,7 +214,9 @@ class SensorOptEngine:
             if key in site_frames:
                 frames = site_frames[key]
                 if len(frames) != len(sites):
-                    raise ValueError(f"Site frames for {key!r} must match its site count.")
+                    raise ValueError(
+                        f"Site frames for {key!r} must match its site count."
+                    )
                 field = array.get_field()
                 for frame in frames:
                     if not isinstance(frame, Rotation) or not frame.single:
@@ -227,7 +230,8 @@ class SensorOptEngine:
                         validate_rotation_planar_2d(matrix)
 
             if settings.layout in (
-                EDiscreteLayout.INSTALLED, EDiscreteLayout.INSTALLED_ORIENTED
+                EDiscreteLayout.INSTALLED,
+                EDiscreteLayout.INSTALLED_ORIENTED,
             ):
                 site_indices = {
                     tuple(position): index for index, position in enumerate(sites)
@@ -284,8 +288,10 @@ class SensorOptEngine:
         # Objectives and shared simulation outputs
         terms: list[ObjTerm] = []
         for objective in self.objectives:
-            term = objective if isinstance(objective, ObjTerm) else ObjTerm(
-                objective=objective
+            term = (
+                objective
+                if isinstance(objective, ObjTerm)
+                else ObjTerm(objective=objective)
             )
             if not np.isfinite(term.weight) or term.weight < 0:
                 raise ValueError("Objective weights must be finite and nonnegative.")
@@ -302,7 +308,9 @@ class SensorOptEngine:
         physics_rng_seed, measurement_sequence, search_sequence = master_sequence.spawn(
             3
         )
-        measurement_seed = int(measurement_sequence.generate_state(1, dtype=np.uint64)[0])
+        measurement_seed = int(
+            measurement_sequence.generate_state(1, dtype=np.uint64)[0]
+        )
         source = self.sim_scenarios
 
         if isinstance(source, ISimSampler):
@@ -373,7 +381,8 @@ class SensorOptEngine:
             chosen_times: dict[str, npt.NDArray[np.float64]],
         ) -> tuple[OptResult, int | None]:
             recorder = (
-                None if self.history_stride is None
+                None
+                if self.history_stride is None
                 else _HistoryRecorder(stride=self.history_stride, steps=[])
             )
 
@@ -433,7 +442,11 @@ class SensorOptEngine:
                     if site not in current:
                         kind = EOptMoveKind.REMOVED
                     elif site not in previous_candidates:
-                        kind = EOptMoveKind.START if iteration == 0 else EOptMoveKind.PLACED
+                        kind = (
+                            EOptMoveKind.START
+                            if iteration == 0
+                            else EOptMoveKind.PLACED
+                        )
                     elif current[site] != previous_candidates[site]:
                         kind = EOptMoveKind.ROTATED
                     else:
@@ -442,7 +455,10 @@ class SensorOptEngine:
                     x, y, z = all_sites[site]
                     moves.append(
                         OptHistoryMove(
-                            iteration, kind, key, site - site_domains[key].start,
+                            iteration,
+                            kind,
+                            key,
+                            site - site_domains[key].start,
                             (float(x), float(y), float(z)),
                         )
                     )
@@ -469,11 +485,15 @@ class SensorOptEngine:
                         else:
                             chosen: list[Rotation] = []
                             for index in candidates:
-                                rotation = get_candidate_rotation(get_candidate_site(index), index)
+                                rotation = get_candidate_rotation(
+                                    get_candidate_site(index), index
+                                )
                                 assert rotation is not None
                                 chosen.append(rotation)
                             rotations = tuple(chosen)
-                    layout_data[key] = replace(data, positions=positions, angles=rotations)
+                    layout_data[key] = replace(
+                        data, positions=positions, angles=rotations
+                    )
                 return layout_data
 
             def prepare_layout(
@@ -728,13 +748,12 @@ class SensorOptEngine:
                 selected_run_index = run_index
 
         history = (
-            None if self.history_stride is None
+            None
+            if self.history_stride is None
             else OptHistory(
                 tuple(history_runs),
                 selected_run_index,
-                tuple(
-                    term.label or type(term.objective).__name__ for term in terms
-                ),
+                tuple(term.label or type(term.objective).__name__ for term in terms),
             )
         )
         if selected_result is None:
@@ -809,9 +828,9 @@ def _score_candidate(
             digest.update(np.asarray(data.positions, dtype="<f8").tobytes())
             for values in (
                 data.sample_times,
-                None if data.angles is None else np.array(
-                    [rotation.as_matrix() for rotation in data.angles]
-                ),
+                None
+                if data.angles is None
+                else np.array([rotation.as_matrix() for rotation in data.angles]),
             ):
                 count = 0 if values is None else len(values)
                 digest.update(count.to_bytes(8, "little"))
@@ -846,8 +865,10 @@ def _score_candidate(
 
     for term in context.terms:
         keys = term.sensor_keys
-        if term.empty_score is not None and keys is not None and not any(
-            key in sensor_data for key in keys
+        if (
+            term.empty_score is not None
+            and keys is not None
+            and not any(key in sensor_data for key in keys)
         ):
             value = term.empty_score
         else:
@@ -856,28 +877,21 @@ def _score_candidate(
                 experiment_data=experiment_data,
                 scenario_keys=context.scenario_keys,
             )
-            if not isinstance(values, np.ndarray) or not np.all(
-                np.isfinite(values)
-            ):
-                raise ValueError(
-                    "An objective must return finite values in an array."
-                )
+            if not isinstance(values, np.ndarray) or not np.all(np.isfinite(values)):
+                raise ValueError("An objective must return finite values in an array.")
             if values.shape not in (
                 (),
                 (len(context.scenario_keys), context.num_virtual_exps),
             ):
                 raise ValueError(
-                    "An objective must return a scalar or a loss "
-                    "per experiment."
+                    "An objective must return a scalar or a loss per experiment."
                 )
             if term.eval_strat is not None:
                 values = term.eval_strat.reduce(
                     values, scenario_keys=context.scenario_keys
                 )
             if values.shape not in ((), (1, 1)):
-                raise ValueError(
-                    "Use EvalStrat to reduce the objective to one score."
-                )
+                raise ValueError("Use EvalStrat to reduce the objective to one score.")
             value = float(values.item())
 
         if not np.isfinite(value):

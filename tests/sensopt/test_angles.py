@@ -165,7 +165,7 @@ def test_strain_gauge_angle_example(
     joint_powers = sorted(
         max(mean_square(site, angle) for angle in angles)
         for site in example["candidate_sites"]
-    )[-len(gauge_positions):]
+    )[-len(gauge_positions) :]
     for name, powers in zip(
         ("shared", "independent", "joint"),
         (shared_powers, independent_powers, joint_powers),

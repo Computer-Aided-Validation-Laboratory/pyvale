@@ -192,8 +192,13 @@ def test_seeded_experiment_streams_match_every_execution_strategy() -> None:
         seed: int | None = 23,
     ) -> dict[tuple[str, ...], np.ndarray]:
         simulator = sens.ExperimentSimulator(
-            simulations, arrays, workers=workers, parallel_mode=parallel_mode,
-            seed=seed, exp_save_keys=keys, progress=False,
+            simulations,
+            arrays,
+            workers=workers,
+            parallel_mode=parallel_mode,
+            seed=seed,
+            exp_save_keys=keys,
+            progress=False,
         )
         return simulator.run_experiments(num_exp_per_sim=3)
 
@@ -301,9 +306,7 @@ def test_named_layouts_match_serial_parallel_and_saved_archives(tmp_path: Path) 
                 original, positions=positions[:1], sample_times=simulation.time[:1]
             )
         },
-        "pair": {
-            "point": replace(original, sample_times=simulation.time[:2])
-        },
+        "pair": {"point": replace(original, sample_times=simulation.time[:2])},
         "empty": {},
     }
     serial = sens.ExperimentSimulator(simulations, arrays, seed=42, progress=False)
@@ -416,3 +419,35 @@ def test_collect_virtual_experiments_stays_quiet(
     )
     assert outputs
     assert capsys.readouterr().out == ""
+
+
+def test_archive_loads_overlapping_labels_by_exact_key(tmp_path: Path) -> None:
+    exp_data = {
+        ("hot", "temp", "meas"): np.array([20.0]),
+        ("hotter", "temp", "meas"): np.array([23.0]),
+    }
+    archive_path = tmp_path / "experiment.npz"
+    # ZIP member order can differ from the order of the recorded key tuples.
+    np.savez(
+        archive_path,
+        keys=np.array(["hot", "temp", "meas", "hotter", "temp", "meas"]),
+        key_lens=np.array([3, 3], dtype=np.uint8),
+        **{"hotter-temp-meas": np.array([23.0]), "hot-temp-meas": np.array([20.0])},
+    )
+    loaded = sens.load_exp_sim_data(archive_path)
+
+    assert loaded.keys() == exp_data.keys()
+    for key, expected in exp_data.items():
+        np.testing.assert_array_equal(loaded[key], expected)
+
+
+def test_archive_rejects_ambiguous_keys(tmp_path: Path) -> None:
+    exp_data = {
+        ("two-parts", "reading"): np.array([23.0]),
+        ("two", "parts-reading"): np.array([20.0]),
+    }
+    archive_path = tmp_path / "experiment.npz"
+
+    with pytest.raises(ValueError, match="collides"):
+        sens.save_exp_sim_data(archive_path, exp_data)
+    assert not archive_path.exists()

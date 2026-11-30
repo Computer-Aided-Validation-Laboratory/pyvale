@@ -51,14 +51,12 @@ class IDiscreteOptimiser(ABC):
     __slots__ = ()
 
     @abstractmethod
-    def get_search_settings(self) -> DiscreteSearchSettings:
-        ...
+    def get_search_settings(self) -> DiscreteSearchSettings: ...
 
     @abstractmethod
     def search(
         self, problem: DiscreteSearchProblem, *, rng: np.random.Generator
-    ) -> Iterator[DiscreteSearchResult]:
-        ...
+    ) -> Iterator[DiscreteSearchResult]: ...
 
 
 @dataclass(slots=True, kw_only=True)
@@ -83,7 +81,6 @@ class OptGreedyForward(IDiscreteOptimiser):
     target_objective: float | None = None
     max_sensors: int | None = None
     start: OptStartLayout | OptStartExhaustive | OptStartRandom | None = None
-
 
     num_candidate_sites: int | None = None
 
@@ -116,7 +113,6 @@ class OptGreedyForward(IDiscreteOptimiser):
 class OptGreedyBackward(IDiscreteOptimiser):
     num_sensors: int
 
-
     def get_search_settings(self) -> DiscreteSearchSettings:
         return DiscreteSearchSettings(EDiscreteLayout.INSTALLED, True)
 
@@ -130,7 +126,6 @@ class OptGreedyBackward(IDiscreteOptimiser):
 @dataclass(slots=True, kw_only=True)
 class OptExchange(IDiscreteOptimiser):
     max_iterations: int
-
 
     def get_search_settings(self) -> DiscreteSearchSettings:
         return DiscreteSearchSettings(EDiscreteLayout.INSTALLED_ORIENTED, True)
@@ -153,7 +148,6 @@ class OptExhaustive(IDiscreteOptimiser):
     max_iterations: int | None = None
     num_sensors: int | range | None = None
     target_objective: float | None = None
-
 
     def get_search_settings(self) -> DiscreteSearchSettings:
         return DiscreteSearchSettings(
@@ -224,15 +218,15 @@ class OptMultiStart(IDiscreteOptimiser):
                 raise ValueError("Supply at least one starting layout.")
             if not all(isinstance(start, OptStartLayout) for start in self.starts):
                 raise TypeError("Explicit multistart layouts must be OptStartLayout.")
-            batches = (
-                _get_starts(start, problem, limit) for start in self.starts
-            )
+            batches = (_get_starts(start, problem, limit) for start in self.starts)
         elif isinstance(self.starts, (OptStartRandom, OptStartExhaustive)):
             start_seed = int(rng.integers(2**63))
             starts = _get_starts(self.starts, problem, limit, seed=start_seed)
             batches = ((start,) for start in starts)
         else:
-            raise TypeError("Supply explicit, random, or exhaustive multistart layouts.")
+            raise TypeError(
+                "Supply explicit, random, or exhaustive multistart layouts."
+            )
 
         for batch in batches:
             # Use a separate stream for the moves from each starting layout.
@@ -291,7 +285,7 @@ def _is_integer(value: object, *, minimum: int) -> bool:
     return (
         isinstance(value, Integral)
         and not isinstance(value, bool)
-        and value >= minimum
+        and int(value) >= minimum
     )
 
 
@@ -386,7 +380,8 @@ def _get_starts(
     if not _is_integer(start.num_layouts, minimum=1):
         raise ValueError("num_layouts must be a positive integer.")
     return _sample_starts(
-        domains, int(start.num_layouts),
+        domains,
+        int(start.num_layouts),
         problem.start_seed if seed is None else seed,
         variants=problem.variants,
     )
@@ -414,12 +409,14 @@ def _no_feasible_start(
 
 
 def _select_best_layout(
-    candidates: Iterable[ScoredLayout | None]
+    candidates: Iterable[ScoredLayout | None],
 ) -> ScoredLayout | None:
     best: ScoredLayout | None = None
 
     for candidate in candidates:
-        if candidate is not None and (best is None or candidate.objective < best.objective):
+        if candidate is not None and (
+            best is None or candidate.objective < best.objective
+        ):
             best = candidate
     return best
 
@@ -441,9 +438,13 @@ def _search_forward(
 
     if start is not None:
         if len(current_sites) == optimiser.num_sensors:
-            return DiscreteSearchResult(start, EOptStopCond.SENSOR_COUNT_REACHED, 0, True)
+            return DiscreteSearchResult(
+                start, EOptStopCond.SENSOR_COUNT_REACHED, 0, True
+            )
         if target is not None and start.objective <= target:
-            return DiscreteSearchResult(start, EOptStopCond.OBJECTIVE_TARGET_REACHED, 0, True)
+            return DiscreteSearchResult(
+                start, EOptStopCond.OBJECTIVE_TARGET_REACHED, 0, True
+            )
 
     count_limit = optimiser.num_sensors or optimiser.max_sensors or problem.inventory
     num_additions = count_limit - len(current_sites)
@@ -456,7 +457,9 @@ def _search_forward(
             observe(iteration, selected)
 
         if selected is None:
-            return DiscreteSearchResult(best, EOptStopCond.NO_FEASIBLE_MOVE, iteration, False)
+            return DiscreteSearchResult(
+                best, EOptStopCond.NO_FEASIBLE_MOVE, iteration, False
+            )
 
         current_sites = selected.sites
         if optimiser.num_sensors is not None:
@@ -515,7 +518,8 @@ def _score_forward_moves(
 
     sampled_moves = (
         tuple(sorted((*current, candidate)))
-        for site in sampled for candidate in problem.variants[site]
+        for site in sampled
+        for candidate in problem.variants[site]
     )
     best = _select_best_layout(problem.score_layouts(sampled_moves))
     if best is not None:
@@ -524,7 +528,8 @@ def _score_forward_moves(
     sampled_sites = set(sampled)
     remaining_moves = (
         tuple(sorted((*current, candidate)))
-        for site in eligible if site not in sampled_sites
+        for site in eligible
+        if site not in sampled_sites
         for candidate in problem.variants[site]
     )
     return _select_best_layout(problem.score_layouts(remaining_moves))
@@ -538,10 +543,13 @@ def _run_backward(
     def score_sites(layouts: Iterable[Layout]) -> Iterator[ScoredLayout | None]:
         sites_by_move = tuple(layouts)
         oriented = (
-            layout for sites in sites_by_move for layout in _orient_layout(sites, problem)
+            layout
+            for sites in sites_by_move
+            for layout in _orient_layout(sites, problem)
         )
         move_keys = (
-            sites for sites in sites_by_move
+            sites
+            for sites in sites_by_move
             for _ in range(prod(len(problem.variants[site]) for site in sites))
         )
         scored = zip(move_keys, problem.score_layouts(oriented), strict=True)
@@ -571,7 +579,6 @@ def _run_backward(
     oriented = best_orientations[result.layout.sites]
     oriented.history_step = result.layout.history_step
     return replace(result, layout=oriented)
-
 
 
 def _enumerate_starts(
@@ -666,10 +673,14 @@ def _search_backward(
             observe(iteration, selected)
 
         if selected is None:
-            return DiscreteSearchResult(best, EOptStopCond.NO_FEASIBLE_MOVE, iteration, False)
+            return DiscreteSearchResult(
+                best, EOptStopCond.NO_FEASIBLE_MOVE, iteration, False
+            )
         best = selected
         current_sites = selected.sites
-    return DiscreteSearchResult(best, EOptStopCond.SENSOR_COUNT_REACHED, num_removals, True)
+    return DiscreteSearchResult(
+        best, EOptStopCond.SENSOR_COUNT_REACHED, num_removals, True
+    )
 
 
 def _search_exchange(
@@ -696,16 +707,22 @@ def _search_exchange(
 
         if observe is not None:
             accepted = selected
-            if best is not None and (selected is None or selected.objective >= best.objective):
+            if best is not None and (
+                selected is None or selected.objective >= best.objective
+            ):
                 accepted = best
             observe(iteration, accepted)
 
         if selected is None and best is None:
-            return DiscreteSearchResult(None, EOptStopCond.NO_FEASIBLE_MOVE, iteration, False)
+            return DiscreteSearchResult(
+                None, EOptStopCond.NO_FEASIBLE_MOVE, iteration, False
+            )
         if selected is None or (
             best is not None and selected.objective >= best.objective
         ):
-            return DiscreteSearchResult(best, EOptStopCond.NO_IMPROVEMENT, iteration, True)
+            return DiscreteSearchResult(
+                best, EOptStopCond.NO_IMPROVEMENT, iteration, True
+            )
 
         best = selected
         current_sites = selected.sites
@@ -742,7 +759,9 @@ def _search_exhaustive(
     stop_condition = EOptStopCond.SEARCH_EXHAUSTED
 
     oriented_layouts = (
-        layout for sites in layouts for layout in product(*(variants[site] for site in sites))
+        layout
+        for sites in layouts
+        for layout in product(*(variants[site] for site in sites))
     )
     if optimiser.max_iterations is not None:
         limited = islice(oriented_layouts, optimiser.max_iterations)
@@ -778,7 +797,9 @@ def _search_exhaustive(
     ):
         stop_condition = EOptStopCond.ITERATION_LIMIT
     success = best is not None if target is None else qualifying is not None
-    return DiscreteSearchResult(qualifying or best, stop_condition, num_iterations, success)
+    return DiscreteSearchResult(
+        qualifying or best, stop_condition, num_iterations, success
+    )
 
 
 def _get_start_domains(

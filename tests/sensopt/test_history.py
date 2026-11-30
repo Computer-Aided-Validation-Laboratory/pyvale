@@ -29,9 +29,7 @@ def build_engine() -> opt.SensorOptEngine:
     return opt.SensorOptEngine(
         progress=False,
         sensor_arrays={"a": array},
-        design_space=opt.DesignSpace(
-            positions={"a": sites}
-        ),
+        design_space=opt.DesignSpace(positions={"a": sites}),
         objectives=(opt.ObjSensorCost(unit_costs={"a": 1.0}),),
         optimiser=opt.OptGreedyForward(num_sensors=2),
     )

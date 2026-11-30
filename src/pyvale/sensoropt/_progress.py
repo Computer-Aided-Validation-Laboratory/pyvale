@@ -139,11 +139,13 @@ class _OptProgress:
         parts.append(step)
         if sensor_count is not None:
             parts.append(_sensor_count(sensor_count))
-        parts.extend((
-            f"{self.num_scored:,} scored",
-            f"best cost {_format_cost(self.best_cost)}",
-            f"{now - self.started:.1f} s",
-        ))
+        parts.extend(
+            (
+                f"{self.num_scored:,} scored",
+                f"best cost {_format_cost(self.best_cost)}",
+                f"{now - self.started:.1f} s",
+            )
+        )
         print("[SensorOpt] " + " | ".join(parts), flush=True)
         self.last_update = now
         self.pending = None

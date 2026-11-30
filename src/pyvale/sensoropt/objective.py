@@ -25,8 +25,7 @@ ExperimentData = Mapping[tuple[str, str, EExpSimKeys], npt.NDArray[np.float64]]
 
 class IObjFunc(ABC):
     @abstractmethod
-    def get_required_outputs(self) -> frozenset[EExpSimKeys]:
-        ...
+    def get_required_outputs(self) -> frozenset[EExpSimKeys]: ...
 
     @abstractmethod
     def eval(
@@ -35,14 +34,12 @@ class IObjFunc(ABC):
         sensor_data: Mapping[str, SensorData],
         experiment_data: ExperimentData,
         scenario_keys: tuple[str, ...],
-    ) -> npt.NDArray[np.float64]:
-        ...
+    ) -> npt.NDArray[np.float64]: ...
 
 
 class IObjNormalisation(ABC):
     @abstractmethod
-    def eval(self, score: float) -> float:
-        ...
+    def eval(self, score: float) -> float: ...
 
 
 @dataclass(slots=True, kw_only=True)
@@ -337,8 +334,14 @@ class ObjMeasErr(IObjFunc):
             for key in selected_keys:
                 measured = experiment_data[scenario, key, EExpSimKeys.MEASUREMENT]
                 truth = experiment_data[scenario, key, EExpSimKeys.TRUTH]
-                if measured.ndim != 4 or not measured.size or measured.shape != truth.shape:
-                    raise ValueError("Measurement and truth need matching 4D histories.")
+                if (
+                    measured.ndim != 4
+                    or not measured.size
+                    or measured.shape != truth.shape
+                ):
+                    raise ValueError(
+                        "Measurement and truth need matching 4D histories."
+                    )
                 errors.append((measured - truth).reshape(measured.shape[0], -1))
 
             pooled = errors[0] if len(errors) == 1 else np.concatenate(errors, axis=1)

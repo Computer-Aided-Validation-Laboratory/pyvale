@@ -7,7 +7,7 @@
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass
-from enum import Enum, auto
+from enum import Enum
 from numbers import Integral
 
 import numpy as np
@@ -20,8 +20,7 @@ class ISimSampler(ABC):
     num_sim_scenarios: int
 
     @abstractmethod
-    def sample(self, *, rng: np.random.Generator) -> tuple[SimData, ...]:
-        ...
+    def sample(self, *, rng: np.random.Generator) -> tuple[SimData, ...]: ...
 
 
 @dataclass(slots=True, kw_only=True)
@@ -66,8 +65,7 @@ class IEvalReduction(ABC):
         losses: npt.NDArray[np.float64],
         *,
         scenario_keys: tuple[str, ...],
-    ) -> npt.NDArray[np.float64]:
-        ...
+    ) -> npt.NDArray[np.float64]: ...
 
 
 @dataclass(slots=True, kw_only=True)
@@ -165,7 +163,9 @@ class EvalMeanVar(IEvalReduction):
         scenario_keys: tuple[str, ...],
     ) -> npt.NDArray[np.float64]:
         mean = np.mean(losses, axis=self.axis.value, keepdims=True)
-        variance = np.var(losses, axis=self.axis.value, keepdims=True)
+        if self.penalty == 0:
+            return mean
+        variance = np.var(losses, axis=self.axis.value, keepdims=True, mean=mean)
         return mean + self.penalty * variance
 
 
@@ -184,7 +184,9 @@ class EvalMeanStd(IEvalReduction):
         scenario_keys: tuple[str, ...],
     ) -> npt.NDArray[np.float64]:
         mean = np.mean(losses, axis=self.axis.value, keepdims=True)
-        deviation = np.std(losses, axis=self.axis.value, keepdims=True)
+        if self.penalty == 0:
+            return mean
+        deviation = np.std(losses, axis=self.axis.value, keepdims=True, mean=mean)
         return mean + self.penalty * deviation
 
 
@@ -203,6 +205,8 @@ class EvalMedianMAD(IEvalReduction):
         scenario_keys: tuple[str, ...],
     ) -> npt.NDArray[np.float64]:
         median = np.median(losses, axis=self.axis.value, keepdims=True)
+        if self.penalty == 0:
+            return median
         deviation = np.median(
             np.abs(losses - median), axis=self.axis.value, keepdims=True
         )
@@ -247,14 +251,22 @@ class EvalCVaR(IEvalReduction):
         scenario_keys: tuple[str, ...],
     ) -> npt.NDArray[np.float64]:
         axis = self.axis.value
-        ordered = np.sort(np.moveaxis(losses, axis, -1), axis=-1)
-        tail_size = ordered.shape[-1] * (1.0 - self.probability)
+        num_samples = losses.shape[axis]
+        if self.probability == 0:
+            return np.mean(losses, axis=axis, keepdims=True)
+        tail_size = num_samples * (1.0 - self.probability)
         full_samples = int(tail_size)
+        if full_samples == 0:
+            return np.max(losses, axis=axis, keepdims=True)
         fraction = tail_size - full_samples
 
-        tail_sum = np.sum(ordered[..., ordered.shape[-1] - full_samples :], axis=-1)
+        # Only the cutoff sample and the sum above it matter.
+        tail_start = num_samples - full_samples
+        cutoff = tail_start - int(fraction > 0)
+        partitioned = np.partition(np.moveaxis(losses, axis, -1), cutoff, axis=-1)
+        tail_sum = np.sum(partitioned[..., tail_start:], axis=-1)
         if fraction:
-            tail_sum += fraction * ordered[..., -full_samples - 1]
+            tail_sum += fraction * partitioned[..., cutoff]
         return np.expand_dims(tail_sum / tail_size, axis=axis)
 
 

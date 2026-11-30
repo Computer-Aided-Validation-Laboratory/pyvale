@@ -14,6 +14,7 @@ TODO
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import numpy as np
 
 import pyvale.data as dataset
 import pyvale.geomops as geom
@@ -107,7 +108,7 @@ plt.show()
 # Plot with limit of two traces per subplot
 traceopts = sens.TraceOptsSensor()
 traceopts.sensors_per_plot = 2
-traceopts.sensors_to_plot = [1,3,5, "fake"]
+traceopts.sensors_to_plot = np.array([1, 3, 5])
 
 (fig, ax) = sens.plot_time_traces(sens_array, field_key, trace_opts=traceopts)
 plt.show()

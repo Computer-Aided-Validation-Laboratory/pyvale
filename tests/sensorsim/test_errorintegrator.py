@@ -84,7 +84,9 @@ def test_error_chain_diagnostics_describe_only_the_latest_trial() -> None:
     sensor_data = sens.SensorData(positions=np.zeros((2, 3)))
     truth = np.full((2, 1, 1), 20.0)
     integrator = sens.ErrIntegrator(
-        [sens.ErrSysOffset(5.0)], sensor_data, truth.shape,
+        [sens.ErrSysOffset(5.0)],
+        sensor_data,
+        truth.shape,
         sens.ErrIntOpts(store_all_errs=True),
     )
 
@@ -94,3 +96,49 @@ def test_error_chain_diagnostics_describe_only_the_latest_trial() -> None:
         acquisition_states = integrator.get_sens_data_by_chain()
         assert acquisition_states is not None
         assert len(acquisition_states) == 1
+
+
+def test_field_error_requires_nominal_positions() -> None:
+    sampler = sens.FieldSampleAnalytic(
+        evaluate=evaluate_affine_field, default_times=np.array([0.0]), num_components=1
+    )
+    field = sens.FieldScalar(sampler, "temperature", geom.EDim.TWOD)
+    error = sens.ErrSysField(field, sens.ErrFieldData())
+
+    with pytest.raises(ValueError, match="nominal sensor positions"):
+        error.sim_errs(np.zeros((1, 1, 1)), sens.SensorData())
+
+
+@pytest.mark.parametrize(
+    ("generator", "expected"),
+    [
+        (sens.GenF(5.0, 7.0, seed=123), np.random.default_rng(123).f(5.0, 7.0, (2, 3))),
+        (
+            sens.GenGamma(2.0, 3.0, seed=123),
+            np.random.default_rng(123).gamma(2.0, 3.0, (2, 3)),
+        ),
+    ],
+)
+def test_seeded_distribution_uses_all_parameters(
+    generator: sens.IGenRandom,
+    expected: np.ndarray,
+) -> None:
+    np.testing.assert_array_equal(generator.generate((2, 3)), expected)
+
+
+@pytest.mark.parametrize("percent", [False, True])
+def test_generated_systematic_offsets_are_shared_across_time(percent: bool) -> None:
+    seed = 270
+    truth = np.arange(12, dtype=np.float64).reshape(2, 2, 3)
+    source = sens.GenNormal(mean=1.0, std=0.2, seed=seed)
+    expected_offsets = np.random.default_rng(seed).normal(1.0, 0.2, (2, 2, 1))
+    if percent:
+        error = sens.ErrSysGenPercent(source)
+        expected = truth * (expected_offsets / 100.0)
+    else:
+        error = sens.ErrSysGen(source)
+        expected = np.broadcast_to(expected_offsets, truth.shape)
+
+    actual, _ = error.sim_errs(truth, sens.SensorData())
+
+    np.testing.assert_array_equal(actual, expected)

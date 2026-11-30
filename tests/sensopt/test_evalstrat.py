@@ -79,3 +79,38 @@ def test_invalid_risk_parameters(
 ) -> None:
     with pytest.raises(ValueError, match=message):
         make_reduction()
+
+
+@pytest.mark.parametrize("axis", list(opt.EEvalAxis))
+@pytest.mark.parametrize("probability", [0.0, 0.5, 0.9625, 0.99])
+def test_cvar_matches_sorted_tail_integral(
+    axis: opt.EEvalAxis, probability: float
+) -> None:
+    losses = np.random.default_rng(27).normal(size=(160, 240))
+    original_losses = losses.copy()
+    ordered = np.sort(losses, axis=axis.value)
+    sample_count = losses.shape[axis.value]
+    tail_start = probability * sample_count
+    weights = np.clip(np.arange(1, sample_count + 1) - tail_start, 0.0, 1.0)
+    expected = np.average(ordered, axis=axis.value, weights=weights, keepdims=True)
+
+    reduction = opt.EvalCVaR(axis=axis, probability=probability)
+    actual = reduction.reduce(losses, scenario_keys=())
+
+    np.testing.assert_allclose(actual, expected, atol=1e-14, rtol=1e-14)
+    np.testing.assert_array_equal(losses, original_losses)
+
+
+@pytest.mark.parametrize(
+    "reduction_class", [opt.EvalMeanVar, opt.EvalMeanStd, opt.EvalMedianMAD]
+)
+def test_zero_dispersion_penalty_avoids_overflow(
+    reduction_class: type[opt.EvalMeanVar | opt.EvalMeanStd | opt.EvalMedianMAD],
+) -> None:
+    losses = np.array([[-1e308, 1e308]])
+    reduction = reduction_class(axis=opt.EEvalAxis.VIRTUAL_EXP, penalty=0.0)
+
+    with np.errstate(over="raise", invalid="raise"):
+        actual = reduction.reduce(losses, scenario_keys=("case",))
+
+    np.testing.assert_array_equal(actual, [[0.0]])

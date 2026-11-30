@@ -20,22 +20,35 @@ from pyvale.sensorsim.sensorarray import (
     _prepare_array_configuration,
     _resolve_sensor_descriptor,
 )
-from pyvale.sensorsim.sensorchannels import ChannelSelector, SensorChannel, _SensorChannels
+from pyvale.sensorsim.sensorchannels import (
+    ChannelSelector,
+    SensorChannel,
+    _SensorChannels,
+)
 from pyvale.sensorsim.sensordata import SensorData
 from pyvale.sensorsim.sensordescriptor import SensorDescriptor
 
 
 class SensorsPoint(ISensorArray):
-    __slots__ = ("_field","_descriptor","_sensor_data","_truth","_measurements",
-                 "_error_integrator", "_channel_spec", "_channels")
+    __slots__ = (
+        "_channel_spec",
+        "_channels",
+        "_descriptor",
+        "_error_integrator",
+        "_field",
+        "_measurements",
+        "_sensor_data",
+        "_truth",
+    )
 
-    def __init__(self,
-                 sensor_data: SensorData,
-                 field: IField,
-                 descriptor: SensorDescriptor | None = None,
-                 *,
-                 channels: tuple[SensorChannel, ...] | None = None,
-                 ) -> None:
+    def __init__(
+        self,
+        sensor_data: SensorData,
+        field: IField,
+        descriptor: SensorDescriptor | None = None,
+        *,
+        channels: tuple[SensorChannel, ...] | None = None,
+    ) -> None:
         self._sensor_data = copy.deepcopy(sensor_data)
         self._field = field
         self._channel_spec = channels
@@ -96,7 +109,9 @@ class SensorsPoint(ISensorArray):
 
     def get_channel_index(self, channel: ChannelSelector) -> int:
         if not isinstance(channel, str):
-            keys = () if self._channels is None else self._channels.groups.get(channel, ())
+            keys = (
+                () if self._channels is None else self._channels.groups.get(channel, ())
+            )
             if len(keys) != 1:
                 raise ValueError(f"{channel!r} does not identify one reported channel.")
             channel = keys[0]
@@ -124,7 +139,6 @@ class SensorsPoint(ISensorArray):
     def get_field(self) -> IField:
         return self._field
 
-
     def calc_truth(self) -> np.ndarray:
         self._truth = self.sample_channels(self._sensor_data)
 
@@ -143,9 +157,11 @@ class SensorsPoint(ISensorArray):
         self._error_integrator = integrator
         self._measurements = None
 
-    def set_error_chain(self,
-                        err_chain: list[IErrSimulator | ErrOnChannels] | None,
-                        err_int_opts: ErrIntOpts | None = None) -> None:
+    def set_error_chain(
+        self,
+        err_chain: list[IErrSimulator | ErrOnChannels] | None,
+        err_int_opts: ErrIntOpts | None = None,
+    ) -> None:
         integrator = None
         if err_chain is not None:
             integrator = ErrIntegrator(
@@ -154,7 +170,9 @@ class SensorsPoint(ISensorArray):
                 self.get_measurement_shape(),
                 err_int_opts,
                 channel_keys=self.get_channel_keys(),
-                channel_groups=None if self._channels is None else self._channels.groups,
+                channel_groups=None
+                if self._channels is None
+                else self._channels.groups,
             )
 
         self.set_error_integrator(integrator)

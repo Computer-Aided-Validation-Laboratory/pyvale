@@ -9,14 +9,13 @@ from typing import Any, TypeVar
 
 import numpy as np
 
-import pyvale.geomops as _geom
 from pyvale.dataio.simdata import SimData
 
 
 def print_dataclass_fields(in_data: Any) -> None:
     print(f"Data class fields for: {type(in_data)}")
     for field in dataclasses.fields(in_data):
-        if not field.name.startswith('__'):
+        if not field.name.startswith("__"):
             print(f"    {field.name}: {field.type}")
     print()
 
@@ -53,16 +52,22 @@ def print_sim_data(sim_data: SimData) -> None:
 
 
 def print_dimensions(sim_data: SimData) -> None:
-    print(80*"-")
+    print(80 * "-")
     print("SimData Dimensions:")
-    print(f"x [min,max] = [{np.min(sim_data.coords[:,0])}," + \
-        f"{np.max(sim_data.coords[:,0])}]")
-    print(f"y [min,max] = [{np.min(sim_data.coords[:,1])}," + \
-        f"{np.max(sim_data.coords[:,1])}]")
-    print(f"z [min,max] = [{np.min(sim_data.coords[:,2])}," + \
-        f"{np.max(sim_data.coords[:,2])}]")
+    print(
+        f"x [min,max] = [{np.min(sim_data.coords[:, 0])},"
+        + f"{np.max(sim_data.coords[:, 0])}]"
+    )
+    print(
+        f"y [min,max] = [{np.min(sim_data.coords[:, 1])},"
+        + f"{np.max(sim_data.coords[:, 1])}]"
+    )
+    print(
+        f"z [min,max] = [{np.min(sim_data.coords[:, 2])},"
+        + f"{np.max(sim_data.coords[:, 2])}]"
+    )
     print(f"t [min,max] = [{np.min(sim_data.time)},{np.max(sim_data.time)}]")
-    print(80*"-")
+    print(80 * "-")
 
 
 _SimDataInput = TypeVar("_SimDataInput", SimData, list[SimData])

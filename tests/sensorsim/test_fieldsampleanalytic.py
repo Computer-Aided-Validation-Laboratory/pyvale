@@ -218,7 +218,9 @@ def test_sampler_swap_is_local_and_rebinds_field_errors() -> None:
     first.set_field_sampler(original)
     first.sim_measurements()
     control.sim_measurements()
-    np.testing.assert_array_equal(first.get_errors_random(), control.get_errors_random())
+    np.testing.assert_array_equal(
+        first.get_errors_random(), control.get_errors_random()
+    )
 
 
 def test_working_array_shares_sim_data_and_owns_mutable_state() -> None:
@@ -289,7 +291,9 @@ def test_analytic_sampler_rejects_missing_component_axis() -> None:
 
 def test_reseeded_copies_reproduce_draws_and_preserve_source_rng() -> None:
     sampler = sens.FieldSampleAnalytic(
-        evaluate=evaluate_temperature, default_times=np.array([0.0, 1.0]), num_components=1
+        evaluate=evaluate_temperature,
+        default_times=np.array([0.0, 1.0]),
+        num_components=1,
     )
     field = sens.FieldScalar(sampler, "temperature", geom.EDim.TWOD)
     source = sens.SensorsPoint(sens.SensorData(positions=np.zeros((2, 3))), field)
@@ -305,3 +309,24 @@ def test_reseeded_copies_reproduce_draws_and_preserve_source_rng() -> None:
     source_draw = source.sim_measurements()
     np.testing.assert_array_equal(source_draw, control.sim_measurements())
     assert not np.array_equal(first_draw, source_draw)
+
+
+def test_analytic_sampler_owns_results_and_protects_callback_inputs() -> None:
+    points = np.zeros((2, 3))
+    times = np.array([0.0, 1.0])
+    buffer = np.full((2, 1, 2), 5.0)
+
+    def evaluate(sample_points: np.ndarray, sample_times: np.ndarray) -> np.ndarray:
+        sample_points[:] = 10.0
+        sample_times[:] = 20.0
+        return buffer
+
+    sampler = sens.FieldSampleAnalytic(
+        evaluate=evaluate, default_times=times, num_components=1
+    )
+    samples = sampler.sample(points, times)
+    buffer[:] = 30.0
+
+    np.testing.assert_array_equal(samples, 5.0)
+    np.testing.assert_array_equal(points, 0.0)
+    np.testing.assert_array_equal(times, [0.0, 1.0])

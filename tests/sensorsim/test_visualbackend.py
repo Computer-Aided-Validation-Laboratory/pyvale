@@ -10,8 +10,14 @@ from threading import Event
 import numpy as np
 import pytest
 
+from pyvale.geomops import EDim
 from pyvale.geomops.visualbackend import _configure_windows_headless_backend
-from pyvale.sensorsim import VisOptsSimSensors, visualsimsensors
+from pyvale.sensorsim import (
+    SensorData,
+    VisOptsSimSensors,
+    animate_sim_with_sensors,
+    visualsimsensors,
+)
 from pyvale.verif import pointsensscalar
 
 
@@ -35,6 +41,29 @@ def test_simulation_plotters_use_geomops_for_mesh_and_field() -> None:
         )
     finally:
         field_plot.close()
+
+
+def test_sim_animation_uses_simulation_times_and_keeps_plot_options() -> None:
+    simulation = pointsensscalar.simdata_2d_analytic()
+    assert simulation.time is not None and simulation.node_vars is not None
+    array = pointsensscalar.sens_array_noerrs(
+        simulation,
+        SensorData(
+            positions=np.array([[0.25, 0.25, 0.0]]), sample_times=simulation.time[:1]
+        ),
+        EDim.TWOD,
+    )
+    options = VisOptsSimSensors(interactive=False)
+    plotter = animate_sim_with_sensors(array, "temperature", vis_opts=options)
+    try:
+        mapper = plotter.mapper
+        assert mapper is not None
+        np.testing.assert_array_equal(
+            mapper.dataset["temperature"], simulation.node_vars["temperature"][:, -1]
+        )
+        assert options.colour_bar_lims is None
+    finally:
+        plotter.close()
 
 
 def test_windows_headless_selects_osmesa_and_restores_interactive_backend() -> None:
@@ -95,14 +124,16 @@ def test_missing_mesa_raises_clear_error_before_native_rendering() -> None:
     def missing_library(name: str) -> object:
         raise OSError(f"Cannot load {name}")
 
-    with pytest.raises(RuntimeError, match="osmesa.dll"):
-        with _configure_windows_headless_backend(
+    with (
+        pytest.raises(RuntimeError, match="osmesa.dll"),
+        _configure_windows_headless_backend(
             platform="win32",
             off_screen=True,
             out_environment=environment,
             load_library=missing_library,
-        ):
-            raise AssertionError("Rendering must not start without Mesa.")
+        ),
+    ):
+        raise AssertionError("Rendering must not start without Mesa.")
     assert environment == {}
 
 
@@ -114,16 +145,18 @@ def test_constructor_error_restores_backend_and_keeps_explicit_thread_setting() 
         assert name == "osmesa.dll"
         return object()
 
-    with pytest.raises(ValueError, match="constructor"):
-        with _configure_windows_headless_backend(
+    with (
+        pytest.raises(ValueError, match="constructor"),
+        _configure_windows_headless_backend(
             platform="win32",
             off_screen=True,
             out_environment=environment,
             load_library=load_library,
-        ):
-            assert environment["LP_NUM_THREADS"] == "2"
-            assert environment["VTK_DEFAULT_OPENGL_WINDOW"] == "vtkOSOpenGLRenderWindow"
-            raise ValueError("constructor failed")
+        ),
+    ):
+        assert environment["LP_NUM_THREADS"] == "2"
+        assert environment["VTK_DEFAULT_OPENGL_WINDOW"] == "vtkOSOpenGLRenderWindow"
+        raise ValueError("constructor failed")
     assert environment == original
 
 

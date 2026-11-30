@@ -95,22 +95,25 @@ class FieldSampleAnalytic(IFieldSampler):
                 lower, upper = bounds.time
                 valid_times &= (lower <= times) & (times <= upper)
 
-        result = np.full((len(points), self._num_components, len(times)), np.nan)
-        if np.any(valid_points) and np.any(valid_times):
-            values = np.asarray(
-                self._evaluate(points[valid_points], times[valid_times]),
-                dtype=np.float64,
+        # The callback receives owned inputs, even when every coordinate is valid.
+        shape = (len(points), self._num_components, len(times))
+        if not np.any(valid_points) or not np.any(valid_times):
+            return np.full(shape, np.nan)
+        selected_points = points[valid_points]
+        selected_times = times[valid_times]
+        values = np.asarray(
+            self._evaluate(selected_points, selected_times), dtype=np.float64
+        )
+        expected = (len(selected_points), self._num_components, len(selected_times))
+        if values.shape != expected:
+            raise ValueError(
+                f"Field function must return samples with shape {expected}."
             )
-            expected = (
-                np.count_nonzero(valid_points),
-                self._num_components,
-                np.count_nonzero(valid_times),
-            )
-            if values.shape != expected:
-                raise ValueError(
-                    f"Field function must return samples with shape {expected}."
-                )
-            result[
-                np.ix_(valid_points, np.arange(self._num_components), valid_times)
-            ] = values
+        if expected == shape:
+            # Copy because a callback may reuse its output buffer.
+            return np.array(values, dtype=np.float64, copy=True, order="C")
+        result = np.full(shape, np.nan)
+        result[np.ix_(valid_points, np.arange(self._num_components), valid_times)] = (
+            values
+        )
         return result

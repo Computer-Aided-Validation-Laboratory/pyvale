@@ -6,232 +6,162 @@
 
 import math
 from dataclasses import replace
-from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.axes import Axes
+from matplotlib.figure import Figure
+from matplotlib.legend import Legend
+from matplotlib.lines import Line2D
 
-from pyvale.sensorsim.logger import Logger
-from pyvale.sensorsim.plotting_logs import logger
 from pyvale.sensorsim.sensorarray import resolve_sample_times
 from pyvale.sensorsim.sensorspoint import SensorsPoint
 from pyvale.sensorsim.visualopts import PlotOptsGeneral, TraceOptsSensor
 
 
-def subplot_calc(total_sensors: range | None,
-                 sensors_per_plot: int | None) -> tuple[int,int]:
-    coord = [1,1]
-    sensor_num = len(total_sensors)/sensors_per_plot
-
-    if sensor_num > 1:
-        squares = math.sqrt(sensor_num)
-        coordx = math.ceil(squares)
-        coordy = round(squares)
-        coord = [coordy, coordx]
-
-    return coord
-
-def make_labels(legend_loc_trace_opts,
-                axs,
-                leg_font_size_plot_opts,
-                linestemp):
-
-    if legend_loc_trace_opts is not None:
-        axs.legend(handles=linestemp,
-        prop={"size":leg_font_size_plot_opts},
-        loc=legend_loc_trace_opts, bbox_to_anchor=(1, 1))
-
-
-# TODO: this should probably take an ISensorarray
-def plot_time_traces(sensor_array: SensorsPoint,
-                     comp_key: str | None  = None,
-                     trace_opts: TraceOptsSensor | None = None,
-                     plot_opts: PlotOptsGeneral | None = None
-                     ) -> tuple[Any,Any]:
-    #---------------------------------------------------------------------------
-    mylogger = Logger(__name__)
-    mylogger.make_logger()
-    mylogger.put_error()
-    logger.info(f"Starting plotting process")
-    field = sensor_array.get_field()
-    sensor_data = sensor_array.get_sensor_data()
-    samp_time = resolve_sample_times(sensor_data, field)
-    measurements = sensor_array.get_measurements()
-    num_sens = measurements.shape[0]
-    descriptor = sensor_array.get_descriptor()
-    integrator = sensor_array.get_error_integrator()
-    sensors_perturbed = None if integrator is None else integrator.get_sens_data_accumulated()
-
-    channel_key = sensor_array.get_channel_keys()[0] if comp_key is None else comp_key
-    comp_ind = sensor_array.get_channel_index(channel_key)
-
-
-
-    #---------------------------------------------------------------------------
-    if plot_opts is None:
-        plot_opts = PlotOptsGeneral()
-
+def plot_time_traces(
+    sensor_array: SensorsPoint,
+    comp_key: str | None = None,
+    *,
+    trace_opts: TraceOptsSensor | None = None,
+    plot_opts: PlotOptsGeneral | None = None,
+) -> tuple[Figure, list[Axes]]:
     if trace_opts is None:
         trace_opts = TraceOptsSensor()
-
-    if trace_opts.one_line is None:
-        trace_opts.one_line = False
-
-    if trace_opts.sensors_to_plot is None:
-        if num_sens <= trace_opts.total_sensors:
-            sensors_to_plot = range(num_sens)
-            logger.debug(f"Only {num_sens} sensors to plot. Plotting all sensors")
-        else:
-            n = num_sens/trace_opts.total_sensors
-            step = math.ceil(n)
-            logger.info(f"Lots of sensors... Plotting sensor after every {step}... ")
-            sensors_to_plot = range(0, num_sens, step)
-    else:
-        sensors_to_plot = trace_opts.sensors_to_plot
-        sensor_list = [x+1 for x in range(num_sens)]
-        fake_sensors = list(filter(lambda x: x not in sensor_list, sensors_to_plot))
-        print(f"The sensors {fake_sensors} do not exist")
-        for i in sensors_to_plot:
-            if i not in sensor_list:
-                logger.warning(f"[{i}] not a valid sensor number. Removing from sensors to plot")
-                sensors_to_plot.remove(i)
-        sensors_to_plot = sensors_to_plot
-
-    if sensors_to_plot == 0:
-        logger.warning("No sensors found to plot")
-
-    if trace_opts.sensors_per_plot is None:
-        sensors_per_plot = len(sensors_to_plot)+1
-    elif trace_opts.sensors_per_plot > num_sens:
-        logger.warning(f"Sensors per plot cannot be more than the total number of sensors. Defaulting to {num_sens} sensors per plot")
-        sensors_per_plot = len(sensors_to_plot)+1
-    else:
-        sensors_per_plot = trace_opts.sensors_per_plot
-
-    if sensors_per_plot > 10:
-        logger.warning(f"More than 10 sensors per plot may affect plot readability, Defaulting to 10 sensors per plot...")
-        sensors_per_plot = 10
-
-
-    #---------------------------------------------------------------------------
-    # Figure canvas setup
-
-    if trace_opts.one_line == False:
-        coords = subplot_calc(sensors_to_plot, sensors_per_plot)
-    else:
-        coords = (1,math.ceil(len(sensors_to_plot)/sensors_per_plot))
-
-    fig, ax = plt.subplots(coords[0], coords[1], figsize=plot_opts.single_fig_size_landscape,
-                           layout="constrained")
-    fig.set_dpi(plot_opts.resolution)
-
-
-    if isinstance(ax, np.ndarray) == False:
-        # For a single subplot ax is a 0-dimensional np array
-        # Make ax a list here so that it can be indexed as ax[0]
-        # alongside 1-dimensional ax np arrays
-        logger.debug(f"0-dimensional ax has been converted to a list [ax]")
-        ax = [ax]
-    else:
-        ax = ax.flatten()
-
-    current_plot = 0
-
-    #---------------------------------------------------------------------------
-    # Plot simulation and truth lines
-    if trace_opts.sim_line is not None:
-        sim_time = field.get_time_steps()
-        sim_vals = sensor_array.sample_channels(replace(sensor_data, sample_times=None))
-        for ii,ss in enumerate(sensors_to_plot):
-            if (ii+1) % sensors_per_plot == 0:
-                current_plot = current_plot+1
-            ax[current_plot].plot(sim_time,
-                    sim_vals[ss,comp_ind,:],
-                    trace_opts.sim_line,
-                    lw=plot_opts.lw,
-                    ms=plot_opts.ms,
-                    color=plot_opts.colors[ii % plot_opts.colors_num])
-        current_plot = 0
-
-    if trace_opts.truth_line is not None:
-        truth = sensor_array.get_truth()
-        for ii,ss in enumerate(sensors_to_plot):
-            ax[current_plot].plot(samp_time,
-                    truth[ss,comp_ind,:],
-                    trace_opts.truth_line,
-                    lw=plot_opts.lw,
-                    ms=plot_opts.ms,
-                    color=plot_opts.colors[ii % plot_opts.colors_num])
-            if (ii+1) % sensors_per_plot == 0:
-                current_plot = current_plot+1
-        current_plot = 0
-
-    sensor_tags = descriptor.create_sensor_tags(num_sens)
-    lines = []
-    linestemp = []
-
-    for ii,ss in enumerate(sensors_to_plot):
-        sensor_time = samp_time
-
-        if sensors_perturbed is not None:
-            if sensors_perturbed.sample_times is not None:
-                sensor_time = sensors_perturbed.sample_times
-        line, = ax[current_plot].plot(sensor_time,
-                measurements[ss,comp_ind,:],
-                trace_opts.meas_line,
-                label=sensor_tags[ss],
-                lw=plot_opts.lw,
-                ms=plot_opts.ms,
-                color=plot_opts.colors[ii % plot_opts.colors_num])
-        linestemp.append(line)
-        logger.info(f"{line} has been plot")
-
-        if (ii+1) % sensors_per_plot == 0:
-            make_labels(trace_opts.legend_loc,
-                        ax[current_plot],
-                        plot_opts.font_leg_size,
-                        linestemp)
-            logger.info(f"Legend labels made for sensors: {linestemp}")
-            linestemp = []
-
-            current_plot = current_plot+1
-
-        lines.append(line)
-
-        if ss == sensors_to_plot[-1]:
-            if (ii+1) % sensors_per_plot == 0:
-                pass
-            else:
-                make_labels(trace_opts.legend_loc,
-                            ax[current_plot],
-                            plot_opts.font_leg_size,
-                            linestemp)
-                logger.info(f"Legend labels made for sensors: {linestemp}")
-
-    current_plot = 0
-
-    #---------------------------------------------------------------------------
-    # Axis / legend labels and options
-    ax[current_plot].set_xlabel(trace_opts.time_label,
-                fontsize=plot_opts.font_ax_size, fontname=plot_opts.font_name)
-    ax[current_plot].set_ylabel(sensor_array.get_channel_label(channel_key),
-                fontsize=plot_opts.font_ax_size, fontname=plot_opts.font_name)
-
-    if trace_opts.time_min_max is None:
-        min_time = np.min((np.min(samp_time),np.min(sensor_time)))
-        max_time = np.max((np.max(samp_time),np.max(sensor_time)))
-        ax[current_plot].set_xlim((min_time,max_time)) # type: ignore
-    else:
-        ax[current_plot].set_xlim(trace_opts.time_min_max)
-
+    if plot_opts is None:
+        plot_opts = PlotOptsGeneral()
+    if trace_opts.total_sensors <= 0:
+        raise ValueError("total_sensors must be positive.")
+    if trace_opts.sensors_per_plot is not None and trace_opts.sensors_per_plot <= 0:
+        raise ValueError("sensors_per_plot must be positive.")
+    legend_location = None
     if trace_opts.legend_loc is not None:
-        if len(ax) == 1:
-            ax[0].legend(handles=lines,
-                    prop={"size":plot_opts.font_leg_size},
-                    loc=trace_opts.legend_loc, bbox_to_anchor=(1, 1))
+        legend_location = Legend.codes.get(trace_opts.legend_loc)
+        if legend_location is None:
+            raise ValueError(f"Unknown legend location {trace_opts.legend_loc!r}.")
 
-    for i in ax:
-        i.grid(True)
-    plt.draw()
+    sensor_data = sensor_array.get_sensor_data()
+    positions = sensor_data.positions
+    if positions is None or len(positions) == 0:
+        raise ValueError("At least one sensor is required to plot time traces.")
+    num_sensors = len(positions)
+    if trace_opts.sensors_to_plot is None:
+        step = math.ceil(num_sensors / trace_opts.total_sensors)
+        sensor_indices = range(0, num_sensors, step)
+    else:
+        sensor_numbers = np.asarray(trace_opts.sensors_to_plot)
+        if (
+            sensor_numbers.ndim != 1
+            or not sensor_numbers.size
+            or sensor_numbers.dtype.kind not in "iu"
+            or np.any(sensor_numbers < 1)
+            or np.any(sensor_numbers > num_sensors)
+        ):
+            raise ValueError("Select sensor numbers from 1 through the sensor count.")
+        # Plot options use one-based sensor numbers. Array indices are zero-based.
+        sensor_indices = sensor_numbers.astype(np.intp, copy=False) - 1
 
-    return (fig,ax)
+    field = sensor_array.get_field()
+    sample_times = resolve_sample_times(sensor_data, field)
+    if sample_times.size == 0:
+        raise ValueError("At least one sample time is required to plot time traces.")
+    channel_key = sensor_array.get_channel_keys()[0] if comp_key is None else comp_key
+    channel_index = sensor_array.get_channel_index(channel_key)
+    measurements = sensor_array.get_measurements()
+    integrator = sensor_array.get_error_integrator()
+    measured_times = sample_times
+    if integrator is not None:
+        perturbed_times = integrator.get_sens_data_accumulated().sample_times
+        if perturbed_times is not None:
+            measured_times = perturbed_times
+
+    simulated_times = (
+        field.get_time_steps() if trace_opts.sim_line is not None else None
+    )
+    simulated = None
+    if simulated_times is not None:
+        simulated = sensor_array.sample_channels(
+            replace(sensor_data, sample_times=None)
+        )
+    truth = sensor_array.get_truth() if trace_opts.truth_line is not None else None
+
+    sensors_per_plot = trace_opts.sensors_per_plot or len(sensor_indices)
+    sensors_per_plot = min(sensors_per_plot, 10)
+    num_plots = math.ceil(len(sensor_indices) / sensors_per_plot)
+    if trace_opts.one_line:
+        rows, columns = 1, num_plots
+    else:
+        columns = math.ceil(math.sqrt(num_plots))
+        rows = math.ceil(num_plots / columns)
+    figure, axes_grid = plt.subplots(
+        rows,
+        columns,
+        squeeze=False,
+        figsize=plot_opts.single_fig_size_landscape,
+        layout="constrained",
+    )
+    figure.set_dpi(plot_opts.resolution)
+    axes: list[Axes] = list(axes_grid.flat)
+    sensor_tags = sensor_array.get_descriptor().create_sensor_tags(num_sensors)
+    measurement_lines: list[list[Line2D]] = [[] for _ in range(num_plots)]
+    reference_traces = (
+        (simulated_times, simulated, trace_opts.sim_line),
+        (sample_times, truth, trace_opts.truth_line),
+    )
+    for plot_index, sensor_index in enumerate(sensor_indices):
+        axis_index = plot_index // sensors_per_plot
+        axis = axes[axis_index]
+        color = plot_opts.colors[plot_index % plot_opts.colors_num]
+        for times, traces_values, style in reference_traces:
+            if times is None or traces_values is None or style is None:
+                continue
+            axis.plot(
+                times,
+                traces_values[sensor_index, channel_index, :],
+                style,
+                linewidth=plot_opts.lw,
+                markersize=plot_opts.ms,
+                color=color,
+            )
+        (line,) = axis.plot(
+            measured_times,
+            measurements[sensor_index, channel_index, :],
+            trace_opts.meas_line,
+            label=sensor_tags[sensor_index],
+            linewidth=plot_opts.lw,
+            markersize=plot_opts.ms,
+            color=color,
+        )
+        measurement_lines[axis_index].append(line)
+
+    time_limits = trace_opts.time_min_max
+    if time_limits is None:
+        time_limits = (
+            float(min(sample_times.min(), measured_times.min())),
+            float(max(sample_times.max(), measured_times.max())),
+        )
+
+    for axis, handles in zip(axes[:num_plots], measurement_lines, strict=True):
+        axis.set_xlabel(
+            trace_opts.time_label,
+            fontsize=plot_opts.font_ax_size,
+            fontname=plot_opts.font_name,
+        )
+        axis.set_ylabel(
+            sensor_array.get_channel_label(channel_key),
+            fontsize=plot_opts.font_ax_size,
+            fontname=plot_opts.font_name,
+        )
+        if time_limits[0] != time_limits[1]:
+            axis.set_xlim(time_limits)
+        if legend_location is not None:
+            axis.legend(
+                handles=handles,
+                fontsize=plot_opts.font_leg_size,
+                loc=legend_location,
+                bbox_to_anchor=(1, 1),
+            )
+        axis.grid(True)
+    for axis in axes[num_plots:]:
+        axis.set_visible(False)
+    return figure, axes

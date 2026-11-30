@@ -17,14 +17,14 @@ def test_save_and_replay_optimal_layout(tmp_path: Path) -> None:
     field = sens.FieldScalar(simulation, "temperature", geom.EDim.TWOD)
     shared_angle = Rotation.from_quat([0, 0, 0.123, 0.456])
     first = sens.SensorData(
-        positions=np.array([[1., 1., 0.], [2., 1., 0.]]),
+        positions=np.array([[1.0, 1.0, 0.0], [2.0, 1.0, 0.0]]),
         sample_times=simulation.time[:2],
         angles=(shared_angle,),
         spatial_averager=sens.EIntSpatialType.QUAD4PT,
         spatial_dims=np.array([0.4, 0.2, 0.0]),
     )
     second = sens.SensorData(
-        positions=np.array([[3., 1., 0.], [4., 1., 0.]]),
+        positions=np.array([[3.0, 1.0, 0.0], [4.0, 1.0, 0.0]]),
         angles=(Rotation.identity(), Rotation.from_rotvec([0, 0, -0.3])),
     )
     arrays = {

@@ -30,11 +30,21 @@ class ErrIntOpts:
 
 
 class ErrIntegrator:
-    __slots__ = ("_err_chain","_errs_by_chain",
-                 "_errs_systematic","_errs_random","_errs_total",
-                 "_sens_data_by_chain","_err_int_opts","_sens_data_accumulated",
-                 "_sens_data_initial", "_entries", "_channel_indices",
-                 "_channel_keys", "_channel_groups")
+    __slots__ = (
+        "_channel_groups",
+        "_channel_indices",
+        "_channel_keys",
+        "_entries",
+        "_err_chain",
+        "_err_int_opts",
+        "_errs_by_chain",
+        "_errs_random",
+        "_errs_systematic",
+        "_errs_total",
+        "_sens_data_accumulated",
+        "_sens_data_by_chain",
+        "_sens_data_initial",
+    )
 
     def __init__(
         self,
@@ -95,7 +105,9 @@ class ErrIntegrator:
                 continue
 
             if not entry.channels or not entry.errors:
-                raise ValueError("ErrOnChannels requires channels and at least one error.")
+                raise ValueError(
+                    "ErrOnChannels requires channels and at least one error."
+                )
             selected: list[int] = []
             for channel in entry.channels:
                 if isinstance(channel, str):
@@ -125,7 +137,6 @@ class ErrIntegrator:
         if self._err_int_opts.force_dependence is not None:
             for ee in self._err_chain:
                 ee.set_error_dep(self._err_int_opts.force_dependence)
-
 
     def calc_errors_from_chain(
         self,
@@ -239,7 +250,10 @@ def _copy_error_integrator(
     options = copy.deepcopy(integrator._err_int_opts)
 
     return ErrIntegrator(
-        chain, sensor_data, measurement_shape, options,
+        chain,
+        sensor_data,
+        measurement_shape,
+        options,
         channel_keys=integrator._channel_keys,
         channel_groups=integrator._channel_groups,
     )

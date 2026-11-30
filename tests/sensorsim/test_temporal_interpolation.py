@@ -150,9 +150,7 @@ def test_point_cloud_preserves_component_order_and_time_axis() -> None:
             "second": 10.0 - 3.0 * nodes[:, 1:2] + native_times,
         },
     )
-    field = sens.FieldInterpPoints(
-        simulation, ("second", "first"), geom.EDim.TWOD
-    )
+    field = sens.FieldInterpPoints(simulation, ("second", "first"), geom.EDim.TWOD)
     points = np.array([[0.1, 0.3, 0.0], [0.6, 0.2, 0.0], [1.0, 1.0, 0.0]])
     times = np.array([0.5, 2.0])
 

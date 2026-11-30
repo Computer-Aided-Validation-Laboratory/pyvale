@@ -496,7 +496,7 @@ def test_weighted_objective_normalises_each_term_and_skips_zero_weights(
             objective=opt.ObjSignal(
                 sensor_keys=("missing",), reductions=opt.ESignalReduce.RMS
             ),
-            weight=0.0
+            weight=0.0,
         ),
     )
     result = opt.SensorOptEngine(

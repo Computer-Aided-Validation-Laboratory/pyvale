@@ -7,7 +7,9 @@
 import enum
 from abc import ABC, abstractmethod
 from typing import ClassVar
+
 import numpy as np
+
 from pyvale.sensorsim.sensordata import SensorData
 
 
@@ -26,25 +28,20 @@ class IErrSimulator(ABC):
     supports_channel_scoping: ClassVar[bool] = False
 
     @abstractmethod
-    def get_error_type(self) -> EErrType:
-        ...
+    def get_error_type(self) -> EErrType: ...
 
     @abstractmethod
-    def get_error_dep(self) -> EErrDep:
-        ...
+    def get_error_dep(self) -> EErrDep: ...
 
     @abstractmethod
-    def set_error_dep(self, dependence: EErrDep) -> None:
-        ...
+    def set_error_dep(self, dependence: EErrDep) -> None: ...
 
     @abstractmethod
-    def reseed(self,seed: int | None = None) -> None:
-        ...
-
+    def reseed(self, seed: int | None = None) -> None: ...
 
     @abstractmethod
-    def sim_errs(self,
-                  err_basis: np.ndarray,
-                  sens_data: SensorData,
-                  ) -> tuple[np.ndarray, SensorData]:
-        ...
+    def sim_errs(
+        self,
+        err_basis: np.ndarray,
+        sens_data: SensorData,
+    ) -> tuple[np.ndarray, SensorData]: ...

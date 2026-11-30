@@ -1,4 +1,3 @@
-
 # ==============================================================================
 # pyvale: the python validation engine
 # License: MIT
@@ -24,14 +23,12 @@ class SensorDescriptor:
 
     tag: str = "S"
 
-    components: tuple[str,...] | None = None
-
+    components: tuple[str, ...] | None = None
 
     def create_label(self, comp_ind: int | None = None) -> str:
         label = ""
         if self.name != "":
             label = label + rf"{self.name} "
-
 
         symbol = rf"${self.symbol}$ "
         if comp_ind is not None and self.components is not None:
@@ -49,7 +46,6 @@ class SensorDescriptor:
         if self.name != "":
             label = label + rf"{self.name} "
 
-
         symbol = rf"${self.symbol}$ "
         if comp_ind is not None and self.components is not None:
             symbol = rf"${self.symbol}_{{{self.components[comp_ind]}}}$ "
@@ -61,12 +57,12 @@ class SensorDescriptor:
 
         return label
 
-    def create_sensor_tags(self,n_sensors: int) -> list[str]:
-        z_width = int(np.log10(n_sensors))+1
+    def create_sensor_tags(self, n_sensors: int) -> list[str]:
+        z_width = int(np.log10(n_sensors)) + 1
 
-        sensor_names = list()
+        sensor_names: list[str] = []
         for ss in range(n_sensors):
-            num_str = f"{ss+1}".zfill(z_width)
+            num_str = f"{ss + 1}".zfill(z_width)
             sensor_names.append(f"{self.tag}{num_str}")
 
         return sensor_names
@@ -75,63 +71,58 @@ class SensorDescriptor:
 class DescriptorFactory:
     @staticmethod
     def temperature() -> SensorDescriptor:
-        descriptor = SensorDescriptor(name="Temp.",
-                                      symbol="T",
-                                      units=r"^{\circ}C",
-                                      tag="TC")
+        descriptor = SensorDescriptor(
+            name="Temp.", symbol="T", units=r"^{\circ}C", tag="TC"
+        )
         return descriptor
 
     @staticmethod
     def scalar() -> SensorDescriptor:
-        descriptor = SensorDescriptor(name="scalar",
-                                      symbol="scal.",
-                                      units=r"units",
-                                      tag="S")
+        descriptor = SensorDescriptor(
+            name="scalar", symbol="scal.", units=r"units", tag="S"
+        )
         return descriptor
-
 
     @staticmethod
     def displacement() -> SensorDescriptor:
-        descriptor = SensorDescriptor(name="Disp.",
-                                      symbol="u",
-                                      units=r"mm",
-                                      tag="DS",
-                                      components=("x","y","z"))
+        descriptor = SensorDescriptor(
+            name="Disp.", symbol="u", units=r"mm", tag="DS", components=("x", "y", "z")
+        )
         return descriptor
 
     @staticmethod
     def vector() -> SensorDescriptor:
-        descriptor = SensorDescriptor(name="vector",
-                                      symbol="vect.",
-                                      units=r"unit",
-                                      tag="V",
-                                      components=("x","y","z"))
+        descriptor = SensorDescriptor(
+            name="vector",
+            symbol="vect.",
+            units=r"unit",
+            tag="V",
+            components=("x", "y", "z"),
+        )
         return descriptor
 
     @staticmethod
     def strain(spatial_dims: _geom.EDim = _geom.EDim.THREED) -> SensorDescriptor:
-        descriptor = SensorDescriptor(name="Strain",
-                                      symbol=r"\varepsilon",
-                                      units=r"-",
-                                      tag="SG")
+        descriptor = SensorDescriptor(
+            name="Strain", symbol=r"\varepsilon", units=r"-", tag="SG"
+        )
 
         if spatial_dims == _geom.EDim.TWOD:
-            descriptor.components = ("xx","yy","xy")
+            descriptor.components = ("xx", "yy", "xy")
         else:
-            descriptor.components = ("xx","yy","zz","xy","yz","xz")
+            descriptor.components = ("xx", "yy", "zz", "xy", "yz", "xz")
 
         return descriptor
 
     @staticmethod
     def tensor(spatial_dims: _geom.EDim = _geom.EDim.THREED) -> SensorDescriptor:
-        descriptor = SensorDescriptor(name="tensor",
-                                      symbol=r"tens.",
-                                      units=r"unit",
-                                      tag="T")
+        descriptor = SensorDescriptor(
+            name="tensor", symbol=r"tens.", units=r"unit", tag="T"
+        )
 
         if spatial_dims == _geom.EDim.TWOD:
-            descriptor.components = ("xx","yy","xy")
+            descriptor.components = ("xx", "yy", "xy")
         else:
-            descriptor.components = ("xx","yy","zz","xy","yz","xz")
+            descriptor.components = ("xx", "yy", "zz", "xy", "yz", "xz")
 
         return descriptor

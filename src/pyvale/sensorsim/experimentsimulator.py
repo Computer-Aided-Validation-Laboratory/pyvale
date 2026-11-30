@@ -112,8 +112,13 @@ class _ExpProgress:
 
 class ExperimentSimulator:
     __slots__ = (
-        "_workers", "_parallel_mode", "_seed", "_save_keys", "_sens_dict",
-        "_sim_dict", "_progress",
+        "_parallel_mode",
+        "_progress",
+        "_save_keys",
+        "_seed",
+        "_sens_dict",
+        "_sim_dict",
+        "_workers",
     )
 
     def __init__(
@@ -361,8 +366,18 @@ class ExperimentSimulator:
             ):
                 tasks = [
                     _ExperimentBatch(
-                        sim_key, key, sim_data, array, sens_funcs, sens_vars,
-                        entropy, scenario_index, index, 0, num_exp_per_sim, layout_key,
+                        sim_key,
+                        key,
+                        sim_data,
+                        array,
+                        sens_funcs,
+                        sens_vars,
+                        entropy,
+                        scenario_index,
+                        index,
+                        0,
+                        num_exp_per_sim,
+                        layout_key,
                     )
                     for index, key, array in arrays
                 ]
@@ -617,12 +632,12 @@ def _run_layout_scenario(
     return pair.name, outputs
 
 
-def _run_batch(task: _ExperimentBatch) -> dict[tuple[str, str, str], np.ndarray]:
+def _run_batch(task: _ExperimentBatch) -> dict[tuple[str, ...], np.ndarray]:
     field = task.array.get_field()
     sampler = _build_scenario_sampler(task.sim_data, field)
     template = copy_sensor_array(task.array, sampler=sampler)
     shape = template.get_measurement_shape()
-    outputs: dict[tuple[str, str, str], np.ndarray] = {
+    outputs: dict[tuple[str, ...], np.ndarray] = {
         (task.sim_key, task.sensor_key, key): np.empty((task.count, *shape))
         for key, _ in task.sens_funcs
     }

@@ -21,20 +21,17 @@ FieldFunc = Callable[
 
 class IFieldSampler(ABC):
     @abstractmethod
-    def get_time_steps(self) -> npt.NDArray[np.float64]:
-        ...
+    def get_time_steps(self) -> npt.NDArray[np.float64]: ...
 
     @abstractmethod
-    def get_num_components(self) -> int:
-        ...
+    def get_num_components(self) -> int: ...
 
     @abstractmethod
     def sample(
         self,
         points: npt.NDArray[np.float64],
         times: npt.NDArray[np.float64] | None = None,
-    ) -> npt.NDArray[np.float64]:
-        ...
+    ) -> npt.NDArray[np.float64]: ...
 
 
 def interp_to_sample_time(

@@ -1,28 +1,30 @@
-#===============================================================================
+# ===============================================================================
 # pyvale: the python validation engine
 # License: MIT
 # Copyright (C) 2025 The Computer Aided Validation Team
-#===============================================================================
-from typing import Any, Callable, Dict
+# ===============================================================================
+from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 import pytest
 
 import pyvale.dataio as io
 import pyvale.geomops as geom
-import pyvale.mooseherder as mh
 
 # Pyvale imports
 import pyvale.sensorsim as sens
 import pyvale.verif.analyticsimdatafactory as asd
 import pyvale.verif.analyticsimdatagenerator as asg
-import pyvale.verif.pointsens as pointsens
-import pyvale.verif.pointsensmech as pointsensmech
-import pyvale.verif.pointsensscalar as pointsensscalar
-import pyvale.verif.pointsenstensor as pointsenstensor
-import pyvale.verif.pointsensvector as pointsensvector
+from pyvale.verif import (
+    pointsens,
+    pointsensmech,
+    pointsensscalar,
+    pointsenstensor,
+    pointsensvector,
+)
 
-#-------------------------------------------------------------------------------
+# -------------------------------------------------------------------------------
 # TODO: Tests
 # - Analytic test cases
 # - Gold for multi-physics experiments
@@ -32,8 +34,9 @@ import pyvale.verif.pointsensvector as pointsensvector
 # VECTOR/TENSOR FIELDS:
 # - rotation of area averaging
 
-#-------------------------------------------------------------------------------
+# -------------------------------------------------------------------------------
 # Regression gold tests
+
 
 @pytest.mark.parametrize(
     "get_sensors",
@@ -52,10 +55,11 @@ import pyvale.verif.pointsensvector as pointsensvector
         "scalar_3d_nomesh",
     ],
 )
-def test_gold_sens_scalar(get_sensors: Callable[[], Dict[str, Any]]) -> None:
+def test_gold_sens_scalar(get_sensors: Callable[[], dict[str, Any]]) -> None:
     sensors = get_sensors()
     fails = pointsens.check_gold_measurements(sensors)
     assert not fails, "\n".join(fails)
+
 
 @pytest.mark.parametrize(
     "get_sensors",
@@ -65,7 +69,6 @@ def test_gold_sens_scalar(get_sensors: Callable[[], Dict[str, Any]]) -> None:
         pointsensvector.sens_arrays_2d_analytic_nomesh_dict,
         pointsensvector.sens_arrays_3d_dict,
         pointsensvector.sens_arrays_3d_nomesh_dict,
-
     ],
     ids=[
         "vector_2d",
@@ -75,7 +78,7 @@ def test_gold_sens_scalar(get_sensors: Callable[[], Dict[str, Any]]) -> None:
         "vector_3d_nomesh",
     ],
 )
-def test_gold_sens_vector(get_sensors: Callable[[], Dict[str, Any]]) -> None:
+def test_gold_sens_vector(get_sensors: Callable[[], dict[str, Any]]) -> None:
     sensors = get_sensors()
     fails = pointsens.check_gold_measurements(sensors)
     assert not fails, "\n".join(fails)
@@ -89,7 +92,6 @@ def test_gold_sens_vector(get_sensors: Callable[[], Dict[str, Any]]) -> None:
         pointsenstensor.sens_arrays_2d_analytic_nomesh_dict,
         pointsenstensor.sens_arrays_3d_dict,
         pointsenstensor.sens_arrays_3d_nomesh_dict,
-
     ],
     ids=[
         "tensor_2d",
@@ -99,26 +101,28 @@ def test_gold_sens_vector(get_sensors: Callable[[], Dict[str, Any]]) -> None:
         "tensor_3d_nomesh",
     ],
 )
-def test_gold_sens_tensor(get_sensors: Callable[[], Dict[str, Any]]) -> None:
+def test_gold_sens_tensor(get_sensors: Callable[[], dict[str, Any]]) -> None:
     sensors = get_sensors()
     fails = pointsens.check_gold_measurements(sensors)
     assert not fails, "\n".join(fails)
 
 
-#-------------------------------------------------------------------------------
+# -------------------------------------------------------------------------------
 # Check that 'get_measurements' does not resample probability distributions
 
-def check_get_meas(sens_dict: dict[str,sens.SensorsPoint]) -> list[str]:
-    fails = []
-    for ss in sens_dict:
-        calc_meas = sens_dict[ss].sim_measurements()
-        get_meas = sens_dict[ss].get_measurements()
 
-        if not np.allclose(calc_meas, get_meas,rtol=1e-5, atol=1e-8):
-            fails.append(f"Get does not equal calc for: {ss}")
+def check_get_meas(sens_dict: dict[str, sens.SensorsPoint]) -> list[str]:
+    fails = []
+    for sensor_key, sensor in sens_dict.items():
+        calc_meas = sensor.sim_measurements()
+        get_meas = sensor.get_measurements()
+
+        if not np.allclose(calc_meas, get_meas, rtol=1e-5, atol=1e-8):
+            fails.append(f"Get does not equal calc for: {sensor_key}")
 
     return fails
 
+
 @pytest.mark.parametrize(
     "get_sensors",
     [
@@ -136,10 +140,11 @@ def check_get_meas(sens_dict: dict[str,sens.SensorsPoint]) -> list[str]:
         "scalar_3d_nomesh",
     ],
 )
-def test_get_meas_scalar(get_sensors: Callable[[], Dict[str, Any]]) -> None:
+def test_get_meas_scalar(get_sensors: Callable[[], dict[str, Any]]) -> None:
     sensors = get_sensors()
     fails = check_get_meas(sensors)
     assert not fails, "\n".join(fails)
+
 
 @pytest.mark.parametrize(
     "get_sensors",
@@ -158,10 +163,11 @@ def test_get_meas_scalar(get_sensors: Callable[[], Dict[str, Any]]) -> None:
         "vector_3d_nomesh",
     ],
 )
-def test_get_meas_vector(get_sensors: Callable[[], Dict[str, Any]]) -> None:
+def test_get_meas_vector(get_sensors: Callable[[], dict[str, Any]]) -> None:
     sensors = get_sensors()
     fails = check_get_meas(sensors)
     assert not fails, "\n".join(fails)
+
 
 @pytest.mark.parametrize(
     "get_sensors",
@@ -180,115 +186,132 @@ def test_get_meas_vector(get_sensors: Callable[[], Dict[str, Any]]) -> None:
         "tensor_3d_nomesh",
     ],
 )
-def test_get_meas_tensor(get_sensors: Callable[[], Dict[str, Any]]) -> None:
+def test_get_meas_tensor(get_sensors: Callable[[], dict[str, Any]]) -> None:
     sensors = get_sensors()
     fails = check_get_meas(sensors)
     assert not fails, "\n".join(fails)
 
-#-------------------------------------------------------------------------------
+
+# -------------------------------------------------------------------------------
 # Analytic field comparison tests
-def analytic_interp_2d(sim_data: io.SimData,
-                        analytic_gen: asg.AnalyticSimDataGen,
-                        sens_data_2d_dict: Callable,
-                        sens_array_noerrs: Callable,
-                        rtol: float = 1e-5) -> list[str]:
+def analytic_interp_2d(
+    sim_data: io.SimData,
+    analytic_gen: asg.AnalyticSimDataGen,
+    sens_data_2d_dict: Callable,
+    sens_array_noerrs: Callable,
+    rtol: float = 1e-5,
+) -> list[str]:
     sens_data_dict = sens_data_2d_dict(sim_data)
 
     fails = []
     for ss in sens_data_dict:
-        sens_array = sens_array_noerrs(sim_data,
-                                       sens_data_dict[ss],
-                                       spatial_dims=geom.EDim.TWOD)
+        sens_array = sens_array_noerrs(
+            sim_data, sens_data_dict[ss], spatial_dims=geom.EDim.TWOD
+        )
         meas_sens = sens_array.get_measurements()
 
         sens_pos = sens_data_dict[ss].positions
         sens_times = sens_data_dict[ss].sample_times
 
         # dict[str,np.ndarray]
-        meas_analytic = analytic_gen.evaluate_all_fields_truth(sens_pos,
-                                                              sens_times)
+        meas_analytic = analytic_gen.evaluate_all_fields_truth(sens_pos, sens_times)
 
         for mm in meas_analytic:
             comp_ind = sens_array.get_field().get_component_index(mm)
-            if not np.allclose(meas_analytic[mm],meas_sens[:,comp_ind,:],rtol):
+            if not np.allclose(meas_analytic[mm], meas_sens[:, comp_ind, :], rtol):
                 fails.append(f"SENSOR DATA: {ss}, FIELD: {mm}")
 
     if fails:
-        fails.insert(0,"Analytic interp does not match for:")
+        fails.insert(0, "Analytic interp does not match for:")
 
     return fails
 
 
 def test_analytic_interp_scalar_2d() -> None:
-    (sim_data,analytic_gen) = asd.scalar_linear_2d()
-    fails = analytic_interp_2d(sim_data,
-                               analytic_gen,
-                               pointsensscalar.sens_data_2d_dict,
-                               pointsensscalar.sens_array_noerrs,
-                               rtol=1e-5)
+    (sim_data, analytic_gen) = asd.scalar_linear_2d()
+    fails = analytic_interp_2d(
+        sim_data,
+        analytic_gen,
+        pointsensscalar.sens_data_2d_dict,
+        pointsensscalar.sens_array_noerrs,
+        rtol=1e-5,
+    )
     assert not fails, "\n".join(fails)
 
 
 def test_analytic_interp_scalar_nomesh_2d() -> None:
-    (sim_data,analytic_gen) = asd.scalar_linear_2d()
+    (sim_data, analytic_gen) = asd.scalar_linear_2d()
     sim_data.connect = None
-    fails = analytic_interp_2d(sim_data,
-                               analytic_gen,
-                               pointsensscalar.sens_data_2d_dict,
-                               pointsensscalar.sens_array_noerrs,
-                               rtol=1e-3)
+    fails = analytic_interp_2d(
+        sim_data,
+        analytic_gen,
+        pointsensscalar.sens_data_2d_dict,
+        pointsensscalar.sens_array_noerrs,
+        rtol=1e-3,
+    )
     assert not fails, "\n".join(fails)
 
 
 def test_analytic_interp_vector_2d() -> None:
-    (sim_data,analytic_gen) = asd.vector_linear_2d()
-    fails = analytic_interp_2d(sim_data,
-                               analytic_gen,
-                               pointsensmech.sens_data_2d_dict,
-                               pointsensvector.sens_array_2d_noerrs,
-                               rtol=1e-5)
+    (sim_data, analytic_gen) = asd.vector_linear_2d()
+    fails = analytic_interp_2d(
+        sim_data,
+        analytic_gen,
+        pointsensmech.sens_data_2d_dict,
+        pointsensvector.sens_array_2d_noerrs,
+        rtol=1e-5,
+    )
     assert not fails, "\n".join(fails)
 
+
 def test_analytic_interp_vector_nomesh_2d() -> None:
-    (sim_data,analytic_gen) = asd.vector_linear_2d()
+    (sim_data, analytic_gen) = asd.vector_linear_2d()
     sim_data.connect = None
-    fails = analytic_interp_2d(sim_data,
-                               analytic_gen,
-                               pointsensmech.sens_data_2d_dict,
-                               pointsensvector.sens_array_2d_noerrs,
-                               rtol=1e-3)
+    fails = analytic_interp_2d(
+        sim_data,
+        analytic_gen,
+        pointsensmech.sens_data_2d_dict,
+        pointsensvector.sens_array_2d_noerrs,
+        rtol=1e-3,
+    )
     assert not fails, "\n".join(fails)
 
 
 def test_analytic_interp_tensor_2d() -> None:
-    (sim_data,analytic_gen) = asd.tensor_linear_2d()
-    fails = analytic_interp_2d(sim_data,
-                               analytic_gen,
-                               pointsensmech.sens_data_2d_dict,
-                               pointsenstensor.sens_array_2d_noerrs,
-                               rtol=1e-5)
+    (sim_data, analytic_gen) = asd.tensor_linear_2d()
+    fails = analytic_interp_2d(
+        sim_data,
+        analytic_gen,
+        pointsensmech.sens_data_2d_dict,
+        pointsenstensor.sens_array_2d_noerrs,
+        rtol=1e-5,
+    )
     assert not fails, "\n".join(fails)
 
 
 def test_analytic_interp_tensor_nomesh_2d() -> None:
-    (sim_data,analytic_gen) = asd.tensor_linear_2d()
+    (sim_data, analytic_gen) = asd.tensor_linear_2d()
     sim_data.connect = None
-    fails = analytic_interp_2d(sim_data,
-                               analytic_gen,
-                               pointsensmech.sens_data_2d_dict,
-                               pointsenstensor.sens_array_2d_noerrs,
-                               rtol=1e-3)
+    fails = analytic_interp_2d(
+        sim_data,
+        analytic_gen,
+        pointsensmech.sens_data_2d_dict,
+        pointsenstensor.sens_array_2d_noerrs,
+        rtol=1e-3,
+    )
     assert not fails, "\n".join(fails)
 
 
 def test_joggle_meshfree_coords_invariants() -> None:
-    coords = np.array([
-        [0.0, 0.0, 0.0],
-        [10.0, 0.0, 0.0],
-        [0.0, 10.0, 0.0],
-        [10.0, 10.0, 0.0],
-        [5.0, 5.0, 0.0],
-    ])
+    coords = np.array(
+        [
+            [0.0, 0.0, 0.0],
+            [10.0, 0.0, 0.0],
+            [0.0, 10.0, 0.0],
+            [10.0, 10.0, 0.0],
+            [5.0, 5.0, 0.0],
+        ]
+    )
     joggled1 = pointsens.joggle_meshfree_coords(coords, seed=123)
     joggled2 = pointsens.joggle_meshfree_coords(coords, seed=123)
     np.testing.assert_array_equal(joggled1, joggled2)
@@ -327,7 +350,6 @@ def test_degenerate_delaunay_invariants() -> None:
     assert not np.isnan(sample_grid).any()
 
 
-
 @pytest.mark.parametrize("use_mesh", [True, False], ids=["mesh", "point_cloud"])
 def test_affine_interpolation_inside_and_outside_3d_domain(use_mesh: bool) -> None:
     coords = np.vstack((np.zeros(3), np.eye(3)))
@@ -353,4 +375,6 @@ def test_affine_interpolation_inside_and_outside_3d_domain(use_mesh: bool) -> No
     truth = array.get_truth()
     np.testing.assert_allclose(truth[:2], expected_interior)
     # VTK returns zero outside the mesh, while the point backend returns NaN.
-    np.testing.assert_array_equal(truth[2], [[0.0, 0.0]] if use_mesh else [[np.nan] * 2])
+    np.testing.assert_array_equal(
+        truth[2], [[0.0, 0.0]] if use_mesh else [[np.nan] * 2]
+    )

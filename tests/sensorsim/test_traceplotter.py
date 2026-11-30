@@ -1,74 +1,70 @@
+from collections.abc import Iterator
+
 import matplotlib.pyplot as plt
+import numpy as np
 import pytest
 
-import pyvale.data as dataset
 import pyvale.geomops as geom
-import pyvale.mooseherder as mh
-
-#import pytest_mock
 import pyvale.sensorsim as sens
-from pyvale.sensorsim.visualopts import TraceOptsSensor
+from pyvale.sensorsim.visualimages import plot_field_image
+
+
+def evaluate_traces(points: np.ndarray, times: np.ndarray) -> np.ndarray:
+    return points[:, 0, None, None] + times[None, None, :]
 
 
 @pytest.fixture
-def make_data() -> tuple[sens.ISensorArray,str]:
-
-    data_path = dataset.thermal_2d_path()
-    sim_data = mh.ExodusLoader(data_path).load_all_sim_data()
-
-    sim_data = geom.scale_length_units(scale=1000.0,
-                                       sim_data=sim_data,
-                                       disp_keys=None)
-
-    n_sens = (3,2,1)
-    x_lims = (0.0,100.0)
-    y_lims = (0.0,50.0)
-    z_lims = (0.0,0.0)
-    sens_pos = geom.gen_pos_grid_inside(n_sens,x_lims,y_lims,z_lims)
-
-    sens_data = sens.SensorData(positions=sens_pos)
-
-    field_key = "temperature"
-    sens_array_field = sens.FieldScalar(
-        sim_data,
-        comp_key=field_key,
-        spatial_dims=geom.EDim.THREED,
+def sensor_array() -> Iterator[sens.SensorsPoint]:
+    sampler = sens.FieldSampleAnalytic(
+        evaluate=evaluate_traces,
+        default_times=np.array([0.0, 1.0]),
+        num_components=1,
     )
-    sens_array = sens.SensorsPoint(
-        sensor_data=sens_data,
-        field=sens_array_field,
-        descriptor=sens.DescriptorFactory.temperature(),
-    )
-
-    err_chain  = [
-        sens.ErrSysGenPercent(sens.GenUniform(low=-1.0,high=1.0)),
-        sens.ErrRandGenPercent(sens.GenNormal(std=1.0)),
-    ]    
-    sens_array.set_error_chain(err_chain)
-            
-    measurements = sens_array.sim_measurements()
-
-    return sens_array, field_key
+    field = sens.FieldScalar(sampler, "temperature", geom.EDim.TWOD)
+    positions = np.zeros((6, 3))
+    positions[:, 0] = np.arange(6)
+    yield sens.SensorsPoint(sens.SensorData(positions=positions), field)
+    plt.close("all")
 
 
-def test_fixture(make_data):
+@pytest.mark.parametrize(("sensors_per_plot", "expected"), [(2, 3), (None, 1), (7, 1)])
+def test_trace_grid_groups_simulation_truth_and_measurements(
+    sensor_array: sens.SensorsPoint, sensors_per_plot: int | None, expected: int
+) -> None:
+    options = sens.TraceOptsSensor(sensors_per_plot=sensors_per_plot, sim_line=":")
+    _, axes = sens.plot_time_traces(sensor_array, trace_opts=options)
 
-    assert make_data[0] != None
+    populated_axes = [axis for axis in axes if axis.get_visible()]
+    assert len(populated_axes) == expected
+    expected_sensor = 0
+    for axis in populated_axes:
+        for line in axis.lines:
+            np.testing.assert_array_equal(
+                line.get_ydata(), [expected_sensor // 3, expected_sensor // 3 + 1]
+            )
+            expected_sensor += 1
+    assert expected_sensor == 18
 
-testdata = [(2, 4),
-            (6, 1),
-            (None, 1),
-            (7, 1)
-            ]
 
-@pytest.mark.parametrize("sensors_per_plot, expected", testdata)
-def test_subplot_made(make_data, sensors_per_plot, expected):
+def test_trace_selection_uses_sensor_numbers_without_mutating_options(
+    sensor_array: sens.SensorsPoint,
+) -> None:
+    options = sens.TraceOptsSensor(sensors_to_plot=np.array([6, 1]), truth_line=None)
+    _, axes = sens.plot_time_traces(sensor_array, trace_opts=options)
 
-    num_sens = make_data[0]._sensor_data.positions.shape[0]
-    if sensors_per_plot == None:
-        sensors_per_plot = num_sens
-    trace_opts_class = TraceOptsSensor(sensors_per_plot=sensors_per_plot)
-    (fig,ax) = sens.plot_time_traces(make_data[0],make_data[1], trace_opts=trace_opts_class)
+    np.testing.assert_array_equal(axes[0].lines[0].get_ydata(), [5.0, 6.0])
+    np.testing.assert_array_equal(axes[0].lines[1].get_ydata(), [0.0, 1.0])
+    np.testing.assert_array_equal(options.sensors_to_plot, [6, 1])
+    assert options.one_line is None
 
-    assert len(ax) == expected
 
+def test_plot_field_image_uses_explicit_options() -> None:
+    image = np.arange(6).reshape(2, 3)
+    options = sens.PlotOptsGeneral(resolution=120)
+    figure, axis = plot_field_image(image, title_str="Temperature", plot_opts=options)
+    try:
+        assert figure.dpi == 120
+        assert axis.get_title() == "Temperature"
+        np.testing.assert_array_equal(axis.images[0].get_array(), image)
+    finally:
+        plt.close(figure)
