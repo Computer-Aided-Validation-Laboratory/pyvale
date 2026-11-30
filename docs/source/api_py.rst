@@ -54,6 +54,17 @@ Use ``pyvale.dic`` for correlation, ``pyvale.calib`` for camera calibration and
    pyvale.calib
    pyvale.strain
 
+Identify material properties
+----------------------------
+
+Use ``pyvale.vfm`` to identify elastoplastic material properties from full-field
+strain and force data. See the :doc:`VFM examples <examples/examples_vfm>`.
+
+.. toctree::
+   :maxdepth: 1
+
+   pyvale.vfm
+
 Run physics simulations and sweeps
 ----------------------------------
 
