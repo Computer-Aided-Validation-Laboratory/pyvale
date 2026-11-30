@@ -58,7 +58,7 @@ class OptHistoryStep:
 
 @dataclass(frozen=True, slots=True)
 class OptHistoryRun:
-    """Checkpoints for one compatible combination of sampling schedules."""
+    """Checkpoints for one search run within a compatible sampling schedule."""
 
     steps: tuple[OptHistoryStep, ...]
     selected_step: OptHistoryStep | None
