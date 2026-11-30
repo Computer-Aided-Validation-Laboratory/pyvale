@@ -98,6 +98,13 @@ from pyvale.sensoropt.visualhistory import (
     plot_opt_search_counts,
     plot_opt_sensor_order,
 )
+from pyvale.sensoropt.visuallayout import plot_opt_layout
+from pyvale.sensoropt.visualresults import (
+    OptReconSnapshot,
+    plot_opt_metric_comparison,
+    plot_opt_reconstruction,
+    plot_opt_sample_schedules,
+)
 
 __all__ = [
     "ConstrainChannCount",
@@ -159,6 +166,7 @@ __all__ = [
     "OptHistoryRun",
     "OptHistoryStep",
     "OptMultiStart",
+    "OptReconSnapshot",
     "OptResult",
     "OptStartExhaustive",
     "OptStartLayout",
@@ -179,7 +187,11 @@ __all__ = [
     "gen_sample_times_from_periods",
     "gen_sensor_angles",
     "plot_opt_history",
+    "plot_opt_layout",
+    "plot_opt_metric_comparison",
     "plot_opt_objective_terms",
+    "plot_opt_reconstruction",
+    "plot_opt_sample_schedules",
     "plot_opt_search_counts",
     "plot_opt_sensor_order",
 ]

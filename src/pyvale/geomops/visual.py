@@ -21,6 +21,7 @@ from pyvale.geomops.visualbackend import _configure_windows_headless_backend
 def create_geometry_plotter(
     *,
     off_screen: bool = False,
+    shape: tuple[int, int] = (1, 1),
     theme: pv.themes.Theme | None = None,
     window_size: Sequence[int] | None = None,
     background: str | None = None,
@@ -29,6 +30,7 @@ def create_geometry_plotter(
     with _configure_windows_headless_backend(off_screen=off_screen):
         plotter = pv.Plotter(
             off_screen=off_screen,
+            shape=shape,
             theme=theme,
             window_size=None if window_size is None else list(window_size),
         )
@@ -84,6 +86,7 @@ def plot_mesh_selection(
     selected_opacity: float = 1.0,
     deselected_opacity: float = 0.25,
     show_edges: bool = True,
+    show_nodes: bool = True,
     clip_normal: XYZ | None = None,
     clip_origin: XYZ | None = None,
     point_size: float = 8.0,
@@ -122,8 +125,9 @@ def plot_mesh_selection(
                     region, color=colour, opacity=opacity, show_edges=show_edges
                 )
 
-    _add_nodes(plotter, points[~nodes], deselected_colour, point_size)
-    _add_nodes(plotter, points[nodes], selected_colour, point_size)
+    if show_nodes:
+        _add_nodes(plotter, points[~nodes], deselected_colour, point_size)
+        _add_nodes(plotter, points[nodes], selected_colour, point_size)
     if coords is not None:
         _add_nodes(plotter, _validate_points(coords), candidate_colour, point_size)
     return plotter

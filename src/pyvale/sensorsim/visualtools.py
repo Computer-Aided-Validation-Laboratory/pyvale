@@ -24,11 +24,14 @@ from pyvale.sensorsim.visualopts import (
 )
 
 
-def create_pv_plotter(vis_opts: VisOptsSimSensors) -> pv.Plotter:
+def create_pv_plotter(
+    vis_opts: VisOptsSimSensors, *, shape: tuple[int, int] = (1, 1)
+) -> pv.Plotter:
     theme = deepcopy(pv.global_theme)
     theme.font.color = vis_opts.font_colour
     pv_plot = _geom.create_geometry_plotter(
         window_size=vis_opts.window_size_px,
+        shape=shape,
         off_screen=not vis_opts.interactive,
         theme=theme,
         background=vis_opts.background_colour,

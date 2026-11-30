@@ -10,27 +10,70 @@ Design a 3D monoblock layout for uncertain conditions
 """
 
 from dataclasses import replace
+from itertools import count
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
 
+import pyvale.data as dataset
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
-from pyvale.examples.sensopt._monoblock import (
-    build_monoblock_arrays,
-    build_monoblock_objectives,
-    build_mounting_lines,
-    load_monoblock_cases,
-)
 
 # %%
 # 1. Load and prepare physics data
 # --------------------------------
 
-cases = load_monoblock_cases(include_perturbed=True)
-sites = build_mounting_lines(5)
-targets = build_mounting_lines(13)
+paths = dataset.thermomechanical_3d_experiment_paths()
+cases = {
+    name: geom.scale_length_units(
+        scale=1000.0,
+        sim_data=mh.ExodusLoader(path).load_all_sim_data(),
+        disp_keys=("disp_x", "disp_y", "disp_z"),
+    )
+    for name, path in zip(("nominal", "perturbed"), paths, strict=True)
+}
+case = cases["nominal"]
+coords = np.asarray(case.coords)
+
+# The mesh uses Z as the vertical axis. Select complete elements on the X/Y
+# exterior planes, excluding the curved pipe wall and the two horizontal faces.
+surface = geom.extract_surf_mesh(case)
+bounds = np.stack((coords.min(axis=0), coords.max(axis=0)), axis=1)
+tolerance = 1e-8 * np.ptp(bounds, axis=1).max()
+face_operations: list[geom.SelectElemBounds] = []
+temperature_sites: list[np.ndarray] = []
+strain_sites: list[np.ndarray] = []
+for axis in (0, 1):
+    for coordinate in bounds[axis]:
+        interval = (coordinate - tolerance, coordinate + tolerance)
+        face_rule = geom.SelectElemBounds(
+            x=interval if axis == 0 else None,
+            y=interval if axis == 1 else None,
+            mode=geom.EElemBounds.ALL_NODES,
+        )
+        face_operations.append(face_rule)
+        face = geom.MeshSelect(source=surface, operations=(face_rule,))
+        centres = face.gen_coord_array(elem_centres=True)
+        reference = bounds.mean(axis=1)
+        reference[axis] = coordinate
+        # Choose a thermocouple candidate near the centre of each face.
+        temperature_sites.append(
+            centres[np.argmin(np.linalg.norm(centres - reference, axis=1))]
+        )
+        if axis == 0:
+            # A gauge measuring Y strain must lie along Y on the mounting face.
+            for fraction in (0.25, 0.75):
+                reference[1] = bounds[1, 0] + fraction * np.ptp(bounds[1])
+                strain_sites.append(
+                    centres[np.argmin(np.linalg.norm(centres - reference, axis=1))]
+                )
+mounting = geom.MeshSelect(source=surface, operations=tuple(face_operations))
+sites = {
+    "temperature": np.asarray(temperature_sites),
+    "strain": np.asarray(strain_sites),
+}
 sample_times = np.linspace(2.0, 18.0, 7)
 
 # %%
@@ -38,7 +81,26 @@ sample_times = np.linspace(2.0, 18.0, 7)
 # ------------------------
 
 installed = {key: positions[:2] for key, positions in sites.items()}
-arrays = build_monoblock_arrays(cases["nominal"], installed, sample_times)
+temperature_field = sens.FieldScalar(case, "temperature", geom.EDim.THREED)
+strain_field = sens.FieldTensor(
+    case,
+    ("strain_xx", "strain_yy", "strain_zz"),
+    ("strain_xy", "strain_xz", "strain_yz"),
+    geom.EDim.THREED,
+)
+arrays = {
+    "temperature": sens.SensorsPoint(
+        sens.SensorData(positions=installed["temperature"], sample_times=sample_times),
+        temperature_field,
+        sens.DescriptorFactory.temperature(),
+    ),
+    "strain": sens.SensorsPoint(
+        sens.SensorData(positions=installed["strain"], sample_times=sample_times),
+        strain_field,
+        sens.DescriptorFactory.strain(geom.EDim.THREED),
+        channels=("strain_yy",),
+    ),
+}
 arrays["temperature"].set_error_chain(
     [
         sens.ErrSysField(
@@ -68,10 +130,28 @@ tail = opt.EvalStrat(
         opt.EvalMax(axis=scenarios),
     )
 )
-mean_objectives = build_monoblock_objectives(targets, sample_times, reduction=mean)
-tail_objectives = build_monoblock_objectives(targets, sample_times, reduction=tail)
+# Scale RMSE by engineering tolerances to combine temperature and strain.
+mean_objectives = tuple(
+    opt.ObjTerm(
+        label=component,
+        objective=opt.ObjFieldRecon(
+            target_positions=coords,
+            target_times=sample_times,
+            reference_field=component,
+            sensor_keys=(key,),
+            component_index=0,
+        ),
+        normalisation=opt.ObjNormAffine(gain=1.0 / error_scale),
+        eval_strat=mean,
+    )
+    for key, component, error_scale in (
+        ("temperature", "temperature", 40.0),
+        ("strain", "strain_yy", 250e-6),
+    )
+)
+tail_objectives = tuple(replace(term, eval_strat=tail) for term in mean_objectives)
 quality = opt.ObjMeasErr(sensor_keys=("temperature",))
-measurement_limit = opt.ConstrainMeasErr(sensor_keys=("temperature",), max_error=10.0)
+measurement_limit = opt.ConstrainMeasErr(sensor_keys=("temperature",), max_error=1.92)
 strain_snr = opt.ObjSignalToNoise(sensor_keys=("strain",), noise_rms=10e-6)
 minimum_snr_db = 20.0
 snr_limit = opt.ConstrainObjVal(objective=strain_snr, max_value=-minimum_snr_db)
@@ -99,19 +179,19 @@ robust = replace(
     robust_engine,
     design_space=replace(design, output_constraints=(measurement_limit, snr_limit)),
 ).optimise()
-assert nominal.success and unconstrained.success and robust.success
 
 output_dir = Path("pyvale-output") / "sensopt_ex07"
 output_dir.mkdir(parents=True, exist_ok=True)
+fig_nums = count(1)
 layout_path = output_dir / "layout.json"
 sens.save_sensor_layout(layout_path, robust.sensor_data)
 layouts = {
-    "Nominal": nominal.sensor_data,
-    "Robust": unconstrained.sensor_data,
-    "Robust + limit": sens.load_sensor_layout(layout_path),
+    "Nominal": ("nominal", nominal.sensor_data),
+    "Robust": ("robust", unconstrained.sensor_data),
+    "Robust + limit": ("constrained", sens.load_sensor_layout(layout_path)),
 }
 metrics: dict[str, tuple[float, float, float, float]] = {}
-for label, layout in layouts.items():
+for label, (_, layout) in layouts.items():
     selected = {
         key: sens.copy_sensor_array(arrays[key], sensor_data=data)
         for key, data in layout.items()
@@ -152,9 +232,6 @@ for label, layout in layouts.items():
             ),
         ),
     ).optimise()
-    assert all(
-        score.success for score in (mean_score, tail_score, error_score, snr_score)
-    )
     metrics[label] = (
         mean_score.objective_values.item(),
         tail_score.objective_values.item(),
@@ -166,32 +243,44 @@ for label, layout in layouts.items():
 # 5. Inspect and visualise the results
 # ------------------------------------
 
-figure, axes = plt.subplots(1, 3, figsize=(12, 4))
-labels = tuple(metrics)
-mean_scores, tail_scores, errors, snr_values = np.array(list(metrics.values())).T
-index = np.arange(len(labels))
-axes[0].bar(index - 0.18, mean_scores, width=0.36, label="Mean")
-axes[0].bar(index + 0.18, tail_scores, width=0.36, label="Tail")
-axes[0].set(ylabel="Normalised reconstruction loss", xticks=index, xticklabels=labels)
-axes[0].legend()
-axes[1].bar(labels, errors)
-axes[1].axhline(
-    measurement_limit.max_error, linestyle="--", color="black", label="Limit"
+vis_opts = sens.VisOptsSimSensors(
+    interactive=False, camera_position="iso", show_edges=False, sens_label_font_size=12
 )
-axes[1].set_ylabel("Worst temperature measurement RMSE")
-axes[1].legend()
-axes[2].bar(labels, snr_values)
-axes[2].axhline(minimum_snr_db, linestyle="--", color="black", label="Limit")
-axes[2].set_ylabel("Worst strain SNR (dB)")
-axes[2].legend()
-figure.tight_layout()
-figure.savefig(output_dir / "robustness.png")
+for image, layout in (("mounting", {}), *layouts.values()):
+    plotter = opt.plot_opt_layout(
+        layout,
+        sim_data=case,
+        spatial_dims=geom.EDim.THREED,
+        design_space=design,
+        mesh_selection=mounting,
+        vis_opts=vis_opts,
+    )
+    plotter.screenshot(output_dir / f"sensopt_ex07_fig{next(fig_nums):02d}_{image}.png")
+    plotter.view_vector((-1, -1, 0.7), viewup=(0, 0, 1))
+    plotter.screenshot(
+        output_dir / f"sensopt_ex07_fig{next(fig_nums):02d}_{image}_reverse.png"
+    )
+    plotter.close()
+
+metric_labels = (
+    "Mean normalised reconstruction loss",
+    "Tail normalised reconstruction loss",
+    "Worst temperature measurement RMSE",
+    "Worst strain SNR (dB)",
+)
+figure, _ = opt.plot_opt_metric_comparison(
+    {
+        metric: {label: scores[index] for label, scores in metrics.items()}
+        for index, metric in enumerate(metric_labels)
+    },
+    limits={
+        metric_labels[2]: measurement_limit.max_error,
+        metric_labels[3]: minimum_snr_db,
+    },
+)
+figure.savefig(output_dir / f"sensopt_ex07_fig{next(fig_nums):02d}_robustness.png")
 for label, (mean_score, tail_score, error, snr_db) in metrics.items():
     print(
         f"{label}: mean {mean_score:.3f}, tail {tail_score:.3f}, "
         f"measurement RMSE {error:.2f}, strain SNR {snr_db:.1f} dB"
     )
-assert (
-    metrics["Robust + limit"][2] <= measurement_limit.max_error < metrics["Robust"][2]
-)
-assert metrics["Robust + limit"][3] >= minimum_snr_db

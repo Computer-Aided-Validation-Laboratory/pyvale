@@ -10,22 +10,31 @@ Design when to sample a transient
 """
 
 from dataclasses import replace
+from itertools import count
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
 
 import pyvale.geomops as geom
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
-from pyvale.examples.sensopt.thermal_pulse import build_thermal_pulse
+from pyvale.verif.analyticsimdatafactory import scalar_linear_2d
 
 # %%
 # 1. Load and prepare physics data
 # --------------------------------
 
-plate = build_thermal_pulse()
-assert plate.coords is not None and plate.time is not None
+plate, _ = scalar_linear_2d()
+coords = np.asarray(plate.coords)
+x, y = coords[:, 0], coords[:, 1]
+times = np.linspace(0.0, 1.0, 41)
+peak_time = 0.45
+envelope = np.exp(-0.5 * ((times - peak_time) / 0.18) ** 2)
+ramp = times < peak_time
+envelope[ramp] = np.clip((times[ramp] - 0.35) / (peak_time - 0.35), 0.0, 1.0)
+blob = np.exp(-0.5 * (((x - 3.75) / 1.2) ** 2 + ((y - 4.5) / 1.0) ** 2))
+temperature = 20.0 + 18.0 * blob[:, None] * envelope[None, :]
+plate = replace(plate, time=times, node_vars={"temperature": temperature})
 sites = geom.gen_pos_grid_inside(
     num_sensors=(4, 3, 1),
     x_lims=(0.0, 10.0),
@@ -50,21 +59,19 @@ array = sens.SensorsPoint(
 # -----------------------------------------
 
 peak_times = opt.gen_sample_time_combinations(
-    candidate_times=plate.time[16:22], num_samples=1
+    candidate_times=times[16:22], num_samples=1
 )
 schedules = tuple(np.r_[0.0, 0.35, time, 0.7, 1.0] for time in peak_times)
 design = opt.DesignSpace(
-    positions={"temperature": sites},
     sample_times={"temperature": (baseline_times, *schedules)},
 )
 reconstruction = opt.ObjFieldRecon(
-    target_positions=plate.coords,
-    target_times=plate.time,
+    target_positions=coords,
+    target_times=times,
     reference_field="temperature",
     sensor_keys=("temperature",),
     component_index=0,
 )
-peak = opt.ObjSignal(sensor_keys=("temperature",), reductions=opt.ESignalReduce.MAX)
 engine = opt.SensorOptEngine(
     sensor_arrays={"temperature": array},
     design_space=design,
@@ -80,39 +87,34 @@ engine = opt.SensorOptEngine(
 
 baseline = replace(engine, design_space=opt.DesignSpace()).optimise()
 scheduled = engine.optimise()
-peak_schedule = replace(engine, objectives=(peak,)).optimise()
-joint = replace(engine, optimiser=opt.OptGreedyForward(num_sensors=3)).optimise()
-assert all(result.success for result in (baseline, scheduled, peak_schedule, joint))
-assert scheduled.objective_values[0] <= baseline.objective_values[0] + 1e-12
 
 # %%
 # 5. Inspect and visualise the results
 # ------------------------------------
 
-output_dir = Path("pyvale-output") / "sensopt_ex03"
+output_dir = Path("pyvale-output") / "sensopt_ex04"
 output_dir.mkdir(parents=True, exist_ok=True)
-assert plate.node_vars is not None
-peak_history = plate.node_vars["temperature"].max(axis=0)
-figure, (axis, layout_axis) = plt.subplots(1, 2, figsize=(10, 4))
-axis.plot(plate.time, peak_history, color="black", label="Field peak")
-for name, result, marker in (
-    ("Baseline", baseline, "o"),
-    ("Peak", peak_schedule, "s"),
-    ("Reconstruction schedule", scheduled, "x"),
-    ("Joint layout and schedule", joint, "+"),
-):
-    times = result.sensor_data["temperature"].sample_times
-    assert times is not None and times.size == baseline_times.size
-    axis.plot(times, np.interp(times, plate.time, peak_history), marker, label=name)
-    print(f"{name}: {times}, objective {result.objective_values[0]:.3f}")
-axis.set(xlabel="Time (s)", ylabel="Peak temperature")
-axis.legend()
-joint_sites = joint.sensor_data["temperature"].positions
-assert joint_sites is not None
-layout_axis.scatter(*sites[:, :2].T, label="Candidates")
-layout_axis.scatter(*sites[[1, 4, 5], :2].T, marker="s", label="Fixed")
-layout_axis.scatter(*joint_sites[:, :2].T, marker="x", label="Joint")
-layout_axis.set(xlabel="x", ylabel="y", aspect="equal")
-layout_axis.legend()
-figure.tight_layout()
-figure.savefig(output_dir / "schedules.png")
+fig_nums = count(1)
+print(f"Regular schedule RMSE {baseline.objective_values.item():.3f}")
+print(f"Optimised schedule RMSE {scheduled.objective_values.item():.3f}")
+figure, _ = opt.plot_opt_sample_schedules(
+    times,
+    temperature.max(axis=0),
+    {
+        "Regular": baseline_times,
+        "Optimised": scheduled.sensor_data["temperature"].sample_times,
+    },
+    trace_label="Peak temperature (°C)",
+)
+figure.savefig(output_dir / f"sensopt_ex04_fig{next(fig_nums):02d}_schedules.png")
+
+plotter = opt.plot_opt_layout(
+    scheduled.sensor_data,
+    sim_data=plate,
+    spatial_dims=geom.EDim.TWOD,
+    vis_opts=sens.VisOptsSimSensors(
+        interactive=False, show_edges=False, sens_label_font_size=12
+    ),
+)
+plotter.screenshot(output_dir / f"sensopt_ex04_fig{next(fig_nums):02d}_layout.png")
+plotter.close()

@@ -4,27 +4,62 @@ from pathlib import Path
 import pytest
 
 _SENSOROPT_EXAMPLES = (
-    ("ex00_quickstart", ("layout.png", "search.png")),
-    ("ex01_count_and_refinement", ("multistart.png",)),
-    ("ex02_installation_limits", ("layout.png", "terms_raw.png", "terms_weighted.png")),
-    ("ex03_transient_sampling", ("schedules.png",)),
-    ("ex04_gauge_orientation", ("gauge_axes.png",)),
-    ("ex05_sampled_physics", ("held_out_layouts.png",)),
-    ("ex06_monoblock_layout", ("comparison.png", "layout.json")),
-    ("ex07_robust_monoblock", ("robustness.png", "layout.json")),
+    (
+        "ex00_quickstart",
+        (
+            "mounting",
+            "mounting_reverse",
+            "installed",
+            "installed_reverse",
+            "layout",
+            "layout_reverse",
+            "search",
+            "reconstruction",
+        ),
+        ("layout.json",),
+    ),
+    ("ex01_greedy_placement", ("layout", "search"), ()),
+    ("ex02_layout_refinement", ("installed", "refined", "exhaustive"), ()),
+    ("ex03_installation_limits", ("spatial_limits", "channel_budget"), ()),
+    ("ex04_transient_sampling", ("schedules", "layout"), ()),
+    ("ex05_gauge_orientation", ("fixed_gauge_axes", "gauge_axes"), ()),
+    ("ex06_sampled_physics", ("nominal_layout", "sampled_layout"), ()),
+    (
+        "ex07_robust_monoblock",
+        (
+            "mounting",
+            "mounting_reverse",
+            "nominal",
+            "nominal_reverse",
+            "robust",
+            "robust_reverse",
+            "constrained",
+            "constrained_reverse",
+            "robustness",
+        ),
+        ("layout.json",),
+    ),
 )
 
 
 @pytest.mark.example
 @pytest.mark.parametrize(
-    ("example", "outputs"),
-    tuple((f"sensopt/{name}.py", outputs) for name, outputs in _SENSOROPT_EXAMPLES),
+    ("example", "figures", "outputs"),
+    _SENSOROPT_EXAMPLES,
 )
 def test_sensoropt_tutorial(
     run_example: Callable[..., Path],
     example: str,
+    figures: tuple[str, ...],
     outputs: tuple[str, ...],
 ) -> None:
-    number = Path(example).stem[:4]
-    directory = Path("pyvale-output") / f"sensopt_{number}"
-    run_example(example, tuple(str(directory / name) for name in outputs))
+    tag = f"sensopt_{example[:4]}"
+    directory = Path("pyvale-output") / tag
+    figure_files = tuple(
+        f"{tag}_fig{index:02d}_{figure}.png"
+        for index, figure in enumerate(figures, start=1)
+    )
+    run_example(
+        f"sensopt/{example}.py",
+        tuple(str(directory / name) for name in (*figure_files, *outputs)),
+    )

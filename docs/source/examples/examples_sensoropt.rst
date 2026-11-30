@@ -1,18 +1,17 @@
 Sensor Optimisation
 ===================
 
-Start with a complete temperature sensor design, then change the search
-method, constraints, acquisition settings and uncertainty model. The final
-two tutorials use the same 3D thermo-mechanical monoblock.
+Start with a 3D thermo-mechanical monoblock quickstart, then work through
+placement, installation limits, acquisition settings and uncertainty.
 
 .. toctree::
    :maxdepth: 1
 
    sensopt/ex00_quickstart
-   sensopt/ex01_count_and_refinement
-   sensopt/ex02_installation_limits
-   sensopt/ex03_transient_sampling
-   sensopt/ex04_gauge_orientation
-   sensopt/ex05_sampled_physics
-   sensopt/ex06_monoblock_layout
+   sensopt/ex01_greedy_placement
+   sensopt/ex02_layout_refinement
+   sensopt/ex03_installation_limits
+   sensopt/ex04_transient_sampling
+   sensopt/ex05_gauge_orientation
+   sensopt/ex06_sampled_physics
    sensopt/ex07_robust_monoblock

@@ -17,15 +17,15 @@ from typing import cast
 
 import numpy as np
 import numpy.typing as npt
+from sensopt.reference_cases.dual_blob import (
+    build_dual_blob_case,
+    save_dual_blob_layout,
+)
 
 import pyvale.dataio as io
 import pyvale.geomops as geom
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
-from pyvale.examples.sensopt.dual_blob import (
-    build_dual_blob_case,
-    save_dual_blob_layout,
-)
 from pyvale.verif.analyticsimdatafactory import scalar_linear_2d
 
 

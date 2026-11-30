@@ -15,12 +15,12 @@ from typing import cast
 import matplotlib.pyplot as plt
 import numpy as np
 import numpy.typing as npt
+from sensopt.reference_cases.thermal_pulse import build_thermal_pulse
 
 import pyvale.dataio as io
 import pyvale.geomops as geom
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
-from pyvale.examples.sensopt.thermal_pulse import build_thermal_pulse
 
 # %%
 # 1. Install a sensor at the centre of the heated region

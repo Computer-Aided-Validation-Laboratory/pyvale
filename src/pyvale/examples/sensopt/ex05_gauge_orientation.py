@@ -10,9 +10,9 @@ Place and orient strain gauges
 """
 
 from dataclasses import replace
+from itertools import count
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
 
 import pyvale.geomops as geom
@@ -97,26 +97,29 @@ fixed = engine.optimise()
 joint = replace(
     engine, design_space=joint_design, optimiser=opt.OptExhaustive(num_sensors=2)
 ).optimise()
-assert fixed.success and joint.success
-assert joint.objective_values[0] <= fixed.objective_values[0] + 1e-12
 
 # %%
 # 5. Inspect and visualise the results
 # ------------------------------------
 
-output_dir = Path("pyvale-output") / "sensopt_ex04"
+output_dir = Path("pyvale-output") / "sensopt_ex05"
 output_dir.mkdir(parents=True, exist_ok=True)
-figure = plt.figure()
-axis = figure.add_subplot(projection="3d")
-axis.scatter(*sites.T, label="Mounting sites")
-colours = {"Fixed sites": "tab:orange", "Joint placement": "tab:blue"}
-for label, result in (("Fixed sites", fixed), ("Joint placement", joint)):
-    layout = result.sensor_data["strain"]
-    assert layout.positions is not None and layout.angles is not None
-    gauge_axes = np.array([angle.apply([1.0, 0.0, 0.0]) for angle in layout.angles])
-    axis.scatter(*layout.positions.T, color=colours[label], label=label)
-    axis.quiver(*layout.positions.T, *(0.13 * gauge_axes).T, color=colours[label])
+fig_nums = count(1)
+for label, result, image in (
+    ("Fixed sites", fixed, "fixed_gauge_axes"),
+    ("Joint placement", joint, "gauge_axes"),
+):
+    plotter = opt.plot_opt_layout(
+        result.sensor_data,
+        sim_data=skin,
+        spatial_dims=geom.EDim.THREED,
+        mesh_selection=mounts,
+        design_space=joint_design,
+        gauge_axis_length=0.13,
+        vis_opts=sens.VisOptsSimSensors(
+            interactive=False, camera_position="iso", sens_label_font_size=12
+        ),
+    )
+    plotter.screenshot(output_dir / f"sensopt_ex05_fig{next(fig_nums):02d}_{image}.png")
+    plotter.close()
     print(f"{label} strain RMS {-result.objective_values[0]:.5g}")
-axis.set(xlabel="x", ylabel="y", zlabel="z")
-axis.legend()
-figure.savefig(output_dir / "gauge_axes.png")

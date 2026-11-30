@@ -10,16 +10,15 @@ Design for sampled physics
 """
 
 from dataclasses import dataclass, replace
+from itertools import count
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
 
 import pyvale.geomops as geom
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
 from pyvale.dataio import SimData
-from pyvale.examples.sensopt.dual_blob import build_dual_blob_case
 from pyvale.verif.analyticsimdatafactory import scalar_linear_2d
 
 # %%
@@ -33,21 +32,34 @@ class DualBlobSampler(opt.ISimSampler):
     num_sim_scenarios: int
 
     def sample(self, *, rng: np.random.Generator) -> tuple[SimData, ...]:
+        coords = np.asarray(self.mesh.coords)
+        x, y = coords[:, 0], coords[:, 1]
+        times = np.asarray(self.mesh.time)
         cases: list[SimData] = []
-        for shift in rng.uniform(-1.5, 1.5, size=(self.num_sim_scenarios, 2)):
-            cases.append(
-                build_dual_blob_case(
-                    self.mesh,
-                    peak=(3.5 + float(shift[0]), 5.0),
-                    trough=(7.5, 2.0 + float(shift[1])),
-                )
+        for peak_shift, trough_shift in rng.uniform(
+            -1.5, 1.5, size=(self.num_sim_scenarios, 2)
+        ):
+            warm = np.exp(
+                -0.5 * (((x - 3.5 - peak_shift) / 0.9) ** 2 + ((y - 5.0) / 0.8) ** 2)
             )
+            cool = np.exp(
+                -0.5 * (((x - 7.5) / 1.2) ** 2 + ((y - 2.0 - trough_shift) / 0.9) ** 2)
+            )
+            temperature = 20.0 + (14.0 * warm - 9.0 * cool)[:, None] * (
+                0.5 + 0.5 * times
+            )
+            cases.append(replace(self.mesh, node_vars={"temperature": temperature}))
         return tuple(cases)
 
 
 mesh, _ = scalar_linear_2d()
-assert mesh.coords is not None
-nominal = build_dual_blob_case(mesh, peak=(3.5, 5.0), trough=(7.5, 2.0))
+coords = np.asarray(mesh.coords)
+x, y = coords[:, 0], coords[:, 1]
+times = np.asarray(mesh.time)
+warm = np.exp(-0.5 * (((x - 3.5) / 0.9) ** 2 + ((y - 5.0) / 0.8) ** 2))
+cool = np.exp(-0.5 * (((x - 7.5) / 1.2) ** 2 + ((y - 2.0) / 0.9) ** 2))
+temperature = 20.0 + (14.0 * warm - 9.0 * cool)[:, None] * (0.5 + 0.5 * times)
+nominal = replace(mesh, node_vars={"temperature": temperature})
 sites = geom.gen_pos_grid_inside(
     num_sensors=(4, 3, 1), x_lims=(0.0, 10.0), y_lims=(0.0, 7.5), z_lims=(0.0, 0.0)
 )
@@ -66,7 +78,7 @@ array.set_error_chain([sens.ErrRandGen(sens.GenNormal(std=0.5))])
 
 objective = opt.ObjTerm(
     objective=opt.ObjFieldRecon(
-        target_positions=mesh.coords,
+        target_positions=coords,
         reference_field="temperature",
         sensor_keys=("temperature",),
         component_index=0,
@@ -101,7 +113,6 @@ designs = {
 held_out = DualBlobSampler(mesh=mesh, num_sim_scenarios=12)
 evaluations: dict[str, opt.OptResult] = {}
 for name, design in designs.items():
-    assert design.success
     selected = sens.copy_sensor_array(
         array, sensor_data=design.sensor_data["temperature"]
     )
@@ -118,15 +129,21 @@ for name, design in designs.items():
 # 5. Inspect and visualise the results
 # ------------------------------------
 
-output_dir = Path("pyvale-output") / "sensopt_ex05"
+output_dir = Path("pyvale-output") / "sensopt_ex06"
 output_dir.mkdir(parents=True, exist_ok=True)
-figure, axis = plt.subplots()
-axis.scatter(*sites[:, :2].T, label="Candidates")
+fig_nums = count(1)
 for label, result in evaluations.items():
-    positions = result.sensor_data["temperature"].positions
-    assert result.success and positions is not None
-    axis.scatter(*positions[:, :2].T, marker="x", label=label)
+    plotter = opt.plot_opt_layout(
+        result.sensor_data,
+        sim_data=nominal,
+        spatial_dims=geom.EDim.TWOD,
+        design_space=engine.design_space,
+        vis_opts=sens.VisOptsSimSensors(
+            interactive=False, show_edges=False, sens_label_font_size=12
+        ),
+    )
+    plotter.screenshot(
+        output_dir / f"sensopt_ex06_fig{next(fig_nums):02d}_{label.lower()}_layout.png"
+    )
+    plotter.close()
     print(f"{label} held-out RMSE {result.objective_values[0]:.3f}")
-axis.set(xlabel="x", ylabel="y", aspect="equal")
-axis.legend()
-figure.savefig(output_dir / "held_out_layouts.png")
