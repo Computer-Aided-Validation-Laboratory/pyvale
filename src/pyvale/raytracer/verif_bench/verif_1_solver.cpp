@@ -1,3 +1,43 @@
+// ================================================================================
+// pyvale: the python validation engine
+// License: MIT
+// Copyright (C) 2025 The Computer Aided Validation Team
+// ================================================================================
+//
+// Verification case 1: Newton inverse-mapping accuracy.
+//
+// This is a self-contained C++ run file for checking the extracted Newton
+// intersection kernels on various element geometries. For each
+// case and frame it builds a structured grid of rays through one element,
+// records the true parametric coordinates used to create each ray, then calls
+// intersect_tri6(), intersect_quad8() or intersect_quad9() and compares the
+// recovered (xi, eta) with the truth. It also reprojects each recovered hit
+// and reports ray-direction, ray-distance, and parametric errors.
+//
+// Five distortions are covered for each of TRI6, QUAD8 and QUAD9:
+//
+//   * bulge, tan, stretch, shear and rot.
+//
+// Per-sample results are written under ``verif/verif_1`` as::
+//
+//   a_distort_<case>_<element>/solver_stats_frame<N>.csv
+//       per-sample truth, recovered coordinates and error metrics
+//   a_distort_<case>_<element>/frame_<N>_field0.csv/.bmp
+//       recovered xi field map
+//   a_distort_<case>_<element>/frame_<N>_field1.csv/.bmp
+//       recovered eta field map
+//
+// The corresponding paper tables and figures are produced by
+// ``paper_verif_1.py``.
+//
+// Build (run from ``verif_bench/``):
+//     g++ -std=c++20 -O2 -fopenmp -o verif_1_solver
+//         verif_1_solver.cpp cpp/rtrayintersection_extracted.cpp
+//
+// Run (run from ``verif_bench/``):
+//   ./verif_1_solver
+// ================================================================================
+
 #include <iostream>
 #include <limits>
 #include <array>

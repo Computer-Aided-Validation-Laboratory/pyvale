@@ -29,7 +29,7 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 import pyvale.data as dataset
-from pyvale.sensorsim.imagetools import ImageTools
+from pyvale.render import image_grayscale, image_load
 from pyvale.raytracer.rtblender import BlenderUnwrapper
 from pyvale.raytracer.rtcamera import Camera
 from pyvale.raytracer.rtmain import render_scene
@@ -60,10 +60,9 @@ from pyvale.raytracer.rtscene import Scene
 # both a tetra10 volume and its tri6 boundary. ``any_mesh_to_rtmesh`` could
 # read the ``.msh`` file directly, but it would write a ``temp.vtk`` file next
 # to the packaged mesh on every call. Extracting the quadratic surface
-# explicitly keeps the data package clean and makes the VTK reusable for all
-# of the bunnies below. The bunny's "up"
-# direction is +Z in the source file, whereas the Feebee uses +Y as up, hence
-# the -90 degree tip about X below.
+# explicitly makes the VTK reusable for all of the bunnies below. 
+# The bunny's "up" direction is +Z in the source file, whereas the Feebee uses +Y as up, 
+# hence the -90 degree tip about X below.
 
 bunny_gmsh_path = dataset.bunny_msh_path()
 if not bunny_gmsh_path.is_file():
@@ -137,7 +136,7 @@ def load_upright_bunny(position,
 
 image_width = 640
 image_height = 400
-speckle_img = ImageTools.load_image_greyscale(dataset.dic_pattern_5mpx_path())
+speckle_img = image_grayscale(image_load(dataset.dic_pattern_5mpx_path()))
 
 speckle_bunny = load_upright_bunny(
     position=np.array([0.0, 0.0, -1.5]),

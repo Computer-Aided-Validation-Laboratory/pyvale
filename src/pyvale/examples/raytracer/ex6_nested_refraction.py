@@ -19,6 +19,8 @@ dielectric boundaries:
 
 This example models a glass container filled with tinted liquid
 and a speckled mechanical specimen immersed at its centre.
+We are simulating complex lighting effects in this examples, so render time should increase
+compare with the previous examples.
 """
 
 from pathlib import Path
@@ -27,7 +29,7 @@ from scipy.spatial.transform import Rotation
 
 import pyvale.data as dataset
 from pyvale.data import EElemTest
-from pyvale.sensorsim.imagetools import ImageTools
+from pyvale.render import image_grayscale, image_load
 from pyvale.raytracer.rtblender import BlenderUnwrapper
 from pyvale.raytracer.rtcamera import Camera
 from pyvale.raytracer.rtmain import render_scene
@@ -122,7 +124,7 @@ inner_water.set_surface(
 # Immersed textured specimen
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-speckle_img = ImageTools.load_image_greyscale(dataset.dic_pattern_5mpx_path())
+speckle_img = image_grayscale(image_load(dataset.dic_pattern_5mpx_path()))
 plate_mesh = simdata_to_rtmesh(
     dataset.render_mechanical_3d_path(),
     target_size=0.28,
@@ -160,7 +162,7 @@ render_scene(
     image_height=image_height,
     image_width=image_width,
     scene=scene,
-    antialiasing_samples=12,
+    antialiasing_samples=16,
     out_directory_path=out_dir,
     render_type=RenderType.STATIC,
     texture_sampler=TextureSampler.BSPLINE,

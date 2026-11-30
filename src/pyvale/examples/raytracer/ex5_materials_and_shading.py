@@ -195,7 +195,7 @@ render_scene(
     image_height=image_height,
     image_width=image_width,
     scene=scene,
-    antialiasing_samples=12,
+    antialiasing_samples=16,
     out_directory_path=out_dir,
     render_type=RenderType.STATIC,
     shading_type=ShadingType.BLENDED,

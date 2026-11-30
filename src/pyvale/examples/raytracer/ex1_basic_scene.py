@@ -61,7 +61,7 @@ image_width = 640
 aspect_ratio = 16.0 / 9.0
 image_height = int(image_width / aspect_ratio)
 
-camera_center = np.array([0.0, 0.0, 0.41])
+camera_center = np.array([0.0, 0.0, 0.0])
 camera_target = np.array([0.0, 0.0, -1.0])
 vertical_fov_deg = 20.0
 

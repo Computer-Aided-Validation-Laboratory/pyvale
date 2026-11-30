@@ -25,7 +25,12 @@ from copy import deepcopy
 
 import pyvale.mooseherder as mh
 import pyvale.sensorsim as sens
-from pyvale.sensorsim import RenderMesh, EDim, simdata_to_pyvista_interp, extract_surf_mesh
+from pyvale.dataio.simdata import SimData
+from pyvale.sensorsim.enums import EDim
+from pyvale.sensorsim.fieldconverter import (
+    extract_surf_mesh,
+    simdata_to_pyvista_interp,
+)
 from pyvale.raytracer.rtcamera import Camera
 from pyvale.raytracer.rtpresets import Material
 from pyvale.raytracer.rtuvalign import get_transformed_uvs, UVAlignmentInteractor
@@ -37,6 +42,26 @@ from pyvale.raytracer.rtuvalign import get_transformed_uvs, UVAlignmentInteracto
 COORDS_PER_NODE = 3
 RGB_VALS = 3
 FEATURE_ANGLE = 60.0 # For calculating surface normals; edges sharper than this will not be smoothed
+
+
+@dataclass(slots=True)
+class RenderMesh:
+    """Surface mesh data handed to the raytracer by the SimData pipeline.
+    This is a replacement for the old sensorsim.RenderMesh."""
+
+    coords: np.ndarray
+    connectivity: np.ndarray
+    fields_render: np.ndarray
+    fields_disp: np.ndarray | None = None
+    node_count: int = field(init=False)
+    elem_count: int = field(init=False)
+    nodes_per_elem: int = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.node_count = self.coords.shape[0]
+        self.elem_count = self.connectivity.shape[0]
+        self.nodes_per_elem = self.connectivity.shape[1]
+
 
 # Axes for orienting/resizing the meshes
 class Axis(IntEnum):
@@ -1901,7 +1926,7 @@ def create_rtmesh(rtmesh: RTMesh,
 
     return rtmesh
 
-def create_render_mesh_higher_order(sim_data: mh.SimData,
+def create_render_mesh_higher_order(sim_data: SimData,
                        field_render_keys: tuple[str,...],
                        sim_spat_dim: EDim,
                        field_disp_keys: tuple[str,...] | None = None) -> tuple[RenderMesh, pv.UnstructuredGrid]:
@@ -1912,7 +1937,7 @@ def create_render_mesh_higher_order(sim_data: mh.SimData,
 
     Parameters:
     -----------
-    sim_data: mh.SimData
+    sim_data: SimData
         The SimData object to create the RenderMesh from.
     field_render_keys: tuple[str,...]
         The keys of the fields to render.
@@ -1973,9 +1998,7 @@ def create_render_mesh_higher_order(sim_data: mh.SimData,
     return RenderMesh(coords=coords_world,
                       connectivity=connectivity,
                       fields_render=fields_render_by_node,
-                      fields_disp=field_disp_by_node,
-                      pos_world=None, # We set these to none because RTMesh has its own workflow that positions meshes a bit more intuitively in the scene
-                      rot_world=None), pv_grid
+                      fields_disp=field_disp_by_node), pv_grid
 
 def simdata_to_rtmesh(source, # Path OR SimData; left unspecified because for that we need to import SimData and in new pyvale this is dataio, which has parts that don't always agree with the below pipeline, so left unhinted for now  
                     field_components: tuple = ("disp_x", "disp_y", "disp_z"),

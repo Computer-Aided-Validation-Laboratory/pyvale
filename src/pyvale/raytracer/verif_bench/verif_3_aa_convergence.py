@@ -46,7 +46,7 @@ from pyvale.raytracer.rtmain import (
 )
 from pyvale.raytracer.rtmesh import *
 from pyvale.raytracer.rtscene import Scene
-from pyvale.sensorsim.imagetools import ImageTools
+from pyvale.render import image_grayscale, image_load
 
 import pyvale.sensorsim as sens
 
@@ -473,7 +473,7 @@ def main() -> int:
     print(f"Renderer pinned to {args.threads} OpenMP thread(s)")
 
     print("Loading speckle texture...")
-    texture = ImageTools.load_image_greyscale(TEXTURE_PATH)
+    texture = image_grayscale(image_load(TEXTURE_PATH))
 
     resolution_map = dict(RESOLUTION_CASES)
     summary_rows: list[dict] = []
