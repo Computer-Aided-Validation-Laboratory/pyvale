@@ -162,6 +162,7 @@ sphinx_gallery_conf = {
         '../../src/pyvale/examples/vfm',
         '../../src/pyvale/examples/validation',
         '../../src/pyvale/examples/extsensorsim',
+        '../../src/pyvale/examples/sensopt',
         '../../src/pyvale/examples/mooseherder',
         '../../src/pyvale/examples/dataio',
     ],
@@ -174,6 +175,7 @@ sphinx_gallery_conf = {
         'examples/vfm',
         'examples/validation',
         'examples/extsensorsim',
+        'examples/sensopt',
         'examples/mooseherder',
         'examples/dataio',
     ],
@@ -182,7 +184,8 @@ sphinx_gallery_conf = {
     # Private helper modules support examples but are not gallery tutorials.
     'ignore_pattern': (
         r'(?:^|/)(?:__init__|_blender_example_tools|_riley_demo_tools|'
-        r'_synthetic_dic_experiment|synthetic_rectangular_tensile|tools)\.py$'
+        r'_synthetic_dic_experiment|synthetic_rectangular_tensile|tools|'
+        r'_monoblock|dual_blob|thermal_pulse)\.py$'
     ),
     # Specify that examples should be ordered according to filename
     'within_subsection_order': 'FileNameSortKey',

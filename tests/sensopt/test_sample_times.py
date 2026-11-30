@@ -136,8 +136,8 @@ def test_joint_search_against_independent_position_times_product() -> None:
 
 def test_transient_examples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
-    peak = runpy.run_module(
-        "pyvale.examples.sensopt.ex10_peak_sample_times",
+    peak = runpy.run_path(
+        str(Path(__file__).with_name("reference_cases") / "ex10_peak_sample_times.py"),
         init_globals={"SENSOROPT_PROGRESS": False},
     )
     for result in peak["results"].values():
@@ -148,8 +148,8 @@ def test_transient_examples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         assert len(selected.sample_times) == 3
         assert np.any(np.isclose(selected.sample_times, 0.45))
     assert (peak["output_path"] / "peak_samples.png").stat().st_size > 0
-    joint = runpy.run_module(
-        "pyvale.examples.sensopt.ex11_joint_pulse_recon",
+    joint = runpy.run_path(
+        str(Path(__file__).with_name("reference_cases") / "ex11_joint_pulse_recon.py"),
         init_globals={"SENSOROPT_PROGRESS": False},
     )
     assert joint["result"].success

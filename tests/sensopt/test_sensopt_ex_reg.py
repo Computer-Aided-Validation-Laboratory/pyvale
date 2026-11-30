@@ -84,8 +84,8 @@ def test_placement_examples_match_reference(
     stop_condition: opt.EOptStopCond,
     iterations: int,
 ) -> None:
-    namespace = runpy.run_module(
-        f"pyvale.examples.sensopt.{example}",
+    namespace = runpy.run_path(
+        str(Path(__file__).with_name("reference_cases") / f"{example}.py"),
         init_globals={"SENSOROPT_PROGRESS": False},
     )
     result = namespace["result"]
@@ -123,8 +123,11 @@ def test_placement_examples_match_reference(
 def test_exchange_example_matches_enumerated_optimum(
     prepare_example_output: Path,
 ) -> None:
-    namespace = runpy.run_module(
-        "pyvale.examples.sensopt.ex04_fixed_count_refinement",
+    namespace = runpy.run_path(
+        str(
+            Path(__file__).with_name("reference_cases")
+            / "ex04_fixed_count_refinement.py"
+        ),
         init_globals={"SENSOROPT_PROGRESS": False},
     )
     exchange = namespace["exchange"]
@@ -190,8 +193,8 @@ def test_plate_exclusion_compares_signal_and_reconstruction(
     prepare_example_output: Path,
 ) -> None:
     example = "ex07_plate_site_constraints"
-    namespace = runpy.run_module(
-        f"pyvale.examples.sensopt.{example}",
+    namespace = runpy.run_path(
+        str(Path(__file__).with_name("reference_cases") / f"{example}.py"),
         init_globals={"SENSOROPT_PROGRESS": False},
     )
     results = namespace["results"]
@@ -269,8 +272,8 @@ def test_joint_placement_examples(
     expected_score: float,
     expected_stop: opt.EOptStopCond,
 ) -> None:
-    namespace = runpy.run_module(
-        f"pyvale.examples.sensopt.{example}",
+    namespace = runpy.run_path(
+        str(Path(__file__).with_name("reference_cases") / f"{example}.py"),
         init_globals={"SENSOROPT_PROGRESS": False},
     )
     result = namespace["result"]

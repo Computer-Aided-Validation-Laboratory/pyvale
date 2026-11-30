@@ -195,8 +195,11 @@ def test_library_sampler_supports_weights_and_replacement(
 
 def test_dual_blob_examples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
-    discrete = runpy.run_module(
-        "pyvale.examples.sensopt.ex08_discrete_sim_scenarios",
+    discrete = runpy.run_path(
+        str(
+            Path(__file__).with_name("reference_cases")
+            / "ex08_discrete_sim_scenarios.py"
+        ),
         init_globals={"SENSOROPT_PROGRESS": False},
     )
     results = discrete["results"]
@@ -238,8 +241,11 @@ def test_dual_blob_examples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert len(np.unique(positions, axis=0)) == 3
     for key in quality_results:
         assert (discrete["output_path"] / f"{key}.png").stat().st_size > 0
-    sampled = runpy.run_module(
-        "pyvale.examples.sensopt.ex09_sampled_sim_scenarios",
+    sampled = runpy.run_path(
+        str(
+            Path(__file__).with_name("reference_cases")
+            / "ex09_sampled_sim_scenarios.py"
+        ),
         init_globals={"SENSOROPT_PROGRESS": False},
     )
     assert set(sampled["validation_scores"]) == {"nested", "paired"}

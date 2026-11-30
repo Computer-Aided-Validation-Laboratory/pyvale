@@ -132,8 +132,10 @@ def test_strain_gauge_angle_example(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    example = runpy.run_module(
-        "pyvale.examples.sensopt.ex12_strain_gauge_angles",
+    example = runpy.run_path(
+        str(
+            Path(__file__).with_name("reference_cases") / "ex12_strain_gauge_angles.py"
+        ),
         init_globals={"SENSOROPT_PROGRESS": False},
     )
     assert "[SensorOpt]" not in capsys.readouterr().out
