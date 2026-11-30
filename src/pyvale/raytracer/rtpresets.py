@@ -25,7 +25,7 @@ class Material:
         The refractive index of the material. Defaults to None.
     """
     color: np.ndarray = field(default_factory= lambda: np.array([1.0,1.0,1.0]))
-    RI: float | None = field(default_factory=None)
+    RI: float | None = None
 
 # Data sources:
 # [1] https://physicallybased.info
