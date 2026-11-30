@@ -97,6 +97,7 @@ def test_automatic_reference_modes(
         component_index=0,
     )
     result = opt.SensorOptEngine(
+        progress=False,
         sensor_arrays={"temperature": array},
         design_space=design,
         sim_scenarios=cases,
@@ -142,6 +143,7 @@ def test_physics_is_sampled_once_per_search_and_seed_is_repeatable(
     array.set_error_chain([sens.ErrRandGen(sens.GenNormal(std=1.0, seed=99))])
     assert plate.coords is not None
     engine = opt.SensorOptEngine(
+        progress=False,
         sensor_arrays={"temperature": array},
         design_space=design,
         sim_scenarios=sampler,
@@ -201,7 +203,10 @@ def test_library_sampler_supports_weights_and_replacement(
 
 def test_dual_blob_examples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
-    discrete = runpy.run_module("pyvale.examples.sensopt.ex08_discrete_sim_scenarios")
+    discrete = runpy.run_module(
+        "pyvale.examples.sensopt.ex08_discrete_sim_scenarios",
+        init_globals={"SENSOROPT_PROGRESS": False},
+    )
     results = discrete["results"]
     assert all(result.success for result in results.values())
     np.testing.assert_allclose(
@@ -241,7 +246,10 @@ def test_dual_blob_examples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert len(np.unique(positions, axis=0)) == 3
     for key in quality_results:
         assert (discrete["output_path"] / f"{key}.png").stat().st_size > 0
-    sampled = runpy.run_module("pyvale.examples.sensopt.ex09_sampled_sim_scenarios")
+    sampled = runpy.run_module(
+        "pyvale.examples.sensopt.ex09_sampled_sim_scenarios",
+        init_globals={"SENSOROPT_PROGRESS": False},
+    )
     assert set(sampled["validation_scores"]) == set(opt.ESampling)
     np.testing.assert_allclose(
         [sampled["validation_scores"][mode] for mode in opt.ESampling],
@@ -264,6 +272,7 @@ def test_candidate_measurement_streams_survive_reordered_site_evaluation() -> No
     array = sens.SensorsPoint(sens.SensorData(positions=sites[:1]), field)
     array.set_error_chain([sens.ErrRandGen(sens.GenNormal(seed=1))])
     engine = opt.SensorOptEngine(
+        progress=False,
         sensor_arrays={"temperature": array},
         design_space=opt.DesignSpace(
             positions={"temperature": sites},
@@ -339,6 +348,7 @@ def test_parallel_candidate_batches_preserve_history_and_ties(
     sites = np.array([[1., 1., 0.], [2., 2., 0.], [3., 3., 0.], [4., 4., 0.]])
     array = sens.SensorsPoint(sens.SensorData(positions=sites[:2]), field)
     engine = opt.SensorOptEngine(
+        progress=False,
         sensor_arrays={"temperature": array},
         design_space=opt.DesignSpace(
             positions={"temperature": sites},

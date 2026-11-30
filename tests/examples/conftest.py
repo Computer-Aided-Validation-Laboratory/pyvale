@@ -106,6 +106,7 @@ def run_example() -> Generator[Callable[..., Path], None, None]:
 
             environment = os.environ.copy()
             environment["MPLBACKEND"] = "Agg"
+            environment["PYVALE_EXAMPLE_PROGRESS"] = "0"
             environment["PYVISTA_OFF_SCREEN"] = "true"
             environment["QT_QPA_PLATFORM"] = "offscreen"
             environment["PYTHONPATH"] = os.pathsep.join(

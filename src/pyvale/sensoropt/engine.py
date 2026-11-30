@@ -12,6 +12,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from hashlib import blake2b
 from itertools import product
+from math import prod
 from multiprocessing.pool import Pool
 
 import numpy as np
@@ -20,6 +21,7 @@ from scipy.spatial.transform import Rotation
 
 from pyvale.dataio.simdata import SimData
 from pyvale.geomops import EDim
+from pyvale.sensoropt._progress import _OptProgress
 from pyvale.sensoropt.constraintout import ConstrainObjVal
 from pyvale.sensoropt.designspace import DesignSpace, EDesignAxis, IConstrainOut
 from pyvale.sensoropt.evalstrat import ESampling, ISimSampler
@@ -104,6 +106,7 @@ class SensorOptEngine:
     each restart separately. Sensors can select orientations independently.
     Set workers to evaluate equal batches of candidate layouts in parallel.
     Arrays, output constraints and objectives used by workers must be picklable.
+    Set progress=False to silence console status.
     """
 
     sensor_arrays: Mapping[str, ISensorArray]
@@ -116,16 +119,32 @@ class SensorOptEngine:
     sampling: ESampling = ESampling.NESTED
     history_stride: int | None = None
     workers: int | None = None
+    progress: bool = True
 
     def optimise(self) -> OptResult:
         """Search the configured design space without mutating any supplied array."""
         _validate_workers(self.workers)
+        status = _OptProgress(self.optimiser, self.workers) if self.progress else None
         if self.workers is None or self.workers == 1:
-            return self._optimise(None)
-        with Pool(int(self.workers)) as pool:
-            return self._optimise(pool)
+            result = self._optimise(None, status)
+        else:
+            with Pool(int(self.workers)) as pool:
+                result = self._optimise(pool, status)
+        if status is not None:
+            sensor_count = sum(
+                len(data.positions)
+                for data in result.sensor_data.values()
+                if data.positions is not None
+            )
+            cost = (
+                float(result.objective_values[0])
+                if result.objective_values.size
+                else None
+            )
+            status.finish(result.stop_condition, sensor_count, cost)
+        return result
 
-    def _optimise(self, pool: Pool | None) -> OptResult:
+    def _optimise(self, pool: Pool | None, status: _OptProgress | None) -> OptResult:
         if not self.sensor_arrays:
             raise ValueError("Supply at least one sensor array.")
         if self.history_stride is not None and not _is_integer(
@@ -445,11 +464,15 @@ class SensorOptEngine:
                 initial_candidates = tuple(installed_candidates)
 
             def record_step(iteration: int, layout: ScoredLayout | None) -> None:
-                assert recorder is not None
+                sensor_count = None if layout is None else len(layout.sites)
+                if status is not None:
+                    status.record_step(iteration, sensor_count)
+                if recorder is None:
+                    return
                 step = recorder.record_step(
                     iteration,
                     None if layout is None else layout.objective,
-                    None if layout is None else len(layout.sites),
+                    sensor_count,
                     () if layout is None else layout.term_values,
                 )
                 if layout is not None and layout.history_step is None:
@@ -483,7 +506,7 @@ class SensorOptEngine:
                 previous_candidates.clear()
                 previous_candidates.update(current)
 
-            observe = None if recorder is None else record_step
+            observe = None if recorder is None and status is None else record_step
 
             def decode_layout(layout: Layout) -> dict[str, SensorData]:
                 by_array: dict[str, list[int]] = {}
@@ -567,6 +590,8 @@ class SensorOptEngine:
                 candidate: tuple[Layout, dict[str, SensorData]] | None,
                 score: ScoredLayout | None,
             ) -> None:
+                if status is not None and score is not None:
+                    status.record_score(score.objective)
                 if recorder is None:
                     return
                 recorder.num_considered += 1
@@ -596,6 +621,8 @@ class SensorOptEngine:
             total_starts = 0
             rng = np.random.default_rng(search_sequence)
             for search in optimiser.search(problem, rng=rng):
+                if status is not None:
+                    status.finish_run()
                 total_iterations += search.num_iterations
                 total_starts += search.num_start_layouts
                 if search.layout is None:
@@ -665,7 +692,11 @@ class SensorOptEngine:
         num_iterations = 0
         num_start_layouts = 0
 
-        for schedules in product(*time_domains.values()):
+        if status is not None:
+            status.num_schedules = prod(map(len, time_domains.values()))
+        for schedule_index, schedules in enumerate(
+            product(*time_domains.values()), start=1
+        ):
             chosen_times = dict(zip(time_domains, schedules, strict=True))
             scheduled_data = {
                 key: replace(
@@ -730,6 +761,8 @@ class SensorOptEngine:
 
                 output_constraints.append(constraint)
 
+            if status is not None:
+                status.begin_schedule(schedule_index)
             candidate, run_index = search_configuration(
                 scheduled_data, resolved, tuple(output_constraints), chosen_times
             )

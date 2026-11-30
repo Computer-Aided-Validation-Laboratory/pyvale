@@ -16,6 +16,7 @@ basic sensor simulation examples to understand how the underlying engine works
 as well as the sensor simulation workflow.
 """
 
+import os
 import time
 from pathlib import Path
 
@@ -167,10 +168,13 @@ sensor_arrays: dict[str,sens.ISensorArray] = {
 
 exp_save_keys = sens.ExpSimSaveKeys(pert_sens_times=None)
 
-exp_sim = sens.ExperimentSimulator(sim_data_dict,
-                                   sensor_arrays,
-                                   workers=4,
-                                   exp_save_keys=exp_save_keys)
+exp_sim = sens.ExperimentSimulator(
+    sim_data_dict,
+    sensor_arrays,
+    workers=4,
+    exp_save_keys=exp_save_keys,
+    progress=os.getenv("PYVALE_EXAMPLE_PROGRESS") != "0",
+)
 
 start_exp: float = time.perf_counter()
 exp_data: dict[tuple[str,...],np.ndarray] = (

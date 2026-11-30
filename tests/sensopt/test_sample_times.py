@@ -71,6 +71,7 @@ def test_joint_search_against_independent_position_times_product() -> None:
         field=array_field,
     )
     engine = opt.SensorOptEngine(
+        progress=False,
         sensor_arrays={"temperature": array},
         design_space=opt.DesignSpace(
             positions={"temperature": sites},
@@ -138,7 +139,10 @@ def test_joint_search_against_independent_position_times_product() -> None:
 
 def test_transient_examples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.chdir(tmp_path)
-    peak = runpy.run_module("pyvale.examples.sensopt.ex10_peak_sample_times")
+    peak = runpy.run_module(
+        "pyvale.examples.sensopt.ex10_peak_sample_times",
+        init_globals={"SENSOROPT_PROGRESS": False},
+    )
     for result in peak["results"].values():
         assert result.success
         np.testing.assert_allclose(result.objective_values, [-38.0])
@@ -147,7 +151,10 @@ def test_transient_examples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         assert len(selected.sample_times) == 3
         assert np.any(np.isclose(selected.sample_times, 0.45))
     assert (peak["output_path"] / "peak_samples.png").stat().st_size > 0
-    joint = runpy.run_module("pyvale.examples.sensopt.ex11_joint_pulse_recon")
+    joint = runpy.run_module(
+        "pyvale.examples.sensopt.ex11_joint_pulse_recon",
+        init_globals={"SENSOROPT_PROGRESS": False},
+    )
     assert joint["result"].success
     assert len(joint["selected"].sample_times) == 5
     assert joint["selected"].positions.shape == (3, 3)

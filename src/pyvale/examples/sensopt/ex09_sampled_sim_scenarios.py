@@ -121,6 +121,7 @@ for sampling, (num_sim_scenarios, num_virtual_exps) in budgets.items():
         mesh=mesh, plate_lengths=plate_lengths, num_sim_scenarios=num_sim_scenarios
     )
     result: opt.OptResult = opt.SensorOptEngine(
+        progress=globals().get("SENSOROPT_PROGRESS", True),
         sensor_arrays={"temperature": array},
         design_space=design_space,
         sim_scenarios=sampler,
@@ -161,6 +162,7 @@ for sampling, result in results.items():
         site_lookup[tuple(position)] for position in positions
     )
     validation: opt.OptResult = opt.SensorOptEngine(
+        progress=globals().get("SENSOROPT_PROGRESS", True),
         sensor_arrays={"temperature": array},
         design_space=design_space,
         sim_scenarios=validation_sampler,

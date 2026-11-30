@@ -91,6 +91,7 @@ design_space: opt.DesignSpace = opt.DesignSpace(
 target_rmse: float = 1.25e-3  # 1250 microstrain
 optimiser: opt.OptGreedyForward = opt.OptGreedyForward(target_objective=target_rmse)
 engine: opt.SensorOptEngine = opt.SensorOptEngine(
+    progress=globals().get("SENSOROPT_PROGRESS", True),
     sensor_arrays=sensor_arrays,
     seed=seed,
     design_space=design_space,

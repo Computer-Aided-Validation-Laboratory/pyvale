@@ -60,6 +60,7 @@ schedule_sets: dict[str, tuple[npt.NDArray[np.float64], ...]] = {
 results: dict[str, opt.OptResult] = {}
 for name, schedules in schedule_sets.items():
     result = opt.SensorOptEngine(
+        progress=globals().get("SENSOROPT_PROGRESS", True),
         sensor_arrays={"temperature": array},
         design_space=opt.DesignSpace(sample_times={"temperature": schedules}),
         objectives=(opt.ObjSignalPeakAbs(sensor_keys=("temperature",)),),

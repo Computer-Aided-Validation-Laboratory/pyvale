@@ -103,6 +103,7 @@ optimiser: opt.OptGreedyForward = opt.OptGreedyForward(num_sensors=5)
 results: dict[str, opt.OptResult] = {}
 for name, objective in objectives.items():
     engine: opt.SensorOptEngine = opt.SensorOptEngine(
+        progress=globals().get("SENSOROPT_PROGRESS", True),
         sensor_arrays=sensor_arrays,
         seed=seed,
         design_space=design_space,

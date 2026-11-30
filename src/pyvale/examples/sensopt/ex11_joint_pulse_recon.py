@@ -60,6 +60,7 @@ recon: opt.ObjFieldRecon = opt.ObjFieldRecon(
     component_index=0,
 )
 result: opt.OptResult = opt.SensorOptEngine(
+    progress=globals().get("SENSOROPT_PROGRESS", True),
     sensor_arrays={"temperature": array},
     design_space=opt.DesignSpace(
         positions={"temperature": sites},

@@ -29,6 +29,7 @@ def build_engine() -> opt.SensorOptEngine:
     field = sens.FieldScalar(sampler, "temperature", geom.EDim.TWOD)
     array = sens.SensorsPoint(sens.SensorData(positions=sites[:2]), field)
     return opt.SensorOptEngine(
+        progress=False,
         sensor_arrays={"a": array},
         design_space=opt.DesignSpace(
             positions={"a": sites}, position_axes={"a": opt.EDesignAxis.DISC}

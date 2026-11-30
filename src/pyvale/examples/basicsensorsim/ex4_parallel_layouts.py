@@ -72,10 +72,12 @@ def main() -> None:
         flush=True,
     )
     serial = sens.ExperimentSimulator(
-        scenarios, {"temperature": array}, seed=42, exp_save_keys=save_keys
+        scenarios, {"temperature": array}, seed=42,
+        exp_save_keys=save_keys, progress=False
     )
     parallel = sens.ExperimentSimulator(
-        scenarios, {"temperature": array}, workers=4, seed=42, exp_save_keys=save_keys
+        scenarios, {"temperature": array}, workers=4, seed=42,
+        exp_save_keys=save_keys, progress=False
     )
     print("Running serial layout batches…", flush=True)
     started = perf_counter()

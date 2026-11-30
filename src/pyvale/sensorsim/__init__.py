@@ -46,6 +46,7 @@ from .sensorchannels import VecProjection as VecProjection
 from .sensorarray import copy_sensor_array as copy_sensor_array
 from .sensorspoint import *
 from .sensordata import *
+from .sensorlayoutio import load_sensor_layout, save_sensor_layout
 
 from .camera import *
 from .cameratools import *

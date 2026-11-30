@@ -78,6 +78,7 @@ joint_design: opt.DesignSpace = replace(
 )
 objective: opt.ObjSignalRMS = opt.ObjSignalRMS(sensor_keys=("strain",))
 engine: opt.SensorOptEngine = opt.SensorOptEngine(
+    progress=globals().get("SENSOROPT_PROGRESS", True),
     sensor_arrays={"strain": strain},
     design_space=fixed_design,
     objectives=(objective,),

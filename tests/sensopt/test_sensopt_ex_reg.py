@@ -86,7 +86,10 @@ def test_placement_examples_match_reference(
     stop_condition: opt.EOptStopCond,
     iterations: int,
 ) -> None:
-    namespace = runpy.run_module(f"pyvale.examples.sensopt.{example}")
+    namespace = runpy.run_module(
+        f"pyvale.examples.sensopt.{example}",
+        init_globals={"SENSOROPT_PROGRESS": False},
+    )
     result = namespace["result"]
     assert isinstance(result, opt.OptResult)
 
@@ -122,7 +125,10 @@ def test_placement_examples_match_reference(
 def test_exchange_example_matches_enumerated_optimum(
     prepare_example_output: Path,
 ) -> None:
-    namespace = runpy.run_module("pyvale.examples.sensopt.ex04_fixed_count_refinement")
+    namespace = runpy.run_module(
+        "pyvale.examples.sensopt.ex04_fixed_count_refinement",
+        init_globals={"SENSOROPT_PROGRESS": False},
+    )
     exchange = namespace["exchange"]
     exhaustive = namespace["exhaustive"]
     assert isinstance(exchange, opt.OptResult)
@@ -186,7 +192,10 @@ def test_plate_exclusion_compares_signal_and_reconstruction(
     prepare_example_output: Path,
 ) -> None:
     example = "ex07_plate_site_constraints"
-    namespace = runpy.run_module(f"pyvale.examples.sensopt.{example}")
+    namespace = runpy.run_module(
+        f"pyvale.examples.sensopt.{example}",
+        init_globals={"SENSOROPT_PROGRESS": False},
+    )
     results = namespace["results"]
     output_path = prepare_example_output / f"sensopt_{example}"
     if example == "ex05_temperature_sensor_mix":
@@ -262,7 +271,10 @@ def test_joint_placement_examples(
     expected_score: float,
     expected_stop: opt.EOptStopCond,
 ) -> None:
-    namespace = runpy.run_module(f"pyvale.examples.sensopt.{example}")
+    namespace = runpy.run_module(
+        f"pyvale.examples.sensopt.{example}",
+        init_globals={"SENSOROPT_PROGRESS": False},
+    )
     result = namespace["result"]
     assert isinstance(result, opt.OptResult)
     assert result.success
@@ -349,6 +361,7 @@ def test_random_start_tests_distinct_layouts_and_repeats_with_seed(
     sites = np.array([[0.25, 0.25, 0.0], [0.5, 0.5, 0.0], [0.75, 0.75, 0.0]])
     counter = CountStartLayouts()
     engine = opt.SensorOptEngine(
+        progress=False,
         sensor_arrays={"first": analytic_array, "second": analytic_array},
         design_space=opt.DesignSpace(
             positions={"first": sites, "second": sites},
@@ -377,6 +390,7 @@ def test_greedy_start_reports_infeasibility(
 ) -> None:
     sites = np.array([[0.25, 0.25, 0.0]])
     engine = opt.SensorOptEngine(
+        progress=False,
         sensor_arrays={"first": analytic_array, "second": analytic_array},
         design_space=opt.DesignSpace(
             positions={"first": sites, "second": sites},
@@ -412,6 +426,7 @@ def test_empty_score_is_used_only_when_all_term_arrays_are_empty(
 ) -> None:
     sites = np.array([[0.25, 0.25, 0.0]])
     result = opt.SensorOptEngine(
+        progress=False,
         sensor_arrays={"first": analytic_array, "second": analytic_array},
         design_space=opt.DesignSpace(
             positions={"first": sites, "second": sites},
@@ -442,6 +457,7 @@ def test_sensor_limit_returns_partial_layout(
 ) -> None:
     sites = np.array([[0.25, 0.25, 0.0], [0.5, 0.5, 0.0], [0.75, 0.75, 0.0]])
     result = opt.SensorOptEngine(
+        progress=False,
         sensor_arrays={"temperature": analytic_array},
         design_space=opt.DesignSpace(
             positions={"temperature": sites},
@@ -486,6 +502,7 @@ def test_weighted_objective_normalises_each_term_and_skips_zero_weights(
         )
     )
     result = opt.SensorOptEngine(
+        progress=False,
         sensor_arrays={"first": analytic_array, "second": analytic_array},
         design_space=opt.DesignSpace(
             positions={"first": sites, "second": sites},
@@ -587,6 +604,7 @@ def test_exhaustive_target_prefers_smallest_qualifying_layout(
 ) -> None:
     sites = np.array([[0.25, 0.25, 0.0], [0.5, 0.5, 0.0], [0.75, 0.75, 0.0]])
     result = opt.SensorOptEngine(
+        progress=False,
         sensor_arrays={"temperature": analytic_array},
         design_space=opt.DesignSpace(
             positions={"temperature": sites},
@@ -623,6 +641,7 @@ def test_output_constraints_request_histories_and_reject_cheaper_layout(
         ),
     )
     engine = opt.SensorOptEngine(
+        progress=False,
         sensor_arrays=arrays,
         design_space=design,
         objectives=(costs,),
@@ -675,6 +694,7 @@ def test_seeded_search_leaves_caller_array_and_rng_intact(
     nominal_positions = analytic_array.get_sensor_data().positions
     assert nominal_positions is not None
     engine = opt.SensorOptEngine(
+        progress=False,
         sensor_arrays={"temperature": analytic_array},
         design_space=opt.DesignSpace(
             positions={"temperature": nominal_positions},

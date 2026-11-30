@@ -91,6 +91,7 @@ def test_multistart_ranks_finished_layouts_and_tracks_winning_run() -> None:
         (2, 3): 1, (2, 4): 2, (3, 4): 3,
     })
     engine = opt.SensorOptEngine(
+        progress=False,
         sensor_arrays={"point": sens.SensorsPoint(data, field)},
         design_space=opt.DesignSpace(
             positions={"point": sites},
@@ -140,6 +141,7 @@ def test_seeded_multistart_stochastic_preserves_parallel_results() -> None:
     array = sens.SensorsPoint(sens.SensorData(positions=sites[:3]), field)
     array.set_error_chain([sens.ErrRandGen(sens.GenNormal())])
     engine = opt.SensorOptEngine(
+        progress=False,
         sensor_arrays={"point": array},
         design_space=opt.DesignSpace(
             positions={"point": sites},

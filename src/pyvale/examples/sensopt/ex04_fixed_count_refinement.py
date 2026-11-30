@@ -95,6 +95,7 @@ objective: opt.ObjFieldRecon = opt.ObjFieldRecon(
 # ---------------------------
 
 exchange: opt.OptResult = opt.SensorOptEngine(
+    progress=globals().get("SENSOROPT_PROGRESS", True),
     sensor_arrays=sensor_arrays,
     seed=seed,
     design_space=design_space,
@@ -104,6 +105,7 @@ exchange: opt.OptResult = opt.SensorOptEngine(
 ).optimise()
 
 exhaustive: opt.OptResult = opt.SensorOptEngine(
+    progress=globals().get("SENSOROPT_PROGRESS", True),
     sensor_arrays=sensor_arrays,
     seed=seed,
     design_space=design_space,
@@ -124,6 +126,7 @@ exhaustive_modes: dict[str, opt.OptExhaustive] = {
 exhaustive_results: dict[str, opt.OptResult] = {}
 for name, optimiser in exhaustive_modes.items():
     exhaustive_results[name] = opt.SensorOptEngine(
+        progress=globals().get("SENSOROPT_PROGRESS", True),
         sensor_arrays=sensor_arrays,
         seed=seed,
         design_space=design_space,
@@ -134,6 +137,7 @@ for name, optimiser in exhaustive_modes.items():
 # Use the same exhaustive search to isolate the effect of the error metric.
 max_error_objective = replace(objective, metric=opt.EErrMetric.MAX_ERR)
 exhaustive_max_error: opt.OptResult = opt.SensorOptEngine(
+    progress=globals().get("SENSOROPT_PROGRESS", True),
     sensor_arrays=sensor_arrays,
     seed=seed,
     design_space=design_space,

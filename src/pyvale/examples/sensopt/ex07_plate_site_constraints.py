@@ -110,6 +110,7 @@ results: dict[tuple[str, str], opt.OptResult] = {}
 for objective_name, (objective, num_sensors) in objectives.items():
     for design_name, space in design_spaces.items():
         result: opt.OptResult = opt.SensorOptEngine(
+            progress=globals().get("SENSOROPT_PROGRESS", True),
             sensor_arrays={"strain": strain},
             design_space=space,
             objectives=(objective,),

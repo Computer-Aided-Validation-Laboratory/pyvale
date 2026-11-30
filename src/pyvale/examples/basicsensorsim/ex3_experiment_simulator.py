@@ -12,6 +12,7 @@ physics simulations with different inputs allowing us to run a series of virtual
 experiments and analyse the results.
 """
 
+import os
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -198,11 +199,14 @@ sensor_array_dict: dict[str,sens.ISensorArray] = {
 # The same seed gives the same trials in serial, ALL and SPLIT.
 exp_save_keys = sens.ExpSimSaveKeys(pert_sens_times=None)
 
-exp_sim = sens.ExperimentSimulator(sim_data_dict,
-                                   sensor_array_dict,
-                                   workers=4,
-                                   seed=42,
-                                   exp_save_keys=exp_save_keys)
+exp_sim = sens.ExperimentSimulator(
+    sim_data_dict,
+    sensor_array_dict,
+    workers=4,
+    seed=42,
+    exp_save_keys=exp_save_keys,
+    progress=os.getenv("PYVALE_EXAMPLE_PROGRESS") != "0",
+)
 
 #%%
 # The results of our simulated experiment are returned as a dictionary of numpy

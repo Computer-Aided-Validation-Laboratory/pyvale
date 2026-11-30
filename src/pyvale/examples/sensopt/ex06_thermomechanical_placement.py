@@ -118,6 +118,7 @@ design_space: opt.DesignSpace = opt.DesignSpace(
     input_constraints=(opt.ConstrainSensSep(min_distance=minimum_spacing),),
 )
 result: opt.OptResult = opt.SensorOptEngine(
+    progress=globals().get("SENSOROPT_PROGRESS", True),
     sensor_arrays=sensor_arrays,
     design_space=design_space,
     objectives=objective,
@@ -159,6 +160,7 @@ for name, optimiser in greedy_optimisers.items():
         objective_with_empty_scores if optimiser.start is None else objective
     )
     greedy_result: opt.OptResult = opt.SensorOptEngine(
+        progress=globals().get("SENSOROPT_PROGRESS", True),
         sensor_arrays=sensor_arrays,
         design_space=design_space,
         objectives=score_objective,

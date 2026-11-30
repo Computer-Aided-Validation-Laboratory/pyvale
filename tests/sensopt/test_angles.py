@@ -76,6 +76,7 @@ def test_each_sensor_can_select_an_angle_at_a_distinct_site(
     array = sens.SensorsPoint(sens.SensorData(positions=sites), field, channels=("x",))
     candidates = tuple(Rotation.from_euler("z", [[0.0], [90.0]], degrees=True))
     engine = opt.SensorOptEngine(
+        progress=False,
         sensor_arrays={"g": array},
         design_space=opt.DesignSpace(
             positions={"g": sites},
@@ -126,10 +127,14 @@ def test_each_sensor_can_select_an_angle_at_a_distinct_site(
 
 @pytest.mark.data
 def test_strain_gauge_angle_example(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    example = runpy.run_module("pyvale.examples.sensopt.ex12_strain_gauge_angles")
+    example = runpy.run_module(
+        "pyvale.examples.sensopt.ex12_strain_gauge_angles",
+        init_globals={"SENSOROPT_PROGRESS": False},
+    )
+    assert "[SensorOpt]" not in capsys.readouterr().out
     results = example["results"]
     assert all(result.success for result in results.values())
     offsets = np.array(list(product((-1, 1), (-1, 1), (0,))))
@@ -201,6 +206,7 @@ def test_invalid_angle_domains_fail_before_search(
     field = sens.FieldVector(sampler, ("x", "y"), geom.EDim.TWOD)
     array = sens.SensorsPoint(sens.SensorData(positions=np.zeros((1, 3))), field)
     engine = opt.SensorOptEngine(
+        progress=False,
         sensor_arrays={"g": array},
         design_space=opt.DesignSpace(angles={"g": angles}),
         objectives=(opt.ObjSignalRMS(sensor_keys=("g",)),),

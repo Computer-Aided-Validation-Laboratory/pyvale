@@ -90,6 +90,7 @@ design_space: opt.DesignSpace = opt.DesignSpace(
 )
 optimiser: opt.OptGreedyBackward = opt.OptGreedyBackward(num_sensors=5)
 engine: opt.SensorOptEngine = opt.SensorOptEngine(
+    progress=globals().get("SENSOROPT_PROGRESS", True),
     sensor_arrays=sensor_arrays,
     seed=seed,
     design_space=design_space,

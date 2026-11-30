@@ -11,10 +11,11 @@ of input simulation cases and sensor arrays.
 
 import enum
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from hashlib import blake2b
 from multiprocessing.pool import Pool
 from numbers import Integral
+from time import perf_counter
 from typing import TypeVar
 
 import numpy as np
@@ -119,6 +120,45 @@ _VIRTUAL_EXP_OUTPUTS = _MEASURED_OUTPUTS | frozenset(
 )
 
 
+@dataclass(slots=True)
+class _ExpProgress:
+    heading: str
+    total: int
+    unit: str
+    num_batches: int | None = None
+    min_interval: float = 0.0
+    started: float = field(default_factory=perf_counter, init=False)
+    completed: int = field(default=0, init=False)
+    batch: int = field(default=0, init=False)
+    last_update: float | None = field(default=None, init=False)
+
+    def __post_init__(self) -> None:
+        print(f"[ExpSim] {self.heading}", flush=True)
+
+    def advance(self, count: int = 1) -> None:
+        self.completed += count
+        now = perf_counter()
+        if self.last_update is not None and now - self.last_update < self.min_interval:
+            return
+        self.last_update = now
+        batch_label = ""
+        if self.num_batches is not None:
+            self.batch += 1
+            batch_label = f"Batch {self.batch:,}/{self.num_batches:,} | "
+        print(
+            f"[ExpSim] {batch_label}{self.completed:,}/{self.total:,} "
+            f"{self.unit} complete | {now - self.started:.1f} s",
+            flush=True,
+        )
+
+    def finish(self) -> None:
+        print(
+            f"[ExpSim] Finished | {self.completed:,}/{self.total:,} "
+            f"{self.unit} complete | {perf_counter() - self.started:.1f} s",
+            flush=True,
+        )
+
+
 class ExperimentSimulator:
     """An experiment simulator for running Monte-Carlo simulation by applying a
     dictionary of sensor arrays to a dictionary of simulations over a given
@@ -126,7 +166,8 @@ class ExperimentSimulator:
     """
 
     __slots__ = (
-        "_workers", "_parallel_mode", "_seed", "_save_keys", "_sens_dict", "_sim_dict"
+        "_workers", "_parallel_mode", "_seed", "_save_keys", "_sens_dict",
+        "_sim_dict", "_progress",
     )
 
     def __init__(
@@ -138,6 +179,7 @@ class ExperimentSimulator:
         parallel_mode: EExpSimPara = EExpSimPara.ALL,
         seed: int | None = None,
         exp_save_keys: ExpSimSaveKeys | None = None,
+        progress: bool = True,
     ) -> None:
         """
         Parameters
@@ -155,6 +197,8 @@ class ExperimentSimulator:
             Master seed. None draws fresh entropy per run.
         exp_save_keys : ExpSimSaveKeys | None
             Specify which experiment outputs are stored and their keys.
+        progress : bool
+            Print progress for run_experiments() and run_layouts().
         """
 
         self._sim_dict = sim_dict
@@ -166,6 +210,7 @@ class ExperimentSimulator:
         self._workers = workers
         self._parallel_mode = parallel_mode
         self._seed = seed
+        self._progress = progress
 
         if exp_save_keys is None:
             self._save_keys = ExpSimSaveKeys()
@@ -344,14 +389,35 @@ class ExperimentSimulator:
                     nominal_positions[sensor_key] = positions.copy()
 
         entropy = _resolve_entropy(self._seed)
+        split = self._workers is not None and self._parallel_mode is EExpSimPara.SPLIT
+        status = None
+        if self._progress:
+            num_scenarios = len(self._sim_dict)
+            num_arrays = len(self._sens_dict)
+            mode = "Serial" if self._workers is None else self._parallel_mode.name
+            heading = (
+                f"{mode} | {_count_label(num_scenarios, 'scenario')} | "
+                f"{_count_label(num_arrays, 'array')} | "
+                f"{_count_label(num_exp_per_sim, 'trial')} per pair | "
+                f"{_count_label(self._workers or 1, 'worker')}"
+            )
+            total = num_scenarios * num_arrays
+            status = _ExpProgress(
+                heading,
+                total * num_exp_per_sim if split else total,
+                "virtual experiments" if split else "scenario–array pairs",
+                min_interval=1.0 if split else 0.0,
+            )
         exp_data = self._run_experiment_tasks(
-            num_exp_per_sim, sens_funcs, sens_vars, entropy
+            num_exp_per_sim, sens_funcs, sens_vars, entropy, split=split, status=status
         )
 
         if exp_keys.sens_pos is not None:
             for sim_key in self._sim_dict:
                 for sensor_key, positions in nominal_positions.items():
                     exp_data[(sim_key, sensor_key, exp_keys.sens_pos)] = positions
+        if status is not None:
+            status.finish()
         return exp_data
 
     def _get_output_methods(
@@ -435,16 +501,40 @@ class ExperimentSimulator:
                 if tasks:
                     pairs.append(_LayoutScenario(name, self._save_keys, tasks))
 
-        if self._workers is None or len(pairs) < 2:
+        parallel = self._workers is not None and len(pairs) >= 2
+        workers = min(self._workers or 1, len(pairs)) if parallel else 1
+        status = None
+        if self._progress:
+            heading = (
+                f"Layout comparison | {_count_label(len(layouts), 'layout')} | "
+                f"{_count_label(len(self._sim_dict), 'scenario')} | "
+                f"{_count_label(num_exp_per_sim, 'trial')} per pair | "
+                f"{_count_label(workers, 'worker')}"
+            )
+            status = _ExpProgress(
+                heading,
+                len(pairs),
+                "layout–scenario pairs",
+                num_batches=workers if parallel else None,
+            )
+        if not parallel:
             outputs = map(_run_layout_scenario, pairs)
             for name, output in outputs:
                 results[name].update(output)
+                if status is not None:
+                    status.advance()
         else:
-            with Pool(min(self._workers, len(pairs))) as pool:
+            with Pool(workers) as pool:
                 for name, output in _map_balanced(
-                    pool, self._workers, _run_layout_scenario, pairs
+                    pool,
+                    workers,
+                    _run_layout_scenario,
+                    pairs,
+                    on_chunk=None if status is None else status.advance,
                 ):
                     results[name].update(output)
+        if status is not None:
+            status.finish()
         return results
 
     def _run_experiment_tasks(
@@ -453,9 +543,11 @@ class ExperimentSimulator:
         sens_funcs: list[tuple[str, str]],
         sens_vars: list[tuple[str, str]],
         entropy: int,
+        *,
+        split: bool,
+        status: _ExpProgress | None,
     ) -> dict[tuple[str, str, str], np.ndarray]:
         workers = self._workers
-        split = workers is not None and self._parallel_mode is EExpSimPara.SPLIT
         exp_data: dict[tuple[str, str, str], np.ndarray] = {}
         tasks: list[_ExperimentBatch] = []
         for scenario_index, (sim_key, sim_data) in enumerate(self._sim_dict.items()):
@@ -484,6 +576,8 @@ class ExperimentSimulator:
         if workers is None:
             for task in tasks:
                 exp_data.update(_run_batch(task))
+                if status is not None:
+                    status.advance()
             return exp_data
 
         with Pool(workers) as pool:
@@ -497,6 +591,8 @@ class ExperimentSimulator:
                             (num_exp, *values.shape[1:]), np.nan, dtype=np.float64
                         )
                     exp_data[key][task.start] = values[0]
+                if status is not None:
+                    status.advance()
         return exp_data
 
 
@@ -517,6 +613,10 @@ def _validate_workers(workers: int | None) -> None:
         raise ValueError("workers must be a positive integer or None.")
 
 
+def _count_label(count: int, noun: str) -> str:
+    return f"{count:,} {noun}" if count == 1 else f"{count:,} {noun}s"
+
+
 _Work = TypeVar("_Work")
 _Output = TypeVar("_Output")
 
@@ -533,6 +633,8 @@ def _map_balanced(
     workers: int,
     evaluate: Callable[[_Work], _Output],
     items: Sequence[_Work],
+    *,
+    on_chunk: Callable[[int], None] | None = None,
 ) -> Iterator[_Output]:
     """Submit one contiguous chunk per active worker and preserve input order."""
     count = min(workers, len(items))
@@ -547,6 +649,8 @@ def _map_balanced(
         start = stop
     for output in pool.imap(_run_chunk, chunks, chunksize=1):
         yield from output
+        if on_chunk is not None:
+            on_chunk(len(output))
 
 
 def _resolve_entropy(seed: int | None) -> int:

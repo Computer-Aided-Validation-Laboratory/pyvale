@@ -116,6 +116,7 @@ output_path.mkdir(parents=True, exist_ok=True)
 results: dict[str, opt.OptResult] = {}
 for name, objective in cases.items():
     result: opt.OptResult = opt.SensorOptEngine(
+        progress=globals().get("SENSOROPT_PROGRESS", True),
         sensor_arrays={"temperature": array},
         design_space=design_space,
         sim_scenarios=sim_scenarios,
@@ -159,6 +160,7 @@ for name, (sampler, sampling, num_virtual_exps) in library_runs.items():
     if sampling is opt.ESampling.NESTED:
         reductions = (experiment_mean, scenario_mean)
     result = opt.SensorOptEngine(
+        progress=globals().get("SENSOROPT_PROGRESS", True),
         sensor_arrays={"temperature": array},
         design_space=design_space,
         sim_scenarios=sampler,
@@ -229,6 +231,7 @@ quality_cases: dict[str, opt.ObjSpec] = {
 quality_results: dict[str, opt.OptResult] = {}
 for name, objective in quality_cases.items():
     result = opt.SensorOptEngine(
+        progress=globals().get("SENSOROPT_PROGRESS", True),
         sensor_arrays={"temperature": quality_array},
         design_space=design_space,
         sim_scenarios=sim_scenarios,

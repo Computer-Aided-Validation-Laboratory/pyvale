@@ -44,6 +44,7 @@ def test_experiment_archive_saves_nominal_positions_and_requested_truth(
         workers=workers,
         parallel_mode=parallel_mode,
         exp_save_keys=sens.ExpSimSaveKeys(truth="truth", pert_sens_times=None),
+        progress=False,
     )
     exp_data = simulator.run_experiments(num_exp_per_sim=2)
     archive_path = tmp_path / "sensor_export.npz"
@@ -102,6 +103,7 @@ def test_experiment_values_and_axes_for_multiple_scenarios_and_arrays(
             arrays,
             workers=workers,
             parallel_mode=parallel_mode,
+            progress=False,
             exp_save_keys=sens.ExpSimSaveKeys(
                 truth="truth", pert_sens_times=None, pert_sens_pos=None
             ),
@@ -195,7 +197,7 @@ def test_seeded_experiment_streams_match_every_execution_strategy() -> None:
     ) -> dict[tuple[str, ...], np.ndarray]:
         simulator = sens.ExperimentSimulator(
             simulations, arrays, workers=workers, parallel_mode=parallel_mode,
-            seed=seed, exp_save_keys=keys,
+            seed=seed, exp_save_keys=keys, progress=False,
         )
         return simulator.run_experiments(num_exp_per_sim=3)
 
@@ -257,7 +259,7 @@ def test_split_results_survive_reverse_worker_completion(
     array = pointsensscalar.sens_array_noerrs(simulation, data, geom.EDim.TWOD)
     array.set_error_chain([sens.ErrRandGen(sens.GenNormal())])
     sequential = sens.ExperimentSimulator(
-        {"sim": simulation}, {"array": array}, seed=42
+        {"sim": simulation}, {"array": array}, seed=42, progress=False
     )
     expected = sequential.run_experiments(num_exp_per_sim=3)
 
@@ -280,6 +282,7 @@ def test_split_results_survive_reverse_worker_completion(
         workers=1,
         parallel_mode=sens.EExpSimPara.SPLIT,
         seed=42,
+        progress=False,
     )
     actual = split.run_experiments(num_exp_per_sim=3)
     assert list(actual) == list(expected)
@@ -307,8 +310,10 @@ def test_named_layouts_match_serial_parallel_and_saved_archives(tmp_path: Path) 
         },
         "empty": {},
     }
-    serial = sens.ExperimentSimulator(simulations, arrays, seed=42)
-    parallel = sens.ExperimentSimulator(simulations, arrays, workers=3, seed=42)
+    serial = sens.ExperimentSimulator(simulations, arrays, seed=42, progress=False)
+    parallel = sens.ExperimentSimulator(
+        simulations, arrays, workers=3, seed=42, progress=False
+    )
     expected = serial.run_layouts(layouts, num_exp_per_sim=5)
     actual = parallel.run_layouts(layouts, num_exp_per_sim=5)
     reordered = parallel.run_layouts(
@@ -339,3 +344,79 @@ def test_named_layouts_match_serial_parallel_and_saved_archives(tmp_path: Path) 
 
     with pytest.raises(ValueError, match="unknown arrays"):
         serial.run_layouts({"bad": {"missing": original}}, num_exp_per_sim=1)
+
+
+@pytest.mark.parametrize(
+    ("workers", "mode", "heading", "total", "unit"),
+    [
+        (None, sens.EExpSimPara.ALL, "Serial", 2, "scenario–array pairs"),
+        (2, sens.EExpSimPara.ALL, "ALL", 2, "scenario–array pairs"),
+        (2, sens.EExpSimPara.SPLIT, "SPLIT", 6, "virtual experiments"),
+    ],
+)
+def test_experiment_progress_reports_completed_work(
+    workers: int | None,
+    mode: sens.EExpSimPara,
+    heading: str,
+    total: int,
+    unit: str,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    simulation = pointsensscalar.simdata_2d_analytic()
+    data = sens.SensorData(positions=np.array([[1.0, 1.0, 0.0]]))
+    array = pointsensscalar.sens_array_noerrs(simulation, data, geom.EDim.TWOD)
+    simulator = sens.ExperimentSimulator(
+        {"first": simulation, "second": simulation},
+        {"array": array},
+        workers=workers,
+        parallel_mode=mode,
+    )
+    simulator.run_experiments(num_exp_per_sim=3)
+    lines = capfd.readouterr().out.splitlines()
+    assert lines[0].startswith(f"[ExpSim] {heading} | 2 scenarios | 1 array |")
+    assert f"[ExpSim] 1/{total} {unit} complete |" in lines[1]
+    assert f"[ExpSim] Finished | {total}/{total} {unit} complete |" in lines[-1]
+
+
+def test_layout_progress_reports_one_line_per_chunk(
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    simulation = pointsensscalar.simdata_2d_analytic()
+    data = sens.SensorData(positions=np.array([[1.0, 1.0, 0.0]]))
+    array = pointsensscalar.sens_array_noerrs(simulation, data, geom.EDim.TWOD)
+    simulations = {"first": simulation, "second": simulation}
+    layouts = {"a": {"array": data}, "b": {"array": data}, "empty": {}}
+    simulator = sens.ExperimentSimulator(simulations, {"array": array}, workers=3)
+    simulator.run_layouts(layouts, num_exp_per_sim=2)
+    lines = capfd.readouterr().out.splitlines()
+    assert lines[0] == (
+        "[ExpSim] Layout comparison | 3 layouts | 2 scenarios | "
+        "2 trials per pair | 3 workers"
+    )
+    assert len(lines) == 5
+    for index, count in enumerate((2, 3, 4), start=1):
+        label = f"Batch {index}/3 | {count}/4 layout–scenario pairs complete |"
+        assert label in lines[index]
+    assert "[ExpSim] Finished | 4/4 layout–scenario pairs complete |" in lines[-1]
+
+    quiet = sens.ExperimentSimulator(simulations, {"array": array}, progress=False)
+    quiet.run_layouts(layouts, num_exp_per_sim=2)
+    quiet.run_experiments(num_exp_per_sim=2)
+    assert capfd.readouterr().out == ""
+
+
+def test_collect_virtual_experiments_stays_quiet(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    simulation = pointsensscalar.simdata_2d_analytic()
+    data = sens.SensorData(positions=np.array([[1.0, 1.0, 0.0]]))
+    array = pointsensscalar.sens_array_noerrs(simulation, data, geom.EDim.TWOD)
+    outputs = sens.ExperimentSimulator.collect_virtual_exps(
+        scenario_arrays={"simulation": {"array": array}},
+        sensor_data={"array": data},
+        num_virtual_exps=2,
+        required_outputs=frozenset({sens.EExpSimKeys.MEASUREMENT}),
+        seed=42,
+    )
+    assert outputs
+    assert capsys.readouterr().out == ""

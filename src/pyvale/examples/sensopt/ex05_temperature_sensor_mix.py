@@ -106,6 +106,7 @@ design_space: opt.DesignSpace = opt.DesignSpace(
 # ---------------------------------------------
 
 result: opt.OptResult = opt.SensorOptEngine(
+    progress=globals().get("SENSOROPT_PROGRESS", True),
     sensor_arrays=sensor_arrays,
     design_space=design_space,
     objectives=objective,
@@ -123,6 +124,7 @@ print(f"Total sensor cost: {cost:g} of {budget:g}")
 
 # Keep a precision sensor already installed at the first candidate site.
 fixed_start_result: opt.OptResult = opt.SensorOptEngine(
+    progress=globals().get("SENSOROPT_PROGRESS", True),
     sensor_arrays=sensor_arrays,
     design_space=design_space,
     objectives=objective,

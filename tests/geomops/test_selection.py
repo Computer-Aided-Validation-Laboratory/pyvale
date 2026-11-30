@@ -254,6 +254,7 @@ def test_site_frame_composes_local_angle(
         },
     )
     result = opt.SensorOptEngine(
+        progress=False,
         sensor_arrays={"v": array},
         design_space=design,
         optimiser=optimiser,
@@ -402,6 +403,7 @@ def test_volume_sites_feed_discrete_sensor_optimisation() -> None:
     field = sens.FieldScalar(sim_data, "score", geom.EDim.THREED)
     array = sens.SensorsPoint(sens.SensorData(positions=sites[:1]), field)
     result = opt.SensorOptEngine(
+        progress=False,
         sensor_arrays={"score": array},
         design_space=opt.DesignSpace(
             positions={"score": sites},
