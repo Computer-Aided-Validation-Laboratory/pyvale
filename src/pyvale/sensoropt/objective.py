@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Objectives computed from a proposed sensor layout and shared experiment data."""
-
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -26,11 +24,9 @@ ExperimentData = Mapping[tuple[str, str, EExpSimKeys], npt.NDArray[np.float64]]
 
 
 class IObjFunc(ABC):
-    """A criterion to minimise, evaluated for one proposed sensor layout."""
-
     @abstractmethod
     def get_required_outputs(self) -> frozenset[EExpSimKeys]:
-        """Declare which experiment outputs this objective reads."""
+        ...
 
     @abstractmethod
     def eval(
@@ -40,27 +36,17 @@ class IObjFunc(ABC):
         experiment_data: ExperimentData,
         scenario_keys: tuple[str, ...],
     ) -> npt.NDArray[np.float64]:
-        """Return a complete scalar or losses with axes (scenario, realisation).
-
-        Experiment keys contain a scenario, sensor array name and output kind.
-        Measurement, truth and error arrays have axes (realisation, sensor,
-        component, time). Nominal time and position arrays have no realisation axis.
-        Arrays with no selected sensors are absent from the layout and histories.
-        """
+        ...
 
 
 class IObjNormalisation(ABC):
-    """Transform one scalar objective before weighting."""
-
     @abstractmethod
     def eval(self, score: float) -> float:
-        """Return the normalised score."""
+        ...
 
 
 @dataclass(slots=True, kw_only=True)
 class ObjNormAffine(IObjNormalisation):
-    """Apply a positive gain and an optional offset."""
-
     gain: float
     offset: float = 0.0
 
@@ -74,8 +60,6 @@ class ObjNormAffine(IObjNormalisation):
 
 @dataclass(slots=True, kw_only=True)
 class ObjNormLog(IObjNormalisation):
-    """Take the natural logarithm of a positive loss relative to a reference."""
-
     reference: float
 
     def eval(self, score: float) -> float:
@@ -88,8 +72,6 @@ class ObjNormLog(IObjNormalisation):
 
 @dataclass(slots=True, kw_only=True)
 class ObjNormLog1p(IObjNormalisation):
-    """Log-scale a nonnegative loss while preserving zero."""
-
     reference: float
 
     def eval(self, score: float) -> float:
@@ -102,23 +84,9 @@ class ObjNormLog1p(IObjNormalisation):
 
 
 @dataclass(slots=True, kw_only=True)
-class ObjSpec:
-    """Pair an objective with its evaluation strategy."""
-
-    objective: IObjFunc
-    eval_strat: EvalStrat
-
-
-@dataclass(slots=True, kw_only=True)
 class ObjTerm:
-    """One objective, its optional fixed normalisation and its weight.
-
-    If no input array has selected sensors, use empty_score before normalising.
-    Built-in signal and reconstruction objectives supply their own sensor keys.
-    Custom objectives using empty_score must specify sensor_keys on the term.
-    """
-
-    objective: IObjFunc | ObjSpec
+    objective: IObjFunc
+    eval_strat: EvalStrat | None = None
     weight: float = 1.0
     normalisation: IObjNormalisation | None = None
     empty_score: float | None = None
@@ -127,16 +95,7 @@ class ObjTerm:
 
 
 @dataclass(slots=True, kw_only=True)
-class ObjWeighted:
-    """Combine scalar objective terms into a single minimisation score."""
-
-    terms: tuple[ObjTerm, ...]
-
-
-@dataclass(slots=True, kw_only=True)
 class ObjSensorCost(IObjFunc):
-    """Sum installed sensor counts times their array-specific unit costs."""
-
     unit_costs: Mapping[str, float]
 
     def get_required_outputs(self) -> frozenset[EExpSimKeys]:
@@ -154,16 +113,12 @@ class ObjSensorCost(IObjFunc):
 
 
 class ESignalAxis(Enum):
-    """Axes within one sensor observation history."""
-
     POSITION = auto()
     COMPONENT = auto()
     TIME = auto()
 
 
 class ESignalReduce(Enum):
-    """Statistics for reducing a nominal signal."""
-
     L2 = auto()
     RMS = auto()
     MEAN = auto()
@@ -174,8 +129,6 @@ class ESignalReduce(Enum):
 
 @dataclass(slots=True, kw_only=True)
 class SignalReduction:
-    """Reduce one named axis or a group of axes jointly."""
-
     axis: ESignalAxis | tuple[ESignalAxis, ...]
     method: ESignalReduce
 
@@ -185,17 +138,8 @@ _SIGNAL_AXES = (ESignalAxis.POSITION, ESignalAxis.COMPONENT, ESignalAxis.TIME)
 
 @dataclass(slots=True, kw_only=True)
 class ObjSignal(IObjFunc):
-    """Maximise a nominal signal statistic using the supplied reduction order.
-
-    An optional time index selects one sample before reduction. Every remaining
-    signal axis must be reduced. Scenarios and realisations are preserved.
-    Multiple arrays must use comparable units and agree on the axes that remain
-    when positions are pooled. A joint reduction over all three axes pools
-    individual readings even when the histories have different shapes.
-    """
-
     sensor_keys: tuple[str, ...]
-    reductions: tuple[SignalReduction, ...]
+    reductions: ESignalReduce | tuple[SignalReduction, ...]
     time_index: int | None = None
 
     def get_required_outputs(self) -> frozenset[EExpSimKeys]:
@@ -217,7 +161,11 @@ class ObjSignal(IObjFunc):
 
         steps: list[tuple[tuple[int, ...], bool, ESignalReduce]] = []
 
-        for reduction in self.reductions:
+        reductions = self.reductions
+        if isinstance(reductions, ESignalReduce):
+            reductions = (SignalReduction(axis=tuple(axes), method=reductions),)
+
+        for reduction in reductions:
             named_axes = reduction.axis
 
             if isinstance(named_axes, ESignalAxis):
@@ -304,39 +252,7 @@ def _reduce_signal(
 
 
 @dataclass(slots=True, kw_only=True)
-class ObjSignalRMS(IObjFunc):
-    """Maximise the RMS statistic pooled across all selected readings."""
-
-    sensor_keys: tuple[str, ...]
-
-    def get_required_outputs(self) -> frozenset[EExpSimKeys]:
-        return frozenset({EExpSimKeys.TRUTH})
-
-    def eval(
-        self,
-        *,
-        sensor_data: Mapping[str, SensorData],
-        experiment_data: ExperimentData,
-        scenario_keys: tuple[str, ...],
-    ) -> npt.NDArray[np.float64]:
-        return ObjSignal(
-            sensor_keys=self.sensor_keys,
-            reductions=(SignalReduction(axis=_SIGNAL_AXES, method=ESignalReduce.RMS),),
-        ).eval(
-            sensor_data=sensor_data,
-            experiment_data=experiment_data,
-            scenario_keys=scenario_keys,
-        )
-
-
-@dataclass(slots=True, kw_only=True)
 class ObjSignalToNoise(IObjFunc):
-    """Maximise nominal RMS signal divided by a supplied RMS noise level.
-
-    Signal and noise use the same units. SNR is expressed in dB and bounded
-    below by min_snr_db so that a zero signal has a finite loss.
-    """
-
     sensor_keys: tuple[str, ...]
     noise_rms: float
     min_snr_db: float = -120.0
@@ -357,7 +273,10 @@ class ObjSignalToNoise(IObjFunc):
         experiment_data: ExperimentData,
         scenario_keys: tuple[str, ...],
     ) -> npt.NDArray[np.float64]:
-        signal_rms = -ObjSignalRMS(sensor_keys=self.sensor_keys).eval(
+        signal_rms = -ObjSignal(
+            sensor_keys=self.sensor_keys,
+            reductions=ESignalReduce.RMS,
+        ).eval(
             sensor_data=sensor_data,
             experiment_data=experiment_data,
             scenario_keys=scenario_keys,
@@ -367,45 +286,13 @@ class ObjSignalToNoise(IObjFunc):
         return -np.maximum(snr_db, self.min_snr_db)
 
 
-@dataclass(slots=True, kw_only=True)
-class ObjSignalPeakAbs(IObjFunc):
-    """Maximise the PeakAbs statistic pooled across all selected readings."""
-
-    sensor_keys: tuple[str, ...]
-
-    def get_required_outputs(self) -> frozenset[EExpSimKeys]:
-        return frozenset({EExpSimKeys.TRUTH})
-
-    def eval(
-        self,
-        *,
-        sensor_data: Mapping[str, SensorData],
-        experiment_data: ExperimentData,
-        scenario_keys: tuple[str, ...],
-    ) -> npt.NDArray[np.float64]:
-        return ObjSignal(
-            sensor_keys=self.sensor_keys,
-            reductions=(
-                SignalReduction(axis=_SIGNAL_AXES, method=ESignalReduce.MAX_ABS),
-            ),
-        ).eval(
-            sensor_data=sensor_data,
-            experiment_data=experiment_data,
-            scenario_keys=scenario_keys,
-        )
-
-
 class EErrMetric(Enum):
-    """Metrics for reducing errors over observation axes."""
-
     RMSE = auto()
     MAE = auto()
     MAX_ERR = auto()  # Maximum absolute error.
 
 
 class EReconRef(Enum):
-    """Reference field used to score an individual reconstruction."""
-
     SIM_SCENARIO = auto()
     MEAN_SCENARIO = auto()
     MEDIAN_SCENARIO = auto()
@@ -427,12 +314,6 @@ def _reduce_error(
 
 @dataclass(slots=True, kw_only=True)
 class ObjMeasErr(IObjFunc):
-    """Minimise measurement error against nominal truth in each experiment.
-
-    Pool individual readings across the selected arrays. Their channels must
-    use comparable units.
-    """
-
     sensor_keys: tuple[str, ...]
     metric: EErrMetric = EErrMetric.RMSE
 
@@ -468,18 +349,6 @@ class ObjMeasErr(IObjFunc):
 
 @dataclass(slots=True, kw_only=True)
 class ObjFieldRecon(IObjFunc):
-    """Score reconstruction at user-supplied target coordinates.
-
-    Reference values are keyed by scenario and have shape (target, time).
-    Provide explicit target_values or select a nodal reference_field.
-    If target_times is omitted, score at the acquired times. Otherwise interpolate
-    the spatial reconstruction linearly onto target_times without extrapolation.
-    Ensemble references compare each reconstruction with a common pointwise
-    mean or median. Reference weights apply only to the mean.
-    Each target and time has equal weight. Losses have shape
-    (sim_scenario, virtual_exp), in the units of the selected component.
-    """
-
     target_positions: npt.NDArray[np.float64]
     target_values: Mapping[str, npt.NDArray[np.float64]] | None = None
     sensor_keys: tuple[str, ...]

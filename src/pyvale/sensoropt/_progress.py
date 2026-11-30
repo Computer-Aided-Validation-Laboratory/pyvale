@@ -4,8 +4,6 @@
 # Copyright (C) 2026 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Parent-process console reporting for a discrete optimisation."""
-
 from dataclasses import dataclass, field
 from time import perf_counter
 
@@ -25,8 +23,6 @@ _MIN_UPDATE_SECONDS = 1.0
 
 @dataclass(slots=True)
 class _OptProgress:
-    """Track scored candidates independently of stored search history."""
-
     optimiser: IDiscreteOptimiser
     workers: int | None
     started: float = field(default_factory=perf_counter, init=False)
@@ -51,7 +47,9 @@ class _OptProgress:
         )
         match self.strategy:
             case OptGreedyForward(
-                num_sensors=count, target_objective=target, candidates=sampling
+                num_sensors=count,
+                target_objective=target,
+                num_candidate_sites=sampling,
             ):
                 name = (
                     "Forward greedy"

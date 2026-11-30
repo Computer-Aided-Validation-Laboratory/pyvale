@@ -82,7 +82,7 @@ array.set_error_chain([sens.ErrRandGen(sens.GenNormal(std=0.5, seed=123))])
 # 2. Minimise expected reconstruction RMSE using the same measurement budget
 # --------------------------------------------------------------------------
 
-objective: opt.ObjSpec = opt.ObjSpec(
+objective: opt.ObjTerm = opt.ObjTerm(
     objective=opt.ObjFieldRecon(
         target_positions=coords,
         reference_field="temperature",
@@ -98,7 +98,7 @@ objective: opt.ObjSpec = opt.ObjSpec(
 )
 # Paired sampling has one virtual experiment per scenario, so only the
 # simulation scenario axis needs a reduction.
-paired_objective: opt.ObjSpec = replace(
+paired_objective: opt.ObjTerm = replace(
     objective,
     eval_strat=opt.EvalStrat(
         reductions=(opt.EvalMean(axis=opt.EEvalAxis.SIM_SCENARIO),)
@@ -106,16 +106,15 @@ paired_objective: opt.ObjSpec = replace(
 )
 design_space: opt.DesignSpace = opt.DesignSpace(
     positions={"temperature": sites},
-    position_axes={"temperature": opt.EDesignAxis.DISC},
 )
-budgets: dict[opt.ESampling, tuple[int, int]] = {
-    opt.ESampling.NESTED: (4, 3),
-    opt.ESampling.PAIRED: (12, 1),
+budgets: dict[str, tuple[int, int]] = {
+    "nested": (4, 3),
+    "paired": (12, 1),
 }
 output_path: Path = Path.cwd() / "pyvale-output" / "sensopt_ex09_sampled_sim_scenarios"
 output_path.mkdir(parents=True, exist_ok=True)
 
-results: dict[opt.ESampling, opt.OptResult] = {}
+results: dict[str, opt.OptResult] = {}
 for sampling, (num_sim_scenarios, num_virtual_exps) in budgets.items():
     sampler: DualBlobSampler = DualBlobSampler(
         mesh=mesh, plate_lengths=plate_lengths, num_sim_scenarios=num_sim_scenarios
@@ -126,21 +125,20 @@ for sampling, (num_sim_scenarios, num_virtual_exps) in budgets.items():
         design_space=design_space,
         sim_scenarios=sampler,
         num_virtual_exps=num_virtual_exps,
-        sampling=sampling,
         objectives=(
-            paired_objective if sampling is opt.ESampling.PAIRED else objective,
+            paired_objective if num_virtual_exps == 1 else objective,
         ),
         optimiser=opt.OptGreedyForward(num_sensors=3),
         seed=123,
     ).optimise()
     results[sampling] = result
     print(
-        f"{sampling.name}: {num_sim_scenarios} scenarios × "
+        f"{sampling}: {num_sim_scenarios} scenarios × "
         f"{num_virtual_exps} experiments, "
         f"estimated expected RMSE {result.objective_values[0]:.6f}"
     )
     save_dual_blob_layout(
-        result, array, output_path / f"{sampling.name.lower()}.png", title=sampling.name
+        result, array, output_path / f"{sampling}.png", title=sampling
     )
 
 # %%
@@ -149,7 +147,7 @@ for sampling, (num_sim_scenarios, num_virtual_exps) in budgets.items():
 
 # Reuse the same validation seed for both layouts so the held-out scenarios
 # and sensor draws are identical. The validation runs perform no greedy additions.
-validation_scores: dict[opt.ESampling, float] = {}
+validation_scores: dict[str, float] = {}
 validation_sampler: DualBlobSampler = DualBlobSampler(
     mesh=mesh, plate_lengths=plate_lengths, num_sim_scenarios=24
 )
@@ -166,7 +164,6 @@ for sampling, result in results.items():
         sensor_arrays={"temperature": array},
         design_space=design_space,
         sim_scenarios=validation_sampler,
-        sampling=opt.ESampling.PAIRED,
         objectives=(paired_objective,),
         optimiser=opt.OptGreedyForward(
             num_sensors=len(selected_indices),
@@ -175,4 +172,4 @@ for sampling, result in results.items():
         seed=321,
     ).optimise()
     validation_scores[sampling] = float(validation.objective_values[0])
-    print(f"{sampling.name}: held-out RMSE {validation_scores[sampling]:.6f}")
+    print(f"{sampling}: held-out RMSE {validation_scores[sampling]:.6f}")

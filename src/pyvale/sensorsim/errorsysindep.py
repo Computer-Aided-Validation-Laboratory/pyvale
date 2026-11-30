@@ -13,10 +13,6 @@ from pyvale.sensorsim.sensordata import SensorData
 
 
 class ErrSysOffset(IErrSimulator):
-    """Systematic error calculator applying a constant offset to all simulated
-    sensor measurements. Implements the `IErrSimulator` interface.
-    """
-
     supports_channel_scoping = True
 
     __slots__ = ("_offset","_err_dep")
@@ -24,15 +20,6 @@ class ErrSysOffset(IErrSimulator):
     def __init__(self,
                  offset: float,
                  err_dep: EErrDep = EErrDep.INDEPENDENT) -> None:
-        """
-        Parameters
-        ----------
-        offset : float
-            Constant offset to apply to all simulated measurements from the
-            sensor array.
-        err_dep : EErrDependence, optional
-            Error calculation dependence, by default EErrDependence.INDEPENDENT.
-        """
         self._offset = offset
         self._err_dep = err_dep
 
@@ -56,11 +43,6 @@ class ErrSysOffset(IErrSimulator):
 
 
 class ErrSysOffsetPercent(IErrSimulator):
-    """Systematic error calculator applying a constant offset as a percentage of
-    the sensor reading to each individual simulated sensor measurement.
-    Implements the `IErrSimulator` interface.
-    """
-
     supports_channel_scoping = True
 
     __slots__ = ("_offset_percent","_err_dep")
@@ -68,15 +50,6 @@ class ErrSysOffsetPercent(IErrSimulator):
     def __init__(self,
                  offset_percent: float,
                  err_dep: EErrDep = EErrDep.INDEPENDENT) -> None:
-        """
-        Parameters
-        ----------
-        offset_percent : float
-            Percentage offset to apply to apply to all simulated measurements
-            from the sensor array.
-        err_dep : EErrDependence, optional
-            Error calculation dependence, by default EErrDependence.INDEPENDENT
-        """
         self._offset_percent = offset_percent
         self._err_dep = err_dep
 
@@ -102,13 +75,6 @@ class ErrSysOffsetPercent(IErrSimulator):
                 sens_data)
 
 class ErrSysGen(IErrSimulator):
-    """Systematic error calculator for applying a unique offset to each sensor
-    by sample from a user specified probability distribution (an implementation
-    of the `IGeneratorRandom` interface).
-
-    Implements the `IErrSimulator` interface.
-    """
-
     supports_channel_scoping = True
 
     __slots__ = ("_generator","_err_dep")
@@ -116,15 +82,6 @@ class ErrSysGen(IErrSimulator):
     def __init__(self,
                  generator: IGenRandom,
                  err_dep: EErrDep = EErrDep.INDEPENDENT) -> None:
-        """
-        Parameters
-        ----------
-        generator : IGenRandom
-            Random generator object used to calculate the systematic error in
-            simulation units.
-        err_dep : EErrDependence, optional
-            Error calculation dependence, by default EErrDependence.INDEPENDENT.
-        """
         self._generator = generator
         self._err_dep = err_dep
 
@@ -157,19 +114,6 @@ class ErrSysGen(IErrSimulator):
 
 
 class ErrSysGenPercent(IErrSimulator):
-    """Systematic error calculator for applying a unique percentage offset to
-    each sensor by sample from a user specified probability distribution (an
-    implementation of the `IGeneratorRandom` interface). This class assumes the
-    random generator is for a percentage error based on the input error basis
-    and therefore it supports error dependence.
-
-    The percentage error is calculated based on the ground truth if the error
-    dependence is `INDEPENDENT` or based on the accumulated sensor measurement
-    if the dependence is `DEPENDENT`.
-
-    Implements the `IErrSimulator` interface.
-    """
-
     supports_channel_scoping = True
 
     __slots__ = ("_generator","_err_dep")
@@ -177,15 +121,6 @@ class ErrSysGenPercent(IErrSimulator):
     def __init__(self,
                  generator: IGenRandom,
                  err_dep: EErrDep = EErrDep.INDEPENDENT) -> None:
-        """
-        Parameters
-        ----------
-        generator : IGenRandom
-            Random generator which returns a percentage error in the range
-            (0,100)
-        err_dep : EErrDep, optional
-            Error calculation dependence, by default EErrDep.INDEPENDENT
-        """
         self._generator = generator
         self._err_dep = err_dep
 
@@ -218,4 +153,3 @@ class ErrSysGenPercent(IErrSimulator):
         sys_errs = err_basis * sys_errs
 
         return (sys_errs,sens_data)
-

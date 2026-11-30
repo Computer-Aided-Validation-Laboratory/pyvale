@@ -18,14 +18,6 @@ from pyvale.sensorsim.fieldsamplerinterface import IFieldSampler
 
 
 class FieldScalar(IField):
-    """Class for sampling (interpolating) scalar fields from simulations to
-    provide sensor values at specified locations and times. Supports
-    interpolation of mesh-based data (with a connectivity table) and point
-    clouds.
-
-    Implements the `IField` interface.
-    """
-
     __slots__ = (
         "_comp_key",
         "_sampler",
@@ -41,24 +33,6 @@ class FieldScalar(IField):
         *,
         time_interp: ETimeInterp | None = None,
     ) -> None:
-        """
-        Parameters
-        ----------
-        field_source : SimData or IFieldSampler
-            Simulation data or a sampler supplying the world-frame field.
-        comp_key : str
-            String key for the scalar field component in the `SimData` nodal
-            variables dictionary.
-        spatial_dims : _geom.EDim
-            Number of spatial dimensions (TWOD or THREED) used for identifying
-            element types. If point cloud data then set to the number of
-            dimensions of the problem as 2D triangulation is much faster than
-            3D.
-        time_interp : ETimeInterp or None, optional
-            Method used when constructing a sampler from SimData.
-            The default is linear interpolation.
-        """
-
         self._comp_key = comp_key
         self._spatial_dims = spatial_dims
 

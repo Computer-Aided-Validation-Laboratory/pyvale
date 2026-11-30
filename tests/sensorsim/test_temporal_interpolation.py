@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Temporal interpolation on simulation-backed fields."""
-
 import runpy
 from dataclasses import replace
 from pathlib import Path
@@ -16,6 +14,7 @@ import pytest
 
 import pyvale.geomops as geom
 import pyvale.sensorsim as sens
+from pyvale.dataio import SimData
 from pyvale.verif.analyticsimdatafactory import scalar_linear_2d
 
 
@@ -138,3 +137,29 @@ def test_native_times_bypass_temporal_interpolation(sampler_module: str) -> None
     with patch(f"pyvale.sensorsim.{sampler_module}.interp_to_sample_time") as interp:
         np.testing.assert_array_equal(array.get_truth(), expected)
         interp.assert_not_called()
+
+
+def test_point_cloud_preserves_component_order_and_time_axis() -> None:
+    nodes = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+    native_times = np.array([0.0, 1.0, 3.0])
+    simulation = SimData(
+        coords=nodes,
+        time=native_times,
+        node_vars={
+            "first": nodes[:, :1] + 2.0 * native_times,
+            "second": 10.0 - 3.0 * nodes[:, 1:2] + native_times,
+        },
+    )
+    field = sens.FieldInterpPoints(
+        simulation, ("second", "first"), geom.EDim.TWOD
+    )
+    points = np.array([[0.1, 0.3, 0.0], [0.6, 0.2, 0.0], [1.0, 1.0, 0.0]])
+    times = np.array([0.5, 2.0])
+
+    expected = np.stack(
+        [10.0 - 3.0 * points[:2, 1:2] + times, points[:2, :1] + 2.0 * times],
+        axis=1,
+    )
+    readings = field.sample(points, times)
+    np.testing.assert_allclose(readings[:2], expected)
+    assert np.isnan(readings[2]).all()

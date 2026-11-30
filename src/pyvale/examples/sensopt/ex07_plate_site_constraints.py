@@ -78,7 +78,6 @@ site_constraint: opt.ConstrainSensSites = opt.ConstrainSensSites(
 
 design_space: opt.DesignSpace = opt.DesignSpace(
     positions={"strain": sites},
-    position_axes={"strain": opt.EDesignAxis.DISC},
 )
 design_names: tuple[str, ...] = ("unrestricted", "excluded")
 design_spaces: dict[str, opt.DesignSpace] = dict(
@@ -95,7 +94,9 @@ design_spaces: dict[str, opt.DesignSpace] = dict(
 
 # Select the peak site for axial strain only, then compare four-sensor layouts
 # that reconstruct the complete axial-strain field over all simulation times.
-peak_signal: opt.ObjSignalPeakAbs = opt.ObjSignalPeakAbs(sensor_keys=("strain",))
+peak_signal: opt.ObjSignal = opt.ObjSignal(
+    sensor_keys=("strain",), reductions=opt.ESignalReduce.MAX_ABS
+)
 field_recon: opt.ObjFieldRecon = opt.ObjFieldRecon(
     target_positions=target_positions,
     target_values={"nominal": nodal_fields[strain_key]},

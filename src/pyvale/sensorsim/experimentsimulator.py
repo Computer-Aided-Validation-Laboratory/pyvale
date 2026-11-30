@@ -4,11 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""
-This module is used for performing Monte-Carlo virtual experiments over a series
-of input simulation cases and sensor arrays.
-"""
-
 import enum
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -36,72 +31,28 @@ from pyvale.sensorsim.sensorspoint import SensorsPoint
 
 
 class EExpSimPara(enum.Enum):
-    """Parallelisation strategy to use for simulated experiments."""
-
     ALL = enum.auto()
-    """Each worker performs 'ALL' N simulated experiments for each combination of
-    simulation data and sensor arrays. This is the best option of point sensors.
-    """
 
     SPLIT = enum.auto()
-    """Simulations are 'SPLIT' across workers each performing 1 of N simulations
-    for any given combination of simulation data and sensor arrays. This is the
-    best option for when each simulation is computationally heavy such as
-    imaging workflows.
-    """
 
 
 @dataclass(slots=True)
 class ExpSimSaveKeys:
-    """Default string keys used for saving experiment simulation data in the
-    returned data dictionary. These keys appear in the last position of the
-    tuple key and indicate the data that is available. The first two positions
-    in the tuple key indicate the simulation key and sensor array key. For
-    example (sim_key,sensor_key,data_key). Setting any of the data keys in this
-    class to None will mean that data is not saved from the simulation. This is
-    useful if you only want the simulated measurements but not the error
-    breakdown or if you are noy using field errors and don't need the perturbed
-    sensor data. Note that the measurement key must be specified.
-    """
-
     meas: str = "meas"
-    """Default string key for the measurement array, must be specified.
-    """
 
     sens_times: str = "sens_times"
-    """Default string key for the nominal sensor sampling times. Must be
-    specified and stored such that resuls traces can be plotted.
-    """
 
     sys: str | None = "sys_errs"
-    """Deafult string key for the systematic error array. Set to None to not
-    save the array.
-    """
 
     rand: str | None = "rand_errs"
-    """Deafult string key for the random error array. Set to None to not
-    save the array.
-    """
 
     truth: str | None = None
-    """String key for the truth array. By default None as the truth array can
-    be calculated from the measurement array and error arrays.
-    """
 
     pert_sens_times: str | None = "pert_sens_times"
-    """Default string key for perturbed sensor times when field errors are used.
-    Set to None if there are no field errors or if the field error is not
-    perturbing the sensor sampling times.
-    """
 
     pert_sens_pos: str | None = "pert_sens_pos"
-    """Default string key for perturbed sensor positions when field errors are
-    used. Set to None if there are no field errors or if the field error is not
-    perturbing the sensor positions.
-    """
 
     sens_pos: str | None = "sens_pos"
-    """Key for nominal sensor positions, shaped (sensor, xyz). None omits them."""
 
 
 _MEASURED_OUTPUTS = frozenset(
@@ -160,11 +111,6 @@ class _ExpProgress:
 
 
 class ExperimentSimulator:
-    """An experiment simulator for running Monte-Carlo simulation by applying a
-    dictionary of sensor arrays to a dictionary of simulations over a given
-    number of user defined experiments.
-    """
-
     __slots__ = (
         "_workers", "_parallel_mode", "_seed", "_save_keys", "_sens_dict",
         "_sim_dict", "_progress",
@@ -181,26 +127,6 @@ class ExperimentSimulator:
         exp_save_keys: ExpSimSaveKeys | None = None,
         progress: bool = True,
     ) -> None:
-        """
-        Parameters
-        ----------
-        sim_dict : dict[str,SimData]
-            The simulations
-        sensor_arrays : dict[str,ISensorArray]
-            The sensor arrays that will be applied to each simulation to
-            generate the virtual experiment data.
-        workers : int | None
-            Process count. None runs sequentially.
-        parallel_mode : EExpSimPara
-            Dispatch mode for run_experiments(). ALL keeps trials together.
-        seed : int | None
-            Master seed. None draws fresh entropy per run.
-        exp_save_keys : ExpSimSaveKeys | None
-            Specify which experiment outputs are stored and their keys.
-        progress : bool
-            Print progress for run_experiments() and run_layouts().
-        """
-
         self._sim_dict = sim_dict
         self._sens_dict = sensor_arrays
 
@@ -227,13 +153,6 @@ class ExperimentSimulator:
         seed: int | None = None,
         candidate_key: tuple[int, ...] = (),
     ) -> dict[tuple[str, str, EExpSimKeys], npt.NDArray[np.float64]]:
-        """Collect histories from already-bound working arrays in scenario order.
-
-        Each logical experiment starts with an independent copy of the error chain.
-        The candidate key extends the seed namespace without changing array indices.
-        Truth is nominal and broadcast over virtual experiments. The positional
-        and time outputs describe the nominal layout and have no experiment axis.
-        """
         if num_virtual_exps < 1:
             raise ValueError("num_virtual_exps must be positive.")
         if not required_outputs <= _VIRTUAL_EXP_OUTPUTS:
@@ -253,14 +172,19 @@ class ExperimentSimulator:
                 if key not in sensor_data:
                     continue
                 data = sensor_data[key]
-                array = copy_sensor_array(template)
-                array.set_sensor_data(data)
+                field = template.get_field()
+                array = (
+                    copy_sensor_array(template, sensor_data=data)
+                    if measured_outputs
+                    else template.new_unrun(sensor_data=data, field=field)
+                )
+                shape = array.get_measurement_shape()
                 outputs: dict[EExpSimKeys, npt.NDArray[np.float64]] = {}
 
                 if measured_outputs:
-                    shape = (num_virtual_exps, *array.get_measurement_shape())
+                    history_shape = (num_virtual_exps, *shape)
                     for output in measured_outputs:
-                        outputs[output] = np.empty(shape, dtype=np.float64)
+                        outputs[output] = np.empty(history_shape, dtype=np.float64)
 
                     experiments = _iter_experiment_arrays(
                         array,
@@ -294,7 +218,7 @@ class ExperimentSimulator:
 
                 if EExpSimKeys.SENSOR_TIMES in required_outputs:
                     outputs[EExpSimKeys.SENSOR_TIMES] = resolve_sample_times(
-                        data, array.get_field()
+                        data, field
                     )
 
                 if EExpSimKeys.SENSOR_POSITIONS in required_outputs:
@@ -310,66 +234,17 @@ class ExperimentSimulator:
         return histories
 
     def get_exp_save_keys(self) -> ExpSimSaveKeys:
-        """Gets the experiment simulation data keys.
-
-        Returns
-        -------
-        ExpSimSaveKeys
-            Dataclass containing the keys used to identify output data from the
-            simulated experiments.
-        """
         return self._save_keys
 
     def get_sim_dict(self) -> dict[str, SimData]:
-        """Gets the dicitionary of simulations to run simulated experiments for.
-
-        Returns
-        -------
-        dict[str,SimData]
-            Dictionary of simulation data objects.
-        """
         return self._sim_dict
 
     def get_sensor_array_dict(self) -> dict[str, ISensorArray]:
-        """Gets the sensor array dictionary for this experiment.
-
-        Returns
-        -------
-        dict[str,ISensorArray]
-            Dicitionary of sensor arrays for the simulated experiment.
-        """
         return self._sens_dict
 
     def run_experiments(
         self, num_exp_per_sim: int
     ) -> dict[tuple[str, ...], np.ndarray]:
-        """Runs the specified number of virtual experiments over the number of
-        input simulation cases and virtual sensor arrays returning the results.
-
-        Parameters
-        ----------
-        num_exp_per_sim : int
-            Number of virtual experiments to perform for each combination of
-            input physics simulations and sensor arrays. Must be a non-zero
-            positive integer.
-
-        Returns
-        -------
-        dict[tuple[str,...],np.ndarray]
-            Dictionary of virtual experimental data arrays where the key is a
-            tuple with form (sim_key,sens_key,data_key). The simulation and
-            sensor keys correspond to the input simulation and sensor
-            dictionaries and the data key returns a given output from the
-            simulation. See the `ExpSimSaveKeys` dataclass for valid data keys.
-            The 'measurement 'data arrays returned for simulated experiment
-            output have shape=(n_exps,n_sens,n_comps,n_time_steps).
-
-        Raises
-        ------
-        ExpSimError
-            The number of virtual experiments to run is not a positive integer.
-        """
-
         # -----------------------------------------------------------------------
         # Setup by checking and setting the number of experiments
         if num_exp_per_sim <= 0:
@@ -452,13 +327,6 @@ class ExperimentSimulator:
         *,
         num_exp_per_sim: int,
     ) -> dict[str, dict[tuple[str, ...], np.ndarray]]:
-        """Run named layouts in balanced batches of layout–scenario pairs.
-
-        Each pair runs all trials locally, regardless of the parallel mode for
-        run_experiments(). Unspecified arrays are omitted from a layout. The
-        layout name enters the random seed namespace and keys the returned
-        dictionaries, which can be saved individually with save_exp_sim_data().
-        """
         if (
             not isinstance(num_exp_per_sim, Integral)
             or isinstance(num_exp_per_sim, bool)
@@ -485,8 +353,8 @@ class ExperimentSimulator:
             arrays = []
             for array_index, (key, template) in enumerate(self._sens_dict.items()):
                 if key in layout:
-                    array = copy_sensor_array(template)
-                    array.set_sensor_data(layout[key])
+                    array = copy_sensor_array(template, sensor_data=layout[key])
+                    array.get_measurement_shape()
                     arrays.append((array_index, key, array))
             for scenario_index, (sim_key, sim_data) in enumerate(
                 self._sim_dict.items()
@@ -636,7 +504,6 @@ def _map_balanced(
     *,
     on_chunk: Callable[[int], None] | None = None,
 ) -> Iterator[_Output]:
-    """Submit one contiguous chunk per active worker and preserve input order."""
     count = min(workers, len(items))
     if not count:
         return
@@ -671,28 +538,28 @@ def _derive_task_seed(entropy: int, spawn_key: tuple[int, ...]) -> int:
 
 
 def _iter_experiment_arrays(
-    source: ISensorArray,
+    working: ISensorArray,
     entropy: int,
     task_prefix: tuple[int, ...],
     *,
     start: int,
     count: int,
 ) -> Iterator[ISensorArray]:
-    """Isolate error state per trial and keep the point-array truth cache."""
-    integrator = source.get_error_integrator()
-    if type(source) is not SensorsPoint:
+    integrator = working.get_error_integrator()
+    if type(working) is not SensorsPoint:
         for index in range(start, start + count):
             seed = (
                 None
                 if integrator is None
                 else _derive_task_seed(entropy, (*task_prefix, index))
             )
-            yield copy_sensor_array(source, seed=seed)
+            yield copy_sensor_array(working, seed=seed)
         return
 
-    sensor_data = source.get_sensor_data()
-    field = source.get_field()
-    working = source.new_unrun(sensor_data=sensor_data, field=field)
+    # Point arrays own a reusable nominal truth cache. Replace their error
+    # integrator with a fresh copy of the original for every trial.
+    sensor_data = working.get_sensor_data()
+    field = working.get_field()
     shape = working.get_measurement_shape()
     for index in range(start, start + count):
         if integrator is not None:
@@ -772,6 +639,9 @@ def _run_batch(task: _ExperimentBatch) -> dict[tuple[str, str, str], np.ndarray]
             outputs[task.sim_key, task.sensor_key, key][offset] = (
                 0.0 if values is None else values
             )
+
+        if not task.sens_vars:
+            continue
 
         integrator = array.get_error_integrator()
         perturbed = (

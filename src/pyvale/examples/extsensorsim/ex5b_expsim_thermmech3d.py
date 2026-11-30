@@ -31,6 +31,8 @@ import pyvale.mooseherder as mh
 # pyvale imports
 import pyvale.sensorsim as sens
 
+SHOW_PLOTS = False
+
 #%%
 # 1. Load physics simulation data
 # -------------------------------
@@ -262,18 +264,19 @@ cam_pos = np.array([(59.354, 43.428, 69.946),
                     (-0.215, 0.948, -0.233)])
 
 pert_sens_pos = exp_data[("sim_nominal","temp","pert_sens_pos")][-1,:,:]
-pv_plot = sens.plot_point_sensors_on_sim(sensor_array=temp_sens,
-                                         comp_key="temperature",
-                                         time_step=-1,
-                                         perturbed_sens_pos=pert_sens_pos)
+pv_plot = sens.plot_point_sensors_on_sim(
+    sensor_array=temp_sens,
+    comp_key="temperature",
+    time_step=-1,
+    perturbed_sens_pos=pert_sens_pos,
+    vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+)
 pv_plot.camera_position = cam_pos
 
-# Set to False to show an interactive plot instead of saving the figure
-pv_plot.off_screen = True
-if pv_plot.off_screen:
-    pv_plot.screenshot(output_path/"ext_ex5b_temp_locs.png")
-else:
+pv_plot.screenshot(output_path/"ext_ex5b_temp_locs.png")
+if SHOW_PLOTS:
     pv_plot.show()
+pv_plot.close()
 
 # %%
 # Visualisation of the virtual temperature sensor locations:
@@ -284,21 +287,19 @@ else:
 #    :align: center
 
 pert_sens_pos = exp_data[("sim_nominal","strain","pert_sens_pos")][-1,:,:]
-pv_plot = sens.plot_point_sensors_on_sim(sensor_array=strain_sens,
-                                         comp_key="strain_yy",
-                                         time_step=-1,
-                                         perturbed_sens_pos=pert_sens_pos)
+pv_plot = sens.plot_point_sensors_on_sim(
+    sensor_array=strain_sens,
+    comp_key="strain_yy",
+    time_step=-1,
+    perturbed_sens_pos=pert_sens_pos,
+    vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+)
 pv_plot.camera_position = cam_pos
 
-# Set to False to show an interactive plot instead of saving the figure
-pv_plot.off_screen = True
-if pv_plot.off_screen:
-    pv_plot.screenshot(output_path/"ext_ex5b_strain_locs.png")
-else:
+pv_plot.screenshot(output_path/"ext_ex5b_strain_locs.png")
+if SHOW_PLOTS:
     pv_plot.show()
-
-# Uncomment to show interactive figure and set off_screen = False above
-# pv_plot.show()
+pv_plot.close()
 
 # %%
 # Visualisation of the virtual strain sensor locations:

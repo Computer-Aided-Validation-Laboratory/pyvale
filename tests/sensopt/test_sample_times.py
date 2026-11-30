@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Discrete acquisition time and joint placement checks."""
-
 import runpy
 from dataclasses import replace
 from itertools import combinations
@@ -75,7 +73,6 @@ def test_joint_search_against_independent_position_times_product() -> None:
         sensor_arrays={"temperature": array},
         design_space=opt.DesignSpace(
             positions={"temperature": sites},
-            position_axes={"temperature": opt.EDesignAxis.DISC},
             sample_times={"temperature": schedules},
         ),
         objectives=(
@@ -159,3 +156,35 @@ def test_transient_examples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert len(joint["selected"].sample_times) == 5
     assert joint["selected"].positions.shape == (3, 3)
     assert (joint["output_path"] / "joint_sensor_locations.png").stat().st_size > 0
+
+
+def test_explicit_reconstruction_times_work_with_analytic_sampler() -> None:
+    def evaluate(points: np.ndarray, times: np.ndarray) -> np.ndarray:
+        return 2.0 * times[None, None, :] + points[:, :1, None]
+
+    times = np.array([0.0, 2.0])
+    target_times = np.array([0.5, 1.5])
+    positions = np.array([[1.0, 0.0, 0.0]])
+    sampler = sens.FieldSampleAnalytic(
+        evaluate=evaluate, default_times=times, num_components=1
+    )
+    field = sens.FieldScalar(sampler, "temperature", geom.EDim.TWOD)
+    array = sens.SensorsPoint(sens.SensorData(positions=positions), field)
+    result = opt.SensorOptEngine(
+        sensor_arrays={"temperature": array},
+        design_space=opt.DesignSpace(),
+        objectives=(
+            opt.ObjFieldRecon(
+                target_positions=positions,
+                target_values={"nominal": np.array([[2.0, 4.0]])},
+                target_times=target_times,
+                sensor_keys=("temperature",),
+                component_index=0,
+            ),
+        ),
+        optimiser=opt.OptFixedLayout(),
+        progress=False,
+    ).optimise()
+
+    assert result.success
+    np.testing.assert_array_equal(result.objective_values, [0.0])

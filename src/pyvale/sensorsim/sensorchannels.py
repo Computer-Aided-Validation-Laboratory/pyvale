@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Reported channels derived from sampled vector and symmetric tensor fields."""
-
 from dataclasses import dataclass
 from enum import Enum
 
@@ -18,14 +16,10 @@ from pyvale.sensorsim.fieldvector import FieldVector
 
 
 class EVecReduce(Enum):
-    """Vector reductions expressed in the sensor coordinate frame."""
-
     MAGNITUDE = "magnitude"
 
 
 class ETensReduce(Enum):
-    """Reductions of the represented 2D or 3D symmetric tensor."""
-
     PRINCIPAL_MAX = "principal_max"
     PRINCIPAL_MIN = "principal_min"
     PRINCIPAL_VALUES = "principal_values"
@@ -36,8 +30,6 @@ class ETensReduce(Enum):
 
 @dataclass(slots=True, kw_only=True, frozen=True)
 class VecProjection:
-    """Signed projection onto a direction in the sensor coordinate frame."""
-
     direction: tuple[float, ...]
     name: str = "projection"
 
@@ -115,7 +107,6 @@ class _SensorChannels:
                 self.groups[channel] = keys
 
     def apply(self, values: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
-        """Map (sensor, source component, time) to (sensor, channel, time)."""
         outputs: list[npt.NDArray[np.float64]] = []
         principal: npt.NDArray[np.float64] | None = None
         for operation in self._operations:

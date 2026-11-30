@@ -31,6 +31,8 @@ import pyvale.mooseherder as mh
 # pyvale imports
 import pyvale.sensorsim as sens
 
+SHOW_PLOTS = False
+
 #%%
 # 1. Load physics simulation data
 # -------------------------------
@@ -217,17 +219,19 @@ if not output_path.is_dir():
     output_path.mkdir(parents=True, exist_ok=True)
 
 
-pv_plot = sens.plot_point_sensors_on_sim(disp_sens,"disp_y")
+pv_plot = sens.plot_point_sensors_on_sim(
+    disp_sens,
+    "disp_y",
+    vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+)
 pv_plot.camera_position = "xy"
 
 save_render = output_path / "basics_ex2_disp_locs.png"
 
-# Set to False to show an interactive plot instead of saving the figure
-pv_plot.off_screen = True
-if pv_plot.off_screen:
-    pv_plot.screenshot(save_render)
-else:
+pv_plot.screenshot(save_render)
+if SHOW_PLOTS:
     pv_plot.show()
+pv_plot.close()
 
 # %%
 # .. image:: /_static/basics_ex2_disp_locs.png
@@ -235,15 +239,17 @@ else:
 #    :width: 800px
 #    :align: center
 
-pv_plot = sens.plot_point_sensors_on_sim(strain_sens,"strain_yy")
+pv_plot = sens.plot_point_sensors_on_sim(
+    strain_sens,
+    "strain_yy",
+    vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+)
 pv_plot.camera_position = "xy"
 
-# Set to False to show an interactive plot instead of saving the figure
-pv_plot.off_screen = True
-if pv_plot.off_screen:
-    pv_plot.screenshot(output_path / "basics_ex2_strain_locs.png")
-else:
+pv_plot.screenshot(output_path / "basics_ex2_strain_locs.png")
+if SHOW_PLOTS:
     pv_plot.show()
+pv_plot.close()
 
 
 # %%

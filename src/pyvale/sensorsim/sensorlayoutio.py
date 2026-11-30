@@ -4,8 +4,6 @@
 # Copyright (C) 2026 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Versioned JSON I/O for named sensor layouts."""
-
 import json
 from collections.abc import Mapping
 from pathlib import Path
@@ -34,7 +32,6 @@ class _LayoutArray(TypedDict):
 
 
 def save_sensor_layout(path: Path | str, layout: Mapping[str, SensorData]) -> None:
-    """Save ordered nominal SensorData with scalar-last rotation quaternions."""
     path = Path(path)
     arrays = [_encode_array(name, data) for name, data in layout.items()]
     contents = json.dumps(
@@ -54,7 +51,6 @@ def save_sensor_layout(path: Path | str, layout: Mapping[str, SensorData]) -> No
 
 
 def load_sensor_layout(path: Path | str) -> dict[str, SensorData]:
-    """Load a named layout suitable for ExperimentSimulator.run_layouts()."""
     contents = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(contents, dict):
         raise ValueError("A sensor layout must be a JSON object.")

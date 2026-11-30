@@ -63,7 +63,12 @@ for name, schedules in schedule_sets.items():
         progress=globals().get("SENSOROPT_PROGRESS", True),
         sensor_arrays={"temperature": array},
         design_space=opt.DesignSpace(sample_times={"temperature": schedules}),
-        objectives=(opt.ObjSignalPeakAbs(sensor_keys=("temperature",)),),
+        objectives=(
+            opt.ObjSignal(
+                sensor_keys=("temperature",),
+                reductions=opt.ESignalReduce.MAX_ABS,
+            ),
+        ),
         optimiser=opt.OptFixedLayout(),
         seed=123,
     ).optimise()

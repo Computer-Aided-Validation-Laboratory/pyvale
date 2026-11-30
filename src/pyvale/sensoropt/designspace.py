@@ -4,12 +4,9 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Position domains and geometry preprocessing for sensor placement."""
-
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from enum import Enum, auto
 from itertools import combinations_with_replacement
 from numbers import Integral
 
@@ -22,26 +19,16 @@ from pyvale.sensorsim.enums import EExpSimKeys
 from pyvale.sensorsim.sensordata import SensorData
 
 
-class EDesignAxis(Enum):
-    """Representation of an optimisation domain."""
-
-    DISC = auto()
-
-
 class IConstrainInp(ABC):
-    """Feasibility condition on the proposed layout before sensor simulation."""
-
     @abstractmethod
     def eval(self, sensor_data: Mapping[str, SensorData]) -> npt.NDArray[np.float64]:
-        """Return constraint residuals. Each residual must be nonpositive."""
+        ...
 
 
 class IConstrainOut(ABC):
-    """Feasibility condition on a layout's simulated outputs."""
-
     @abstractmethod
     def get_required_outputs(self) -> frozenset[EExpSimKeys]:
-        """Declare which experiment outputs this constraint reads."""
+        ...
 
     @abstractmethod
     def eval(
@@ -51,16 +38,11 @@ class IConstrainOut(ABC):
         experiment_data: Mapping[tuple[str, str, EExpSimKeys], npt.NDArray[np.float64]],
         scenario_keys: tuple[str, ...],
     ) -> npt.NDArray[np.float64]:
-        """Return finite residuals. Each residual must be nonpositive."""
+        ...
 
 
 @dataclass(slots=True, kw_only=True)
 class ConstrainSensSep(IConstrainInp):
-    """Reject co-location and enforce an optional minimum distance.
-
-    Positions across all arrays must share a coordinate frame and units.
-    """
-
     min_distance: float = 0.0
     pair_distances: Mapping[tuple[str, str], float] = field(default_factory=dict)
 
@@ -123,8 +105,6 @@ def _calculate_sensor_cost(
 
 @dataclass(slots=True, kw_only=True)
 class ConstrainSensCost(IConstrainInp):
-    """Enforce a budget for the configured per-array unit costs."""
-
     unit_costs: Mapping[str, float]
     budget: float
 
@@ -137,12 +117,6 @@ class ConstrainSensCost(IConstrainInp):
 
 @dataclass(slots=True, kw_only=True)
 class ConstrainChannCount(IConstrainInp):
-    """Limit DAQ channels using explicit per-sensor hardware channel counts.
-
-    Unselected arrays consume zero channels. Each selected array must have a
-    configured count. Use zero channels for hardware that consumes none.
-    """
-
     channels_per_sensor: Mapping[str, int]
     max_channels: int
 
@@ -172,20 +146,7 @@ class ConstrainChannCount(IConstrainInp):
 
 @dataclass(slots=True, kw_only=True)
 class DesignSpace:
-    """Candidate positions and input constraints for the named sensor arrays.
-
-    Each discrete position domain is shaped (site, xyz) in the field's coordinate
-    system and units. The row order breaks ties during search.
-    Each entry in sample_times supplies complete candidate schedules for one
-    array. A schedule is a strictly increasing 1D array shared by that array.
-    Omit an array to use its configured times.
-    In angles, a single rotation fixes the orientation for the whole array.
-    A tuple supplies candidates that each selected sensor can choose from.
-    Omit an array to preserve its configured orientations.
-    """
-
     positions: Mapping[str, npt.NDArray[np.float64]] = field(default_factory=dict)
-    position_axes: Mapping[str, EDesignAxis] = field(default_factory=dict)
     input_constraints: tuple[IConstrainInp, ...] = ()
     output_constraints: tuple[IConstrainOut, ...] = ()
     sample_times: Mapping[str, tuple[npt.NDArray[np.float64], ...]] = field(
@@ -193,7 +154,3 @@ class DesignSpace:
     )
     angles: Mapping[str, Rotation | tuple[Rotation, ...]] = field(default_factory=dict)
     site_frames: Mapping[str, tuple[Rotation, ...]] = field(default_factory=dict)
-    """Base frames aligned with site rows (installed positions for OptFixedLayout).
-
-    With a base frame, angle candidates are mounting rotations about local Z.
-    """

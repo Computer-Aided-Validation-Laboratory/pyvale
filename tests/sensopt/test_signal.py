@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Check ordered and pooled signal criteria."""
-
 import numpy as np
 
 import pyvale.sensoropt as opt
@@ -44,8 +42,13 @@ def test_signal_presets_pool_arrays_by_reading_count() -> None:
     }
     keys = ("first", "second")
     for objective, expected in (
-        (opt.ObjSignalRMS(sensor_keys=keys), -np.sqrt(39 / 4)),
-        (opt.ObjSignalPeakAbs(sensor_keys=keys), -5.0),
+        (
+            opt.ObjSignal(
+                sensor_keys=keys, reductions=opt.ESignalReduce.RMS
+            ),
+            -np.sqrt(39 / 4),
+        ),
+        (opt.ObjSignal(sensor_keys=keys, reductions=opt.ESignalReduce.MAX_ABS), -5.0),
     ):
         np.testing.assert_allclose(
             objective.eval(

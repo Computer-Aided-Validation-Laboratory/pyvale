@@ -95,7 +95,7 @@ sens_array: sens.SensorsPoint = sens.SensorsPoint(
 
 area_avg_err_data = sens.ErrFieldData(
     spatial_averager=sens.EIntSpatialType.RECT1PT,
-    spatial_dims=np.array((20.0,20.0)),
+    spatial_dims=np.array([20.0, 20.0, 0.0]),
 )
 
 #%%

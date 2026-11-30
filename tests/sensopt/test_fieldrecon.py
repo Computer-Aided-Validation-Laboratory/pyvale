@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Analytic checks for reconstruction on scattered sensor sites."""
-
 import numpy as np
 import pytest
 

@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Check discrete sensor orientation search against analytic vector readings."""
-
 import runpy
 from itertools import product
 from pathlib import Path
@@ -80,11 +78,15 @@ def test_each_sensor_can_select_an_angle_at_a_distinct_site(
         sensor_arrays={"g": array},
         design_space=opt.DesignSpace(
             positions={"g": sites},
-            position_axes={"g": opt.EDesignAxis.DISC},
             sample_times={"g": (times[:1], times[1:])},
             angles={"g": candidates},
         ),
-        objectives=(opt.ObjSignalRMS(sensor_keys=("g",)),),
+        objectives=(
+            opt.ObjSignal(
+                sensor_keys=("g",),
+                reductions=opt.ESignalReduce.RMS,
+            ),
+        ),
         optimiser=optimiser,
         seed=23,
         history_stride=10,
@@ -209,7 +211,12 @@ def test_invalid_angle_domains_fail_before_search(
         progress=False,
         sensor_arrays={"g": array},
         design_space=opt.DesignSpace(angles={"g": angles}),
-        objectives=(opt.ObjSignalRMS(sensor_keys=("g",)),),
+        objectives=(
+            opt.ObjSignal(
+                sensor_keys=("g",),
+                reductions=opt.ESignalReduce.RMS,
+            ),
+        ),
         optimiser=opt.OptFixedLayout(),
     )
 

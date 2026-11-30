@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Tests for discrete site and separation constraints."""
-
 import numpy as np
 import pytest
 

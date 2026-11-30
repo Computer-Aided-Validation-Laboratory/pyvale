@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Analytic checks for spatial averaging over rectangular sensor footprints."""
-
 import numpy as np
 import pytest
 from scipy.spatial.transform import Rotation
@@ -19,10 +17,17 @@ def evaluate_quadratic_field(points: np.ndarray, times: np.ndarray) -> np.ndarra
 
 
 @pytest.mark.parametrize(
-    "spatial_averager", [sens.EIntSpatialType.QUAD4PT, sens.EIntSpatialType.QUAD9PT]
+    ("spatial_averager", "second_moment"),
+    [
+        (sens.EIntSpatialType.RECT1PT, 0.0),
+        (sens.EIntSpatialType.RECT4PT, 1.0 / 4.0),
+        (sens.EIntSpatialType.RECT9PT, 2.0 / 27.0),
+        (sens.EIntSpatialType.QUAD4PT, 1.0 / 12.0),
+        (sens.EIntSpatialType.QUAD9PT, 1.0 / 12.0),
+    ],
 )
-def test_quadrature_matches_rotated_rectangle_mean(
-    spatial_averager: sens.EIntSpatialType,
+def test_spatial_rule_matches_rotated_quadratic_average(
+    spatial_averager: sens.EIntSpatialType, second_moment: float,
 ) -> None:
     times = np.array([0.0, 2.0])
     sampler = sens.FieldSampleAnalytic(
@@ -38,7 +43,10 @@ def test_quadrature_matches_rotated_rectangle_mean(
     )
     array = sens.SensorsPoint(sensor_data, field)
 
-    expected_means = np.array([width**2 / 12.0, 3.0**2 + height**2 / 12.0])
+    # The normalised second moment scales by the square of the projected width.
+    expected_means = np.array(
+        [width**2 * second_moment, 3.0**2 + height**2 * second_moment]
+    )
     expected = expected_means[:, None, None] + times[None, None, :]
     np.testing.assert_allclose(array.get_truth(), expected)
 

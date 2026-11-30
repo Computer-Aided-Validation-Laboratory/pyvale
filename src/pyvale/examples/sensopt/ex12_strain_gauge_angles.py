@@ -74,9 +74,10 @@ candidate_sites: npt.NDArray[np.float64] = geom.filter_points_in_mesh(
 joint_design: opt.DesignSpace = replace(
     angle_design,
     positions={"strain": candidate_sites},
-    position_axes={"strain": opt.EDesignAxis.DISC},
 )
-objective: opt.ObjSignalRMS = opt.ObjSignalRMS(sensor_keys=("strain",))
+objective: opt.ObjSignal = opt.ObjSignal(
+    sensor_keys=("strain",), reductions=opt.ESignalReduce.RMS
+)
 engine: opt.SensorOptEngine = opt.SensorOptEngine(
     progress=globals().get("SENSOROPT_PROGRESS", True),
     sensor_arrays={"strain": strain},

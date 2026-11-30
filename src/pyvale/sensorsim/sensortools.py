@@ -13,26 +13,6 @@ def print_measurements(sens_array: ISensorArray,
                        sensors: int | slice,
                        components: int | slice,
                        time_steps: int | slice)  -> None:
-    """Diagnostic function to print sensor measurements to the console. Also
-    prints the ground truth, the random and the systematic errors for the
-    specified sensor array. The sensors, components and time steps are specified
-    as slices of the measurement array.
-
-    Parameters
-    ----------
-    sens_array : ISensorArray
-        Sensor array to print measurements for.
-    sensors : int | slice
-        Index for the sensor or slice of range of sensors to be printed to the
-        console.
-    components : int | slice
-        Index for the field component or slice of range of field components to
-        be printed to the console
-    time_steps : int | slice
-        Index for the time step or slice of time steps to be printed to the
-        console.
-    """
-
     measurement =  sens_array.get_measurements()
     truth = sens_array.get_truth()
     rand_errs = sens_array.get_errors_random()
@@ -51,8 +31,3 @@ def print_measurements(sens_array: ISensorArray,
 
     if tot_errs is not None:
         print(f"total errors = \n    {tot_errs[sensors,components,time_steps]}")
-
-
-
-
-

@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Regression tests for the sensor placement examples."""
-
 import runpy
 from collections.abc import Mapping
 from pathlib import Path
@@ -365,7 +363,6 @@ def test_random_start_tests_distinct_layouts_and_repeats_with_seed(
         sensor_arrays={"first": analytic_array, "second": analytic_array},
         design_space=opt.DesignSpace(
             positions={"first": sites, "second": sites},
-            position_axes=dict.fromkeys(("first", "second"), opt.EDesignAxis.DISC),
             input_constraints=(counter, opt.ConstrainSensSep()),
         ),
         objectives=(opt.ObjSensorCost(unit_costs={"first": 1.0, "second": 1.0}),),
@@ -394,7 +391,6 @@ def test_greedy_start_reports_infeasibility(
         sensor_arrays={"first": analytic_array, "second": analytic_array},
         design_space=opt.DesignSpace(
             positions={"first": sites, "second": sites},
-            position_axes=dict.fromkeys(("first", "second"), opt.EDesignAxis.DISC),
             input_constraints=(opt.ConstrainSensSep(),),
         ),
         objectives=(opt.ObjSensorCost(unit_costs={"first": 1.0, "second": 1.0}),),
@@ -430,18 +426,15 @@ def test_empty_score_is_used_only_when_all_term_arrays_are_empty(
         sensor_arrays={"first": analytic_array, "second": analytic_array},
         design_space=opt.DesignSpace(
             positions={"first": sites, "second": sites},
-            position_axes=dict.fromkeys(("first", "second"), opt.EDesignAxis.DISC),
         ),
-        objectives=opt.ObjWeighted(
-            terms=(
-                opt.ObjTerm(
-                    objective=opt.ObjSensorCost(unit_costs={"second": 1.0}),
-                    sensor_keys=sensor_keys,
-                    empty_score=8.0,
-                    normalisation=opt.ObjNormAffine(gain=0.25),
-                    weight=2.0,
-                ),
-            )
+        objectives=(
+            opt.ObjTerm(
+                objective=opt.ObjSensorCost(unit_costs={"second": 1.0}),
+                sensor_keys=sensor_keys,
+                empty_score=8.0,
+                normalisation=opt.ObjNormAffine(gain=0.25),
+                weight=2.0,
+            ),
         ),
         optimiser=opt.OptGreedyForward(
             target_objective=8.0, start=opt.OptStartLayout(sites={"first": (0,)})
@@ -461,9 +454,13 @@ def test_sensor_limit_returns_partial_layout(
         sensor_arrays={"temperature": analytic_array},
         design_space=opt.DesignSpace(
             positions={"temperature": sites},
-            position_axes={"temperature": opt.EDesignAxis.DISC},
         ),
-        objectives=(opt.ObjSignalRMS(sensor_keys=("temperature",)),),
+        objectives=(
+            opt.ObjSignal(
+                sensor_keys=("temperature",),
+                reductions=opt.ESignalReduce.RMS,
+            ),
+        ),
         optimiser=opt.OptGreedyForward(target_objective=-1e100, max_sensors=1),
     ).optimise()
 
@@ -481,35 +478,32 @@ def test_weighted_objective_normalises_each_term_and_skips_zero_weights(
     sites = np.array([[0.25, 0.25, 0.0]])
     first_cost = opt.ObjSensorCost(unit_costs={"first": 2.0})
     combined_cost = opt.ObjSensorCost(unit_costs={"first": 2.0, "second": 4.0})
-    objective = opt.ObjWeighted(
-        terms=(
-            opt.ObjTerm(
-                objective=first_cost,
-                weight=2.0,
-                normalisation=opt.ObjNormAffine(gain=0.5, offset=1.0),
+    objective = (
+        opt.ObjTerm(
+            objective=first_cost,
+            weight=2.0,
+            normalisation=opt.ObjNormAffine(gain=0.5, offset=1.0),
+        ),
+        opt.ObjTerm(
+            objective=combined_cost,
+            normalisation=opt.ObjNormLog(reference=3.0),
+        ),
+        opt.ObjTerm(
+            objective=combined_cost,
+            normalisation=opt.ObjNormLog1p(reference=2.0),
+        ),
+        opt.ObjTerm(
+            objective=opt.ObjSignal(
+                sensor_keys=("missing",), reductions=opt.ESignalReduce.RMS
             ),
-            opt.ObjTerm(
-                objective=combined_cost,
-                normalisation=opt.ObjNormLog(reference=3.0),
-            ),
-            opt.ObjTerm(
-                objective=combined_cost,
-                normalisation=opt.ObjNormLog1p(reference=2.0),
-            ),
-            opt.ObjTerm(
-                objective=opt.ObjSignalRMS(sensor_keys=("missing",)), weight=0.0
-            ),
-        )
+            weight=0.0
+        ),
     )
     result = opt.SensorOptEngine(
         progress=False,
         sensor_arrays={"first": analytic_array, "second": analytic_array},
         design_space=opt.DesignSpace(
             positions={"first": sites, "second": sites},
-            position_axes={
-                "first": opt.EDesignAxis.DISC,
-                "second": opt.EDesignAxis.DISC,
-            },
         ),
         objectives=objective,
         optimiser=opt.OptExhaustive(num_sensors=2),
@@ -608,9 +602,13 @@ def test_exhaustive_target_prefers_smallest_qualifying_layout(
         sensor_arrays={"temperature": analytic_array},
         design_space=opt.DesignSpace(
             positions={"temperature": sites},
-            position_axes={"temperature": opt.EDesignAxis.DISC},
         ),
-        objectives=(opt.ObjSignalRMS(sensor_keys=("temperature",)),),
+        objectives=(
+            opt.ObjSignal(
+                sensor_keys=("temperature",),
+                reductions=opt.ESignalReduce.RMS,
+            ),
+        ),
         optimiser=opt.OptExhaustive(
             num_sensors=num_sensors, target_objective=0.0, max_iterations=max_iterations
         ),
@@ -634,7 +632,6 @@ def test_output_constraints_request_histories_and_reject_cheaper_layout(
     costs = opt.ObjSensorCost(unit_costs={"economy": 1.0, "precision": 2.0})
     design = opt.DesignSpace(
         positions=dict.fromkeys(arrays, sites),
-        position_axes=dict.fromkeys(arrays, opt.EDesignAxis.DISC),
         output_constraints=(
             opt.ConstrainMeasErr(sensor_keys=tuple(arrays), max_error=1.0),
             opt.ConstrainObjVal(objective=costs, max_value=2.0),
@@ -698,7 +695,6 @@ def test_seeded_search_leaves_caller_array_and_rng_intact(
         sensor_arrays={"temperature": analytic_array},
         design_space=opt.DesignSpace(
             positions={"temperature": nominal_positions},
-            position_axes={"temperature": opt.EDesignAxis.DISC},
         ),
         objectives=(MeanMeasurement(),),
         optimiser=opt.OptExhaustive(num_sensors=1),

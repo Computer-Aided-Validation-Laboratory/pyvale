@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Experimental design through sensor placement optimisation."""
-
 from pyvale.sensoropt.angles import gen_sensor_angles
 from pyvale.sensoropt.constraintout import ConstrainMeasErr, ConstrainObjVal
 from pyvale.sensoropt.designspace import (
@@ -13,14 +11,12 @@ from pyvale.sensoropt.designspace import (
     ConstrainSensCost,
     ConstrainSensSep,
     DesignSpace,
-    EDesignAxis,
     IConstrainInp,
     IConstrainOut,
 )
 from pyvale.sensoropt.engine import OptResult, SensorOptEngine
 from pyvale.sensoropt.evalstrat import (
     EEvalAxis,
-    ESampling,
     EvalCVaR,
     EvalMax,
     EvalMean,
@@ -58,12 +54,8 @@ from pyvale.sensoropt.objective import (
     ObjNormLog1p,
     ObjSensorCost,
     ObjSignal,
-    ObjSignalPeakAbs,
-    ObjSignalRMS,
     ObjSignalToNoise,
-    ObjSpec,
     ObjTerm,
-    ObjWeighted,
     SignalReduction,
 )
 from pyvale.sensoropt.optimiser import (
@@ -79,7 +71,6 @@ from pyvale.sensoropt.optimiser import (
     OptGreedyBackward,
     OptGreedyForward,
     OptMultiStart,
-    OptSampleSites,
     OptStartExhaustive,
     OptStartLayout,
     OptStartRandom,
@@ -120,7 +111,6 @@ __all__ = [
     "DiscreteSearchResult",
     "DiscreteSearchSettings",
     "EDiscreteLayout",
-    "EDesignAxis",
     "EErrMetric",
     "EEvalAxis",
     "EOptHistoryAxis",
@@ -128,7 +118,6 @@ __all__ = [
     "EOptStopCond",
     "EOptTermScale",
     "EReconRef",
-    "ESampling",
     "ESignalAxis",
     "ESignalReduce",
     "EvalCVaR",
@@ -158,19 +147,14 @@ __all__ = [
     "ObjNormLog1p",
     "ObjSensorCost",
     "ObjSignal",
-    "ObjSignalPeakAbs",
-    "ObjSignalRMS",
     "ObjSignalToNoise",
-    "ObjSpec",
     "ObjTerm",
-    "ObjWeighted",
     "OptExchange",
     "OptExhaustive",
     "OptFixedLayout",
     "OptGreedyBackward",
     "OptGreedyForward",
     "OptMultiStart",
-    "OptSampleSites",
     "OptHistory",
     "OptHistoryMove",
     "OptHistoryRun",

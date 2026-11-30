@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Search strategies for discrete sensor sites."""
-
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -24,8 +22,6 @@ from pyvale.sensoropt.history import OptHistoryStep, OptTermValue
 
 
 class EOptStopCond(Enum):
-    """Reason a placement search terminated."""
-
     SENSOR_COUNT_REACHED = auto()
     OBJECTIVE_TARGET_REACHED = auto()
     INVENTORY_EXHAUSTED = auto()
@@ -38,8 +34,6 @@ class EOptStopCond(Enum):
 
 
 class EDiscreteLayout(Enum):
-    """Initial position domain required by a search strategy."""
-
     FREE = auto()
     FIXED = auto()
     INSTALLED = auto()
@@ -54,8 +48,6 @@ class DiscreteSearchSettings:
 
 
 class IDiscreteOptimiser(ABC):
-    """Search ordered batches of discrete layout candidates."""
-
     __slots__ = ()
 
     @abstractmethod
@@ -66,54 +58,34 @@ class IDiscreteOptimiser(ABC):
     def search(
         self, problem: DiscreteSearchProblem, *, rng: np.random.Generator
     ) -> Iterator[DiscreteSearchResult]:
-        """Yield each completed search before scoring candidates for the next run."""
         ...
 
 
 @dataclass(slots=True, kw_only=True)
 class OptStartLayout:
-    """Use these exact candidate indices, local to each named array."""
-
     sites: Mapping[str, tuple[int, ...]]
 
 
 @dataclass(slots=True, kw_only=True)
 class OptStartExhaustive:
-    """Find the best feasible starting layout at the specified array counts."""
-
     counts: Mapping[str, int]
 
 
 @dataclass(slots=True, kw_only=True)
 class OptStartRandom:
-    """Test up to num_layouts distinct random starts at the given array counts."""
-
     counts: Mapping[str, int]
     num_layouts: int
 
 
-@dataclass(frozen=True, slots=True, kw_only=True)
-class OptSampleSites:
-    """Maximum physical sites sampled without replacement for a greedy move."""
-
-    num_sites: int
-
-    def __post_init__(self) -> None:
-        if not _is_integer(self.num_sites, minimum=1):
-            raise ValueError("Sampled num_sites must be a positive integer.")
-
-
 @dataclass(slots=True, kw_only=True)
 class OptGreedyForward(IDiscreteOptimiser):
-    """Add sites to an optional start. Sample moves when candidates is supplied."""
-
     num_sensors: int | None = None
     target_objective: float | None = None
     max_sensors: int | None = None
     start: OptStartLayout | OptStartExhaustive | OptStartRandom | None = None
 
 
-    candidates: OptSampleSites | None = None
+    num_candidate_sites: int | None = None
 
     def get_search_settings(self) -> DiscreteSearchSettings:
         return DiscreteSearchSettings(EDiscreteLayout.FREE, True, self.target_objective)
@@ -142,8 +114,6 @@ class OptGreedyForward(IDiscreteOptimiser):
 
 @dataclass(slots=True, kw_only=True)
 class OptGreedyBackward(IDiscreteOptimiser):
-    """Remove sites from the installed layout until the target count is met."""
-
     num_sensors: int
 
 
@@ -159,8 +129,6 @@ class OptGreedyBackward(IDiscreteOptimiser):
 
 @dataclass(slots=True, kw_only=True)
 class OptExchange(IDiscreteOptimiser):
-    """Improve the installed layout by swapping one site at a time."""
-
     max_iterations: int
 
 
@@ -182,13 +150,6 @@ class OptExchange(IDiscreteOptimiser):
 
 @dataclass(slots=True, kw_only=True)
 class OptExhaustive(IDiscreteOptimiser):
-    """Test all permitted combinations unless an iteration limit is supplied.
-
-    Supply an exact count or an ascending range with step one. With a target
-    and no explicit count, search from one through the available inventory.
-    A target prefers the smallest qualifying layout, then the lowest score.
-    """
-
     max_iterations: int | None = None
     num_sensors: int | range | None = None
     target_objective: float | None = None
@@ -220,9 +181,6 @@ class OptExhaustive(IDiscreteOptimiser):
 
 @dataclass(slots=True, kw_only=True)
 class OptFixedLayout(IDiscreteOptimiser):
-    """Keep configured positions and search sample times and orientations."""
-
-
     def get_search_settings(self) -> DiscreteSearchSettings:
         return DiscreteSearchSettings(EDiscreteLayout.FIXED)
 
@@ -248,8 +206,6 @@ class OptFixedLayout(IDiscreteOptimiser):
 
 @dataclass(slots=True, kw_only=True)
 class OptMultiStart(IDiscreteOptimiser):
-    """Run forward greedy independently from each feasible start."""
-
     optimiser: OptGreedyForward
     starts: OptStartRandom | OptStartExhaustive | tuple[OptStartLayout, ...]
 
@@ -318,8 +274,6 @@ class DiscreteSearchResult:
 
 @dataclass(frozen=True, slots=True)
 class DiscreteSearchProblem:
-    """Discrete domains and ordered scoring callbacks for one schedule."""
-
     variants: Sequence[range]
     site_domains: Mapping[str, range]
     inventories: Mapping[str, int]
@@ -382,10 +336,10 @@ def _validate_forward(optimiser: OptGreedyForward, inventory: int) -> None:
     _validate_target(optimiser.target_objective)
     _validate_count(optimiser.num_sensors, inventory)
     limit = optimiser.max_sensors
-    if optimiser.candidates is not None and not isinstance(
-        optimiser.candidates, OptSampleSites
+    if optimiser.num_candidate_sites is not None and not _is_integer(
+        optimiser.num_candidate_sites, minimum=1
     ):
-        raise TypeError("candidates must be OptSampleSites or None.")
+        raise ValueError("num_candidate_sites must be a positive integer.")
     if limit is not None:
         if optimiser.target_objective is None:
             raise ValueError("max_sensors requires target_objective.")
@@ -496,7 +450,7 @@ def _search_forward(
 
     for iteration in range(1, num_additions + 1):
         selected = _score_forward_moves(
-            current_sites, problem, optimiser.candidates, rng
+            current_sites, problem, optimiser.num_candidate_sites, rng
         )
         if observe is not None:
             observe(iteration, selected)
@@ -530,10 +484,10 @@ def _search_forward(
 def _score_forward_moves(
     current: Layout,
     problem: DiscreteSearchProblem,
-    sampling: OptSampleSites | None,
+    num_candidate_sites: int | None,
     rng: np.random.Generator,
 ) -> ScoredLayout | None:
-    if sampling is None:
+    if num_candidate_sites is None:
         moves = (
             tuple(sorted((*current, candidate)))
             for candidate in range(problem.num_candidates)
@@ -554,10 +508,10 @@ def _score_forward_moves(
     )
     if not eligible:
         return None
-    if sampling.num_sites >= len(eligible):
+    if num_candidate_sites >= len(eligible):
         # Preserve the full-neighbourhood order and accounting at full coverage.
         return _score_forward_moves(current, problem, None, rng)
-    sampled = sorted(rng.choice(eligible, size=sampling.num_sites, replace=False))
+    sampled = sorted(rng.choice(eligible, size=num_candidate_sites, replace=False))
 
     sampled_moves = (
         tuple(sorted((*current, candidate)))
@@ -672,7 +626,6 @@ def _sample_starts(
 
 
 def _unrank_combination(sites: range, count: int, rank: int) -> Layout:
-    """Decode a lexicographic combination rank without storing the combinations."""
     selected: list[int] = []
     for index, site in enumerate(sites):
         if count == 0:

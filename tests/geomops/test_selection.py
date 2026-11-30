@@ -241,7 +241,6 @@ def test_site_frame_composes_local_angle(
     frame = Rotation.from_euler("y", 90, degrees=True)
     design = opt.DesignSpace(
         positions={"v": sites},
-        position_axes={"v": opt.EDesignAxis.DISC},
         site_frames={
             "v": (frame,)
             if isinstance(optimiser, opt.OptFixedLayout)
@@ -258,7 +257,12 @@ def test_site_frame_composes_local_angle(
         sensor_arrays={"v": array},
         design_space=design,
         optimiser=optimiser,
-        objectives=(opt.ObjSignalRMS(sensor_keys=("v",)),),
+        objectives=(
+            opt.ObjSignal(
+                sensor_keys=("v",),
+                reductions=opt.ESignalReduce.RMS,
+            ),
+        ),
         seed=30,
     ).optimise()
     assert result.success
@@ -407,9 +411,13 @@ def test_volume_sites_feed_discrete_sensor_optimisation() -> None:
         sensor_arrays={"score": array},
         design_space=opt.DesignSpace(
             positions={"score": sites},
-            position_axes={"score": opt.EDesignAxis.DISC},
         ),
-        objectives=(opt.ObjSignalRMS(sensor_keys=("score",)),),
+        objectives=(
+            opt.ObjSignal(
+                sensor_keys=("score",),
+                reductions=opt.ESignalReduce.RMS,
+            ),
+        ),
         optimiser=opt.OptExhaustive(num_sensors=1),
     ).optimise()
     assert result.success

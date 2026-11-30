@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Analytic reference checks for ordered objective loss reductions."""
-
 from collections.abc import Callable
 from functools import partial
 

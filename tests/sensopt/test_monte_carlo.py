@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Monte Carlo placement tests with analytic fields."""
-
 import runpy
 from dataclasses import replace
 from pathlib import Path
@@ -47,7 +45,6 @@ def constant_field_setup() -> tuple[io.SimData, sens.SensorsPoint, opt.DesignSpa
     )
     design = opt.DesignSpace(
         positions={"temperature": sites},
-        position_axes={"temperature": opt.EDesignAxis.DISC},
     )
     return plate, array, design
 
@@ -102,7 +99,7 @@ def test_automatic_reference_modes(
         design_space=design,
         sim_scenarios=cases,
         objectives=(
-            opt.ObjSpec(
+            opt.ObjTerm(
                 objective=objective,
                 eval_strat=opt.EvalStrat(
                     reductions=(opt.EvalMean(axis=opt.EEvalAxis.SIM_SCENARIO),)
@@ -129,13 +126,9 @@ class TestPlateSampler(opt.ISimSampler):
         return tuple(build_constant_case(self.plate, value) for value in temperatures)
 
 
-@pytest.mark.parametrize(
-    ("sampling", "num_virtual_exps"),
-    [(opt.ESampling.NESTED, 3), (opt.ESampling.PAIRED, 1)],
-)
+@pytest.mark.parametrize("num_virtual_exps", [3, 1])
 def test_physics_is_sampled_once_per_search_and_seed_is_repeatable(
     constant_field_setup: tuple[io.SimData, sens.SensorsPoint, opt.DesignSpace],
-    sampling: opt.ESampling,
     num_virtual_exps: int,
 ) -> None:
     plate, array, design = constant_field_setup
@@ -148,9 +141,8 @@ def test_physics_is_sampled_once_per_search_and_seed_is_repeatable(
         design_space=design,
         sim_scenarios=sampler,
         num_virtual_exps=num_virtual_exps,
-        sampling=sampling,
         objectives=(
-            opt.ObjSpec(
+            opt.ObjTerm(
                 objective=opt.ObjFieldRecon(
                     target_positions=plate.coords,
                     reference_field="temperature",
@@ -250,16 +242,16 @@ def test_dual_blob_examples(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         "pyvale.examples.sensopt.ex09_sampled_sim_scenarios",
         init_globals={"SENSOROPT_PROGRESS": False},
     )
-    assert set(sampled["validation_scores"]) == set(opt.ESampling)
+    assert set(sampled["validation_scores"]) == {"nested", "paired"}
     np.testing.assert_allclose(
-        [sampled["validation_scores"][mode] for mode in opt.ESampling],
+        [sampled["validation_scores"][mode] for mode in ("nested", "paired")],
         [2.456192, 2.407755],
         atol=1e-6,
     )
     for mode, result in sampled["results"].items():
         assert result.success
         assert np.isfinite(sampled["validation_scores"][mode])
-        assert (sampled["output_path"] / f"{mode.name.lower()}.png").stat().st_size > 0
+        assert (sampled["output_path"] / f"{mode}.png").stat().st_size > 0
 
 
 def test_candidate_measurement_streams_survive_reordered_site_evaluation() -> None:
@@ -276,13 +268,12 @@ def test_candidate_measurement_streams_survive_reordered_site_evaluation() -> No
         sensor_arrays={"temperature": array},
         design_space=opt.DesignSpace(
             positions={"temperature": sites},
-            position_axes={"temperature": opt.EDesignAxis.DISC},
             sample_times={"temperature": schedules},
             angles={"temperature": angles},
         ),
         optimiser=opt.OptExhaustive(num_sensors=1),
         objectives=(
-            opt.ObjSpec(
+            opt.ObjTerm(
                 objective=opt.ObjMeasErr(sensor_keys=("temperature",)),
                 eval_strat=opt.EvalStrat(
                     reductions=(opt.EvalMean(axis=opt.EEvalAxis.VIRTUAL_EXP),)
@@ -352,7 +343,6 @@ def test_parallel_candidate_batches_preserve_history_and_ties(
         sensor_arrays={"temperature": array},
         design_space=opt.DesignSpace(
             positions={"temperature": sites},
-            position_axes={"temperature": opt.EDesignAxis.DISC},
             angles={
                 "temperature": tuple(
                     Rotation.from_euler("z", [[0.0], [90.0]], degrees=True)
@@ -360,8 +350,10 @@ def test_parallel_candidate_batches_preserve_history_and_ties(
             },
         ),
         objectives=(
-            opt.ObjSpec(
-                objective=opt.ObjSignalRMS(sensor_keys=("temperature",)),
+            opt.ObjTerm(
+                objective=opt.ObjSignal(
+                    sensor_keys=("temperature",), reductions=opt.ESignalReduce.RMS
+                ),
                 eval_strat=opt.EvalStrat(
                     reductions=(
                         opt.EvalMean(axis=opt.EEvalAxis.SIM_SCENARIO),

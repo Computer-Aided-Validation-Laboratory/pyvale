@@ -82,9 +82,13 @@ engine = opt.SensorOptEngine(
     sensor_arrays={"temperature": array},
     design_space=opt.DesignSpace(
         positions={"temperature": sites},
-        position_axes={"temperature": opt.EDesignAxis.DISC},
     ),
-    objectives=(opt.ObjSignalRMS(sensor_keys=("temperature",)),),
+    objectives=(
+        opt.ObjSignal(
+            sensor_keys=("temperature",),
+            reductions=opt.ESignalReduce.RMS,
+        ),
+    ),
     optimiser=opt.OptExhaustive(num_sensors=2),
 )
 result = engine.optimise()

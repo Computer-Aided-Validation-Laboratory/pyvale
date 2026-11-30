@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Independent numerical references for sensor error chains."""
-
 import numpy as np
 import pytest
 
@@ -80,3 +78,19 @@ def test_field_error_matches_known_position_and_time_offsets() -> None:
     assert systematic is not None
     np.testing.assert_allclose(systematic, expected_error)
     np.testing.assert_allclose(measurements, array.get_truth() + expected_error)
+
+
+def test_error_chain_diagnostics_describe_only_the_latest_trial() -> None:
+    sensor_data = sens.SensorData(positions=np.zeros((2, 3)))
+    truth = np.full((2, 1, 1), 20.0)
+    integrator = sens.ErrIntegrator(
+        [sens.ErrSysOffset(5.0)], sensor_data, truth.shape,
+        sens.ErrIntOpts(store_all_errs=True),
+    )
+
+    for _ in range(2):
+        np.testing.assert_array_equal(integrator.calc_errors_from_chain(truth), 5.0)
+        np.testing.assert_array_equal(integrator.get_errs_by_chain(), truth[None] / 4)
+        acquisition_states = integrator.get_sens_data_by_chain()
+        assert acquisition_states is not None
+        assert len(acquisition_states) == 1

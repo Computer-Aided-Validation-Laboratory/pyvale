@@ -1,5 +1,3 @@
-"""Tests for simulation data transformations."""
-
 import numpy as np
 import pytest
 

@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Discretise a range of mounting angles about one axis."""
-
 import numpy as np
 from scipy.spatial.transform import Rotation
 
@@ -18,11 +16,6 @@ def gen_sensor_angles(
     degrees: bool = False,
     include_endpoint: bool = True,
 ) -> tuple[Rotation, ...]:
-    """Generate evenly spaced rotations from the lower angle.
-
-    The upper bound is included if it lies on the grid and include_endpoint is
-    true. Set include_endpoint to false to omit a duplicate end of a full turn.
-    """
     if axis not in ("x", "y", "z"):
         raise ValueError("The rotation axis must be x, y or z.")
     lower, upper = angle_range

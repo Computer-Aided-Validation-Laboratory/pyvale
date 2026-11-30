@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Direct sampling of analytic field functions."""
-
 from dataclasses import dataclass
 from numbers import Integral
 
@@ -17,8 +15,6 @@ from pyvale.sensorsim.fieldsamplerinterface import FieldFunc, IFieldSampler
 
 @dataclass(slots=True, kw_only=True, frozen=True)
 class FieldSampleBounds:
-    """Inclusive bounds in the field's coordinate and time units."""
-
     x: tuple[float, float] | None = None
     y: tuple[float, float] | None = None
     z: tuple[float, float] | None = None
@@ -26,22 +22,6 @@ class FieldSampleBounds:
 
 
 class FieldSampleAnalytic(IFieldSampler):
-    """Evaluate a world-frame function at sensor positions and times.
-
-    Parameters
-    ----------
-    evaluate : FieldFunc
-        Receives XYZ points shaped (point, 3) and times shaped (time,).
-        Returns world-frame values shaped (point, component, time).
-    default_times : numpy.ndarray
-        Strictly increasing times used when no times are requested.
-    num_components : int
-        Size of the component axis, including for out-of-bounds calls.
-    bounds : FieldSampleBounds or None, optional
-        Inclusive limits in the same units as the input positions and times.
-        Samples outside these limits are NaN.
-    """
-
     def __init__(
         self,
         *,

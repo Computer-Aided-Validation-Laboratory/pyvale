@@ -4,10 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""This module contains helper functions that are useful for inspecting and
-manipulating simulation data.
-"""
-
 import dataclasses
 from typing import Any, TypeVar
 
@@ -18,15 +14,6 @@ from pyvale.dataio.simdata import SimData
 
 
 def print_dataclass_fields(in_data: Any) -> None:
-    """Diagnostic function to print all fields of a dataclass.
-
-    Parameters
-    ----------
-    in_data : Any
-        A data class to print the type and fields for as well as the type of
-        each of the fields.
-    """
-
     print(f"Data class fields for: {type(in_data)}")
     for field in dataclasses.fields(in_data):
         if not field.name.startswith('__'):
@@ -35,16 +22,6 @@ def print_dataclass_fields(in_data: Any) -> None:
 
 
 def print_sim_data(sim_data: SimData) -> None:
-    """Diagnostic function for inspecting a sim data object to work out shapes
-    of time, coordinates, connectivity tables, node vars, elem vars as well as
-    the associated keys in the dicttionaries for the connectivity,
-    node/elem/glob vars.
-
-    Parameters
-    ----------
-    sim_data : SimData
-        SimData to print shapes of numpy arrays.
-    """
     print()
     if sim_data.time is not None:
         print(f"{sim_data.time.shape=}")
@@ -76,14 +53,6 @@ def print_sim_data(sim_data: SimData) -> None:
 
 
 def print_dimensions(sim_data: SimData) -> None:
-    """Diagnostic function for quickly finding the coordinate limits for from a
-    given simulation.
-
-    Parameters
-    ----------
-    sim_data : SimData
-        Simulation data object containing the nodal coordinates.
-    """
     print(80*"-")
     print("SimData Dimensions:")
     print(f"x [min,max] = [{np.min(sim_data.coords[:,0])}," + \
@@ -105,27 +74,6 @@ def scale_nodal_fields(
     *,
     field_keys: tuple[str, ...],
 ) -> _SimDataInput:
-    """Scale selected nodal fields in place, leaving coordinates unchanged.
-
-    Parameters
-    ----------
-    scale : float
-        Multiplier applied to each selected field.
-    sim_data : SimData or list of SimData
-        Simulation data to update.
-    field_keys : tuple of str
-        Nodal field names to scale in each simulation.
-
-    Returns
-    -------
-    SimData or list of SimData
-        The original simulation or list with the selected fields updated.
-
-    Raises
-    ------
-    KeyError
-        A selected field is absent from a simulation.
-    """
     simulations = sim_data if isinstance(sim_data, list) else [sim_data]
     scaled_fields = []
     for simulation in simulations:

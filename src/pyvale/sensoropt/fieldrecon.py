@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Reconstruct fields from observations at scattered sensor sites."""
-
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
@@ -16,8 +14,6 @@ from scipy.spatial import KDTree
 
 
 class IFieldRecon(ABC):
-    """Reconstruct field values at target positions from sensor observations."""
-
     @abstractmethod
     def reconstruct(
         self,
@@ -26,16 +22,10 @@ class IFieldRecon(ABC):
         sensor_values: npt.NDArray[np.float64],
         target_positions: npt.NDArray[np.float64],
     ) -> npt.NDArray[np.float64]:
-        """Map (sensor, ...) values to (target, ...).
-
-        Positions have shape (sensor, xyz) and (target, xyz) in the same
-        coordinate frame and units. Trailing value axes are preserved.
-        """
+        ...
 
 
 class FieldReconNearest(IFieldRecon):
-    """Assign the closest sensor's value using Euclidean distance."""
-
     __slots__ = ()
 
     def reconstruct(
@@ -53,12 +43,6 @@ class FieldReconNearest(IFieldRecon):
 
 @dataclass(slots=True, kw_only=True)
 class FieldReconLinear(IFieldRecon):
-    """Interpolate over a Delaunay triangulation in a plane or volume.
-
-    Sensor sites must span a plane or volume. Targets outside the convex hull
-    or off the sensor plane receive `fill_value`, which defaults to NaN.
-    """
-
     fill_value: float = np.nan
 
     def reconstruct(

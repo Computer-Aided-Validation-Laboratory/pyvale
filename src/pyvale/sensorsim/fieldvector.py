@@ -13,7 +13,12 @@ from scipy.spatial.transform import Rotation
 import pyvale.geomops as _geom
 from pyvale.dataio.simdata import SimData
 from pyvale.sensorsim.enums import ETimeInterp
-from pyvale.sensorsim.field import IField, _bind_field_source, _get_sampler_sim_data
+from pyvale.sensorsim.field import (
+    IField,
+    _bind_field_source,
+    _get_sampler_sim_data,
+    _rotate_field_samples,
+)
 from pyvale.sensorsim.fieldsamplerinterface import IFieldSampler
 from pyvale.sensorsim.fieldtransform import (
     transform_vector_2d,
@@ -24,14 +29,6 @@ from pyvale.sensorsim.fieldtransform import (
 
 
 class FieldVector(IField):
-    """Class for sampling (interpolating) vector fields from simulations to
-    provide sensor values at specified locations and times. Supports
-    interpolation of mesh-based data (with a connectivity table) and point
-    clouds.
-
-    Implements the `IField` interface.
-    """
-
     __slots__ = (
         "_comp_keys",
         "_sampler",
@@ -47,24 +44,6 @@ class FieldVector(IField):
         *,
         time_interp: ETimeInterp | None = None,
     ) -> None:
-        """
-        Parameters
-        ----------
-        field_source : SimData or IFieldSampler
-            Simulation data or a sampler supplying the world-frame field.
-        comp_keys : tuple[str,...]
-            String keys to the vector field component in the `SimData` nodal
-            variables dictionary. For displacement in 2D: ('disp_x','disp_y')
-            and ('disp_x','disp_y','disp_z').
-        spatial_dims : _geom.EDim
-            Number of spatial dimensions (TWOD or THREED) used for identifying
-            element types. If point cloud data then set to the number of
-            dimensions of the problem as 2D triangulation is much faster than
-            3D.
-        time_interp : ETimeInterp or None, optional
-            Method used when constructing a sampler from SimData.
-            The default is linear interpolation.
-        """
         self._comp_keys = comp_keys
         self._spatial_dims = spatial_dims
 
@@ -119,40 +98,10 @@ class FieldVector(IField):
         if angles is None:
             return field_data
 
-        # NOTE:
-        # ROTATION= object rotates with coords fixed
-        # For Z rotation: sin negative in row 1.
-        # TRANSFORMATION= coords rotate with object fixed
-        # For Z transformation: sin negative in row 2, transpose scipy mat.
-
-        # If we only have one angle we assume all sensors have the same angle
-        # and we can batch process the rotations
-        if len(angles) == 1:
-            rmat = angles[0].as_matrix().T
-
-            # TODO: assumes 2D in the x-y plane
-            if self._spatial_dims == _geom.EDim.TWOD:
-                rmat = rmat[:2, :2]
-                field_data = transform_vector_2d_batch(rmat, field_data)
-            else:
-                field_data = transform_vector_3d_batch(rmat, field_data)
-
-        else:  # Need to rotate each sensor using individual rotation = loop :(
-            field_data = field_data.copy()
-            # TODO: assumes 2D in the x-y plane
-            if self._spatial_dims == _geom.EDim.TWOD:
-                for ii, rr in enumerate(angles):
-                    rmat = rr.as_matrix().T
-                    rmat = rmat[:2, :2]
-                    field_data[ii, :, :] = transform_vector_2d(
-                        rmat, field_data[ii, :, :]
-                    )
-
-            else:
-                for ii, rr in enumerate(angles):
-                    rmat = rr.as_matrix().T
-                    field_data[ii, :, :] = transform_vector_3d(
-                        rmat, field_data[ii, :, :]
-                    )
-
-        return field_data
+        if self._spatial_dims is _geom.EDim.TWOD:
+            return _rotate_field_samples(
+                field_data, angles, 2, transform_vector_2d, transform_vector_2d_batch
+            )
+        return _rotate_field_samples(
+            field_data, angles, 3, transform_vector_3d, transform_vector_3d_batch
+        )

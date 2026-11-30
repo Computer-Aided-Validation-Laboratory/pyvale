@@ -1,5 +1,3 @@
-"""Verify sensor layout persistence and seeded replay."""
-
 import json
 from pathlib import Path
 
@@ -38,7 +36,12 @@ def test_save_and_replay_optimal_layout(tmp_path: Path) -> None:
     result = opt.SensorOptEngine(
         sensor_arrays=arrays,
         design_space=opt.DesignSpace(),
-        objectives=(opt.ObjSignalRMS(sensor_keys=tuple(arrays)),),
+        objectives=(
+            opt.ObjSignal(
+                sensor_keys=tuple(arrays),
+                reductions=opt.ESignalReduce.RMS,
+            ),
+        ),
         optimiser=opt.OptFixedLayout(),
         progress=False,
     ).optimise()

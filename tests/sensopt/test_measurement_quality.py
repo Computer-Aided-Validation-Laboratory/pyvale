@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Analytic references for measurement error and constant-noise SNR."""
-
 import numpy as np
 import pytest
 

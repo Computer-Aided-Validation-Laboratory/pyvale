@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Reported channels and channel-scoped sensor errors."""
-
 import runpy
 from pathlib import Path
 

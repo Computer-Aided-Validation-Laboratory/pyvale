@@ -90,10 +90,10 @@ recon: opt.ObjFieldRecon = opt.ObjFieldRecon(
 # 3. Compare ordered reductions and all three reference fields
 # -------------------------------------------------------------
 
-cases: dict[str, opt.ObjSpec] = {
-    "scenario_reference": opt.ObjSpec(objective=recon, eval_strat=experiment_first),
-    "scenario_first": opt.ObjSpec(objective=recon, eval_strat=scenario_first),
-    "mean_reference": opt.ObjSpec(
+cases: dict[str, opt.ObjTerm] = {
+    "scenario_reference": opt.ObjTerm(objective=recon, eval_strat=experiment_first),
+    "scenario_first": opt.ObjTerm(objective=recon, eval_strat=scenario_first),
+    "mean_reference": opt.ObjTerm(
         objective=replace(
             recon,
             reference_mode=opt.EReconRef.MEAN_SCENARIO,
@@ -101,14 +101,13 @@ cases: dict[str, opt.ObjSpec] = {
         ),
         eval_strat=experiment_first,
     ),
-    "median_reference": opt.ObjSpec(
+    "median_reference": opt.ObjTerm(
         objective=replace(recon, reference_mode=opt.EReconRef.MEDIAN_SCENARIO),
         eval_strat=experiment_first,
     ),
 }
 design_space: opt.DesignSpace = opt.DesignSpace(
     positions={"temperature": sites},
-    position_axes={"temperature": opt.EDesignAxis.DISC},
 )
 output_path: Path = Path.cwd() / "pyvale-output" / "sensopt_ex08_discrete_sim_scenarios"
 output_path.mkdir(parents=True, exist_ok=True)
@@ -136,38 +135,35 @@ for name, objective in cases.items():
 # Both runs use 24 virtual experiments per candidate. The nested run revisits
 # two distinct fields with fresh sensor noise. The paired run draws a field
 # for each experiment, with the library weights as draw probabilities.
-library_runs: dict[str, tuple[opt.SimSamplerLibrary, opt.ESampling, int]] = {
+library_runs: dict[str, tuple[opt.SimSamplerLibrary, int]] = {
     "nested_distinct": (
         opt.SimSamplerLibrary(
             library=sim_scenarios, num_sim_scenarios=2, replace=False
         ),
-        opt.ESampling.NESTED,
         12,
     ),
     "paired_weighted": (
         opt.SimSamplerLibrary(
             library=sim_scenarios, num_sim_scenarios=24, weights=scenario_weights
         ),
-        opt.ESampling.PAIRED,
         1,
     ),
 }
 scenario_mean: opt.EvalMean = opt.EvalMean(axis=opt.EEvalAxis.SIM_SCENARIO)
 experiment_mean: opt.EvalMean = opt.EvalMean(axis=opt.EEvalAxis.VIRTUAL_EXP)
 library_results: dict[str, opt.OptResult] = {}
-for name, (sampler, sampling, num_virtual_exps) in library_runs.items():
+for name, (sampler, num_virtual_exps) in library_runs.items():
     reductions = (scenario_mean,)
-    if sampling is opt.ESampling.NESTED:
+    if num_virtual_exps > 1:
         reductions = (experiment_mean, scenario_mean)
     result = opt.SensorOptEngine(
         progress=globals().get("SENSOROPT_PROGRESS", True),
         sensor_arrays={"temperature": array},
         design_space=design_space,
         sim_scenarios=sampler,
-        sampling=sampling,
         num_virtual_exps=num_virtual_exps,
         objectives=(
-            opt.ObjSpec(
+            opt.ObjTerm(
                 objective=recon, eval_strat=opt.EvalStrat(reductions=reductions)
             ),
         ),
@@ -215,15 +211,15 @@ tail_experiment: opt.EvalCVaR = opt.EvalCVaR(
 mean_quality: opt.EvalStrat = opt.EvalStrat(
     reductions=(experiment_mean, expected_scenario)
 )
-quality_cases: dict[str, opt.ObjSpec] = {
-    "snr": opt.ObjSpec(
+quality_cases: dict[str, opt.ObjTerm] = {
+    "snr": opt.ObjTerm(
         objective=opt.ObjSignalToNoise(
             sensor_keys=("temperature",), noise_rms=noise_rms
         ),
         eval_strat=mean_quality,
     ),
-    "mean_error": opt.ObjSpec(objective=measurement_error, eval_strat=mean_quality),
-    "tail_error": opt.ObjSpec(
+    "mean_error": opt.ObjTerm(objective=measurement_error, eval_strat=mean_quality),
+    "tail_error": opt.ObjTerm(
         objective=measurement_error,
         eval_strat=opt.EvalStrat(reductions=(tail_experiment, expected_scenario)),
     ),

@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Resolve reconstruction references once per realised set of scenarios."""
-
 from collections.abc import Mapping
 from dataclasses import replace
 
@@ -18,7 +16,7 @@ from pyvale.sensoropt.evalstrat import _get_scenario_weights
 from pyvale.sensoropt.objective import EReconRef, IObjFunc, ObjFieldRecon
 from pyvale.sensoropt.sampletimes import _validate_sample_times
 from pyvale.sensorsim.fieldscalar import FieldScalar
-from pyvale.sensorsim.sensorarray import ISensorArray
+from pyvale.sensorsim.sensorarray import ISensorArray, resolve_sample_times
 from pyvale.sensorsim.sensordata import SensorData
 
 
@@ -31,8 +29,6 @@ def _prepare_objective(
     nominal_key: str,
     time_search_keys: frozenset[str] = frozenset(),
 ) -> IObjFunc | str:
-    """Prepare the objective or explain why the schedule cannot support it."""
-
     if not isinstance(objective, ObjFieldRecon):
         return objective
 
@@ -68,21 +64,18 @@ def _prepare_objective(
         ):
             raise ValueError("Reconstruction reference requires valid sensor keys.")
         first_key = objective.sensor_keys[0]
-        cases = sim_scenarios or {
-            nominal_key: sensor_arrays[first_key].get_field().get_sim_data()
-        }
         field_references: dict[str, npt.NDArray[np.float64]] = {}
         common_times: npt.NDArray[np.float64] | None = None
-        for scenario_key, simulation in cases.items():
+        for scenario_key in scenario_keys:
+            simulation = sim_scenarios.get(scenario_key)
             acquired_times: list[npt.NDArray[np.float64]] = []
             for key in objective.sensor_keys:
-                times = nominal_data[key].sample_times
-                if times is None:
-                    times = (
-                        simulation.time
-                        if sim_scenarios
-                        else sensor_arrays[key].get_field().get_time_steps()
-                    )
+                data = nominal_data[key]
+                times = data.sample_times
+                if simulation is None:
+                    times = resolve_sample_times(data, sensor_arrays[key].get_field())
+                elif times is None:
+                    times = simulation.time
                 if times is None:
                     raise ValueError(
                         f"Scenario {scenario_key!r} has no acquisition times."
@@ -99,6 +92,8 @@ def _prepare_objective(
                 return "Acquired times must cover the target time window."
             if field_key is None:
                 continue
+            if simulation is None:
+                simulation = sensor_arrays[first_key].get_field().get_sim_data()
             if simulation.node_vars is None or field_key not in simulation.node_vars:
                 raise ValueError(
                     f"Scenario {scenario_key!r} has no field {field_key!r}."

@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Feasibility limits on simulated sensor performance."""
-
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -25,8 +23,6 @@ from pyvale.sensorsim.sensordata import SensorData
 
 @dataclass(slots=True, kw_only=True)
 class ConstrainObjVal(IConstrainOut):
-    """Require every raw value returned by a minimisation objective to meet a cap."""
-
     objective: IObjFunc
     max_value: float
 
@@ -54,13 +50,6 @@ class ConstrainObjVal(IConstrainOut):
 
 @dataclass(slots=True, kw_only=True)
 class ConstrainMeasErr(IConstrainOut):
-    """Limit measurement error versus nominal truth for the specified arrays.
-
-    Applies independently to each selected array and realisation, reducing over
-    sensor, component and time. Use arrays with comparable component units.
-    A layout with none of the specified arrays selected fails the constraint.
-    """
-
     sensor_keys: tuple[str, ...]
     max_error: float
     metric: EErrMetric = EErrMetric.RMSE

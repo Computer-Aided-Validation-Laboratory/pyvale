@@ -4,8 +4,6 @@
 # Copyright (C) 2026 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Windows headless routing without platform mutation or a native Windows driver."""
-
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
@@ -13,7 +11,7 @@ import numpy as np
 import pytest
 
 from pyvale.geomops.visualbackend import _configure_windows_headless_backend
-from pyvale.sensorsim import VisOptsSimSensors, visualsimplotter, visualsimsensors
+from pyvale.sensorsim import VisOptsSimSensors, visualsimsensors
 from pyvale.verif import pointsensscalar
 
 
@@ -22,29 +20,21 @@ def test_simulation_plotters_use_geomops_for_mesh_and_field() -> None:
     options = VisOptsSimSensors(interactive=False)
     assert simulation.node_vars is not None
     expected = simulation.node_vars["temperature"][:, 0]
-    for plotter in (
-        visualsimsensors.plot_sim_mesh(simulation, 2, vis_opts=options),
-        visualsimplotter.plot_sim_mesh(simulation, vis_opts=options),
-    ):
-        try:
-            assert plotter.mapper.dataset.n_cells > 0
-        finally:
-            plotter.close()
+    mesh_plot = visualsimsensors.plot_sim_mesh(simulation, 2, vis_opts=options)
+    try:
+        assert mesh_plot.mapper.dataset.n_cells > 0
+    finally:
+        mesh_plot.close()
 
-    for plotter in (
-        visualsimsensors.plot_sim_data(
-            simulation, "temperature", 2, time_step=0, vis_opts=options
-        ),
-        visualsimplotter.plot_sim_data(
-            simulation, "temperature", time_step=0, vis_opts=options
-        ),
-    ):
-        try:
-            np.testing.assert_array_equal(
-                plotter.mapper.dataset["temperature"], expected
-            )
-        finally:
-            plotter.close()
+    field_plot = visualsimsensors.plot_sim_data(
+        simulation, "temperature", 2, time_step=0, vis_opts=options
+    )
+    try:
+        np.testing.assert_array_equal(
+            field_plot.mapper.dataset["temperature"], expected
+        )
+    finally:
+        field_plot.close()
 
 
 def test_windows_headless_selects_osmesa_and_restores_interactive_backend() -> None:

@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Physics sampling and ordered reductions of virtual experiment losses."""
-
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -19,23 +17,15 @@ from pyvale.dataio.simdata import SimData
 
 
 class ISimSampler(ABC):
-    """Configure and draw one batch of physics scenarios per optimisation."""
-
     num_sim_scenarios: int
 
     @abstractmethod
     def sample(self, *, rng: np.random.Generator) -> tuple[SimData, ...]:
-        """Return num_sim_scenarios cases in draw order."""
+        ...
 
 
 @dataclass(slots=True, kw_only=True)
 class SimSamplerLibrary(ISimSampler):
-    """Sample a named library uniformly or using relative case weights.
-
-    With replacement, a case may appear several times in a batch. Each draw
-    counts equally in subsequent evaluation reductions by default.
-    """
-
     library: Mapping[str, SimData]
     num_sim_scenarios: int
     weights: Mapping[str, float] | None = None
@@ -62,23 +52,12 @@ class SimSamplerLibrary(ISimSampler):
         return tuple(self.library[keys[index]] for index in indices)
 
 
-class ESampling(Enum):
-    """How virtual experiments are allocated to physics scenarios."""
-
-    NESTED = auto()
-    PAIRED = auto()
-
-
 class EEvalAxis(Enum):
-    """Named axes of an objective's loss array."""
-
     SIM_SCENARIO = 0
     VIRTUAL_EXP = 1
 
 
 class IEvalReduction(ABC):
-    """Reduce one axis, retaining it as a singleton in the returned array."""
-
     axis: EEvalAxis
 
     @abstractmethod
@@ -88,13 +67,11 @@ class IEvalReduction(ABC):
         *,
         scenario_keys: tuple[str, ...],
     ) -> npt.NDArray[np.float64]:
-        """Return the reduced losses."""
+        ...
 
 
 @dataclass(slots=True, kw_only=True)
 class EvalStrat:
-    """Ordered reductions over a loss array shaped (sim_scenario, virtual_exp)."""
-
     reductions: tuple[IEvalReduction, ...]
 
     def reduce(
@@ -127,8 +104,6 @@ class EvalStrat:
 
 @dataclass(slots=True, kw_only=True)
 class EvalMean(IEvalReduction):
-    """Mean loss with optional relative weights for named scenarios."""
-
     axis: EEvalAxis
     weights: Mapping[str, float] | None = None
 
@@ -146,8 +121,6 @@ class EvalMean(IEvalReduction):
 
 @dataclass(slots=True, kw_only=True)
 class EvalMedian(IEvalReduction):
-    """Median loss."""
-
     axis: EEvalAxis
 
     def reduce(
@@ -161,8 +134,6 @@ class EvalMedian(IEvalReduction):
 
 @dataclass(slots=True, kw_only=True)
 class EvalMax(IEvalReduction):
-    """Worst loss."""
-
     axis: EEvalAxis
 
     def reduce(
@@ -181,8 +152,6 @@ def _validate_penalty(penalty: float) -> None:
 
 @dataclass(slots=True, kw_only=True)
 class EvalMeanVar(IEvalReduction):
-    """Mean loss plus a penalty times the population variance."""
-
     axis: EEvalAxis
     penalty: float
 
@@ -202,8 +171,6 @@ class EvalMeanVar(IEvalReduction):
 
 @dataclass(slots=True, kw_only=True)
 class EvalMeanStd(IEvalReduction):
-    """Mean loss plus a penalty times the population standard deviation."""
-
     axis: EEvalAxis
     penalty: float
 
@@ -223,8 +190,6 @@ class EvalMeanStd(IEvalReduction):
 
 @dataclass(slots=True, kw_only=True)
 class EvalMedianMAD(IEvalReduction):
-    """Median loss plus a penalty times the unscaled median absolute deviation."""
-
     axis: EEvalAxis
     penalty: float
 
@@ -246,8 +211,6 @@ class EvalMedianMAD(IEvalReduction):
 
 @dataclass(slots=True, kw_only=True)
 class EvalQuantile(IEvalReduction):
-    """Loss quantile with linear interpolation between sorted samples."""
-
     axis: EEvalAxis
     probability: float
 
@@ -268,12 +231,6 @@ class EvalQuantile(IEvalReduction):
 
 @dataclass(slots=True, kw_only=True)
 class EvalCVaR(IEvalReduction):
-    """Average the worst (1 - probability) mass of the empirical distribution.
-
-    Each loss has equal mass. Include only the needed fraction of the loss at
-    the tail boundary when the tail size is not a whole number of samples.
-    """
-
     axis: EEvalAxis
     probability: float
 

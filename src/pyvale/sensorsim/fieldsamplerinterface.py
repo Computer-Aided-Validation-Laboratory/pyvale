@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Interfaces for sampling physical fields in world coordinates."""
-
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 
@@ -22,15 +20,13 @@ FieldFunc = Callable[
 
 
 class IFieldSampler(ABC):
-    """Sample a field at XYZ points and times, in world coordinates."""
-
     @abstractmethod
     def get_time_steps(self) -> npt.NDArray[np.float64]:
-        """Return the default sampling times."""
+        ...
 
     @abstractmethod
     def get_num_components(self) -> int:
-        """Return the size of the sampler's component axis."""
+        ...
 
     @abstractmethod
     def sample(
@@ -38,7 +34,7 @@ class IFieldSampler(ABC):
         points: npt.NDArray[np.float64],
         times: npt.NDArray[np.float64] | None = None,
     ) -> npt.NDArray[np.float64]:
-        """Return values shaped (point, component, time)."""
+        ...
 
 
 def interp_to_sample_time(
@@ -48,12 +44,6 @@ def interp_to_sample_time(
     *,
     method: ETimeInterp = ETimeInterp.LINEAR,
 ) -> npt.NDArray[np.float64]:
-    """Interpolate the last axis from simulation times to requested times.
-
-    Values have shape (point, component, time). Requests at native times
-    return the original value. Out-of-range requests use the nearest endpoint.
-    PCHIP and cubic B-splines leave incomplete traces as NaN between knots.
-    """
     if not isinstance(method, ETimeInterp):
         raise TypeError("method must be an ETimeInterp member.")
     if (

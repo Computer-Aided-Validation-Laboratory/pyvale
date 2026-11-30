@@ -86,7 +86,6 @@ objective: opt.ObjFieldRecon = opt.ObjFieldRecon(
 )
 design_space: opt.DesignSpace = opt.DesignSpace(
     positions={"strain": sites},
-    position_axes={"strain": opt.EDesignAxis.DISC},
 )
 target_rmse: float = 1.25e-3  # 1250 microstrain
 optimiser: opt.OptGreedyForward = opt.OptGreedyForward(target_objective=target_rmse)

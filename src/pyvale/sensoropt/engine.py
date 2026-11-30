@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Evaluate discrete placements on engine-owned sensor arrays."""
-
 from bisect import bisect_right
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, replace
@@ -23,8 +21,8 @@ from pyvale.dataio.simdata import SimData
 from pyvale.geomops import EDim
 from pyvale.sensoropt._progress import _OptProgress
 from pyvale.sensoropt.constraintout import ConstrainObjVal
-from pyvale.sensoropt.designspace import DesignSpace, EDesignAxis, IConstrainOut
-from pyvale.sensoropt.evalstrat import ESampling, ISimSampler
+from pyvale.sensoropt.designspace import DesignSpace, IConstrainOut
+from pyvale.sensoropt.evalstrat import ISimSampler
 from pyvale.sensoropt.history import (
     EOptMoveKind,
     OptHistory,
@@ -37,11 +35,7 @@ from pyvale.sensoropt.objective import (
     IObjFunc,
     ObjFieldRecon,
     ObjSignal,
-    ObjSignalPeakAbs,
-    ObjSignalRMS,
-    ObjSpec,
     ObjTerm,
-    ObjWeighted,
 )
 from pyvale.sensoropt.optimiser import (
     DiscreteSearchProblem,
@@ -57,6 +51,7 @@ from pyvale.sensoropt.simscenario import _prepare_objective
 from pyvale.sensorsim.enums import EExpSimKeys
 from pyvale.sensorsim.experimentsimulator import (
     ExperimentSimulator,
+    _MEASURED_OUTPUTS,
     _map_balanced,
     _validate_workers,
 )
@@ -72,20 +67,6 @@ _NOMINAL_SCENARIO = "nominal"
 
 @dataclass(slots=True)
 class OptResult:
-    """Best layout found and the reason the optimiser stopped.
-
-    Objective values contain the single score used for search. An empty layout
-    and score mean no feasible candidate was evaluated. Success means the layout
-    met the requested count or objective target. An iteration-limited exchange or
-    exhaustive search can return a feasible layout with success and an incomplete
-    search reported by the stop condition.
-
-    num_start_layouts counts layouts considered before greedy additions,
-    including rejected layouts. num_iterations counts the subsequent rounds.
-    Counts are summed across sampling schedules. A fixed-layout search counts
-    each evaluated orientation assignment once.
-    """
-
     sensor_data: dict[str, SensorData]
     objective_values: npt.NDArray[np.float64]
     stop_condition: EOptStopCond
@@ -97,32 +78,18 @@ class OptResult:
 
 @dataclass(slots=True, kw_only=True)
 class SensorOptEngine:
-    """Optimise named arrays over discrete sites in already-bound fields.
-
-    Each array's configured count is its inventory limit. Backward and exchange
-    start at the configured positions. Each candidate gets one scalar score and
-    virtual experiments for each simulation scenario. Unselected arrays are omitted.
-    Each schedule combination has its own search. Multistart strategies record
-    each restart separately. Sensors can select orientations independently.
-    Set workers to evaluate equal batches of candidate layouts in parallel.
-    Arrays, output constraints and objectives used by workers must be picklable.
-    Set progress=False to silence console status.
-    """
-
     sensor_arrays: Mapping[str, ISensorArray]
     design_space: DesignSpace
-    objectives: tuple[IObjFunc | ObjSpec, ...] | ObjWeighted
+    objectives: tuple[IObjFunc | ObjTerm, ...]
     optimiser: IDiscreteOptimiser
     seed: int | None = None
     sim_scenarios: Mapping[str, SimData] | ISimSampler | None = None
     num_virtual_exps: int = 1
-    sampling: ESampling = ESampling.NESTED
     history_stride: int | None = None
     workers: int | None = None
     progress: bool = True
 
     def optimise(self) -> OptResult:
-        """Search the configured design space without mutating any supplied array."""
         _validate_workers(self.workers)
         status = _OptProgress(self.optimiser, self.workers) if self.progress else None
         if self.workers is None or self.workers == 1:
@@ -160,10 +127,6 @@ class SensorOptEngine:
                 raise ValueError(
                     "Position domains must match the supplied sensor arrays."
                 )
-            if self.design_space.position_axes != dict.fromkeys(
-                self.sensor_arrays, EDesignAxis.DISC
-            ):
-                raise ValueError("This engine requires discrete position domains.")
 
         time_domains: dict[str, tuple[npt.NDArray[np.float64], ...]] = {}
         for key, schedules in self.design_space.sample_times.items():
@@ -319,24 +282,20 @@ class SensorOptEngine:
             raise ValueError("seed must be a nonnegative integer.")
 
         # Objectives and shared simulation outputs
-        if isinstance(self.objectives, ObjWeighted):
-            terms = self.objectives.terms
-            if any(not np.isfinite(term.weight) or term.weight < 0 for term in terms):
+        terms: list[ObjTerm] = []
+        for objective in self.objectives:
+            term = objective if isinstance(objective, ObjTerm) else ObjTerm(
+                objective=objective
+            )
+            if not np.isfinite(term.weight) or term.weight < 0:
                 raise ValueError("Objective weights must be finite and nonnegative.")
-            terms = tuple(term for term in terms if term.weight > 0)
-            if not terms:
-                raise ValueError("A weighted objective requires a positive weight.")
-        else:
-            if len(self.objectives) != 1:
-                raise ValueError("Supply one objective or an ObjWeighted combination.")
-            terms = (ObjTerm(objective=self.objectives[0]),)
+            if term.weight > 0:
+                terms.append(term)
+        if not terms:
+            raise ValueError("At least one objective must have a positive weight.")
 
         if not _is_integer(self.num_virtual_exps, minimum=1):
             raise ValueError("num_virtual_exps must be a positive integer.")
-        if not isinstance(self.sampling, ESampling):
-            raise TypeError("sampling must be an ESampling member.")
-        if self.sampling is ESampling.PAIRED and self.num_virtual_exps != 1:
-            raise ValueError("PAIRED sampling requires num_virtual_exps=1.")
 
         sim_scenarios: dict[str, SimData] = {}
         master_sequence = np.random.SeedSequence(self.seed)
@@ -367,36 +326,20 @@ class SensorOptEngine:
             sim_scenarios = dict(source)
 
         scenario_keys = tuple(sim_scenarios) or (_NOMINAL_SCENARIO,)
-        objective_specs = tuple(
-            term.objective if isinstance(term.objective, ObjSpec) else None
-            for term in terms
-        )
-        objectives = tuple(
-            term.objective.objective
-            if isinstance(term.objective, ObjSpec)
-            else term.objective
-            for term in terms
-        )
-        empty_score_keys: list[tuple[str, ...]] = []
-
-        for term, objective in zip(terms, objectives, strict=True):
+        for index, term in enumerate(terms):
             if term.empty_score is None:
-                empty_score_keys.append(())
                 continue
             if not np.isfinite(term.empty_score):
                 raise ValueError("empty_score must be finite.")
             keys = term.sensor_keys
-            if keys is None and isinstance(
-                objective,
-                (ObjFieldRecon, ObjSignal, ObjSignalPeakAbs, ObjSignalRMS),
-            ):
-                keys = objective.sensor_keys
+            if keys is None and isinstance(term.objective, (ObjFieldRecon, ObjSignal)):
+                keys = term.objective.sensor_keys
             if not keys or not self.sensor_arrays.keys() >= set(keys):
                 raise ValueError("empty_score requires valid input sensor keys.")
-            empty_score_keys.append(keys)
+            terms[index] = replace(term, sensor_keys=keys)
 
         required_outputs = frozenset().union(
-            *(objective.get_required_outputs() for objective in objectives),
+            *(term.objective.get_required_outputs() for term in terms),
             *(
                 constraint.get_required_outputs()
                 for constraint in self.design_space.output_constraints
@@ -425,7 +368,7 @@ class SensorOptEngine:
         # Spatial search for one combination of schedules and angles
         def search_configuration(
             scheduled_data: Mapping[str, SensorData],
-            resolved_objectives: tuple[IObjFunc, ...],
+            resolved_terms: tuple[ObjTerm, ...],
             output_constraints: tuple[IConstrainOut, ...],
             chosen_times: dict[str, npt.NDArray[np.float64]],
         ) -> tuple[OptResult, int | None]:
@@ -555,10 +498,14 @@ class SensorOptEngine:
                 return layout, sensor_data
 
             context = _ScoreContext(
-                scenario_arrays, self.num_virtual_exps, required_outputs,
-                measurement_seed, output_constraints, scenario_keys, terms,
-                empty_score_keys, resolved_objectives, objective_specs,
-                recorder is not None,
+                scenario_arrays=scenario_arrays,
+                num_virtual_exps=self.num_virtual_exps,
+                required_outputs=required_outputs,
+                measurement_seed=measurement_seed,
+                output_constraints=output_constraints,
+                scenario_keys=scenario_keys,
+                terms=resolved_terms,
+                track_terms=recorder is not None,
             )
             evaluate = partial(_score_candidate, context=context)
 
@@ -679,7 +626,7 @@ class SensorOptEngine:
 
         # Compare the best layouts across schedules and angles
         constraints = self.design_space.output_constraints
-        objectives_to_prepare = list(objectives)
+        objectives_to_prepare = [term.objective for term in terms]
 
         for constraint in constraints:
             if isinstance(constraint, ConstrainObjVal):
@@ -749,8 +696,11 @@ class SensorOptEngine:
             if len(prepared) != len(objectives_to_prepare):
                 continue
 
-            resolved = tuple(prepared[: len(objectives)])
-            constraint_objectives = iter(prepared[len(objectives) :])
+            resolved = tuple(
+                replace(term, objective=objective)
+                for term, objective in zip(terms, prepared[: len(terms)], strict=True)
+            )
+            constraint_objectives = iter(prepared[len(terms) :])
             output_constraints: list[IConstrainOut] = []
 
             for constraint in constraints:
@@ -783,8 +733,7 @@ class SensorOptEngine:
                 tuple(history_runs),
                 selected_run_index,
                 tuple(
-                    term.label or type(objective).__name__
-                    for term, objective in zip(terms, objectives, strict=True)
+                    term.label or type(term.objective).__name__ for term in terms
                 ),
             )
         )
@@ -839,9 +788,6 @@ class _ScoreContext:
     output_constraints: tuple[IConstrainOut, ...]
     scenario_keys: tuple[str, ...]
     terms: tuple[ObjTerm, ...]
-    empty_score_keys: list[tuple[str, ...]]
-    resolved_objectives: tuple[IObjFunc, ...]
-    objective_specs: tuple[ObjSpec | None, ...]
     track_terms: bool
 
 
@@ -851,27 +797,29 @@ def _score_candidate(
     context: _ScoreContext,
 ) -> ScoredLayout | None:
     layout, sensor_data = candidate
-    digest = blake2b(digest_size=16)
-    for key, data in sorted(sensor_data.items()):
-        encoded_key = key.encode()
-        digest.update(len(encoded_key).to_bytes(8, "little"))
-        digest.update(encoded_key)
-        assert data.positions is not None
-        digest.update(len(data.positions).to_bytes(8, "little"))
-        digest.update(np.asarray(data.positions, dtype="<f8").tobytes())
-        for values in (
-            data.sample_times,
-            None if data.angles is None else np.array(
-                [rotation.as_matrix() for rotation in data.angles]
-            ),
-        ):
-            count = 0 if values is None else len(values)
-            digest.update(count.to_bytes(8, "little"))
-            if values is not None:
-                digest.update(np.asarray(values, dtype="<f8").tobytes())
-    candidate_key = tuple(
-        int(word) for word in np.frombuffer(digest.digest(), dtype="<u4")
-    )
+    candidate_key: tuple[int, ...] = ()
+    if context.required_outputs & _MEASURED_OUTPUTS:
+        digest = blake2b(digest_size=16)
+        for key, data in sorted(sensor_data.items()):
+            encoded_key = key.encode()
+            digest.update(len(encoded_key).to_bytes(8, "little"))
+            digest.update(encoded_key)
+            assert data.positions is not None
+            digest.update(len(data.positions).to_bytes(8, "little"))
+            digest.update(np.asarray(data.positions, dtype="<f8").tobytes())
+            for values in (
+                data.sample_times,
+                None if data.angles is None else np.array(
+                    [rotation.as_matrix() for rotation in data.angles]
+                ),
+            ):
+                count = 0 if values is None else len(values)
+                digest.update(count.to_bytes(8, "little"))
+                if values is not None:
+                    digest.update(np.asarray(values, dtype="<f8").tobytes())
+        candidate_key = tuple(
+            int(word) for word in np.frombuffer(digest.digest(), dtype="<u4")
+        )
 
     experiment_data = ExperimentSimulator.collect_virtual_exps(
         scenario_arrays=context.scenario_arrays,
@@ -896,19 +844,14 @@ def _score_candidate(
     score = 0.0
     term_values: list[OptTermValue] | None = [] if context.track_terms else None
 
-    for term, keys, objective, spec in zip(
-        context.terms,
-        context.empty_score_keys,
-        context.resolved_objectives,
-        context.objective_specs,
-        strict=True,
-    ):
-        if term.empty_score is not None and not any(
+    for term in context.terms:
+        keys = term.sensor_keys
+        if term.empty_score is not None and keys is not None and not any(
             key in sensor_data for key in keys
         ):
             value = term.empty_score
         else:
-            values = objective.eval(
+            values = term.objective.eval(
                 sensor_data=sensor_data,
                 experiment_data=experiment_data,
                 scenario_keys=context.scenario_keys,
@@ -927,8 +870,8 @@ def _score_candidate(
                     "An objective must return a scalar or a loss "
                     "per experiment."
                 )
-            if spec is not None:
-                values = spec.eval_strat.reduce(
+            if term.eval_strat is not None:
+                values = term.eval_strat.reduce(
                     values, scenario_keys=context.scenario_keys
                 )
             if values.shape not in ((), (1, 1)):

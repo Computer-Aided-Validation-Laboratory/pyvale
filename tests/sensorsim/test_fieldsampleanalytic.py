@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Analytic field samplers and descriptors for point sensor arrays."""
-
 import runpy
 from pathlib import Path
 

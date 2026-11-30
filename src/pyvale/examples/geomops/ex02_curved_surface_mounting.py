@@ -83,7 +83,6 @@ array = sens.SensorsPoint(
 )
 design = opt.DesignSpace(
     positions={"strain": sites},
-    position_axes={"strain": opt.EDesignAxis.DISC},
     site_frames={"strain": frames},
     angles={
         "strain": opt.gen_sensor_angles(
@@ -98,7 +97,12 @@ design = opt.DesignSpace(
 result = opt.SensorOptEngine(
     sensor_arrays={"strain": array},
     design_space=design,
-    objectives=(opt.ObjSignalRMS(sensor_keys=("strain",)),),
+    objectives=(
+        opt.ObjSignal(
+            sensor_keys=("strain",),
+            reductions=opt.ESignalReduce.RMS,
+        ),
+    ),
     optimiser=opt.OptGreedyForward(num_sensors=2),
 ).optimise()
 print(result.sensor_data["strain"].positions)

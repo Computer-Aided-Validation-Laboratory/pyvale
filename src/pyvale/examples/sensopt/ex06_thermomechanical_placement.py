@@ -93,14 +93,12 @@ field_objectives: dict[str, opt.ObjFieldRecon] = {
     )
     for key, component in field_components.items()
 }
-objective: opt.ObjWeighted = opt.ObjWeighted(
-    terms=tuple(
-        opt.ObjTerm(
-            objective=field_objective,
-            normalisation=opt.ObjNormAffine(gain=1.0 / rmse_tolerances[key]),
-        )
-        for key, field_objective in field_objectives.items()
-    ),
+objective: tuple[opt.ObjTerm, ...] = tuple(
+    opt.ObjTerm(
+        objective=field_objective,
+        normalisation=opt.ObjNormAffine(gain=1.0 / rmse_tolerances[key]),
+    )
+    for key, field_objective in field_objectives.items()
 )
 
 # %%
@@ -114,7 +112,6 @@ minimum_spacing: float = 0.3 * min(
 )
 design_space: opt.DesignSpace = opt.DesignSpace(
     positions=dict.fromkeys(sensor_arrays, sites),
-    position_axes=dict.fromkeys(sensor_arrays, opt.EDesignAxis.DISC),
     input_constraints=(opt.ConstrainSensSep(min_distance=minimum_spacing),),
 )
 result: opt.OptResult = opt.SensorOptEngine(
@@ -148,15 +145,13 @@ greedy_optimisers: dict[str, opt.OptGreedyForward] = {
 
 # With no starting pair, score an unmeasured field at twenty tolerance units.
 # The fallback is specified in the field's original units.
-objective_with_empty_scores: opt.ObjWeighted = opt.ObjWeighted(
-    terms=tuple(
-        replace(term, empty_score=20.0 * rmse_tolerances[key])
-        for key, term in zip(field_objectives, objective.terms, strict=True)
-    )
+objective_with_empty_scores: tuple[opt.ObjTerm, ...] = tuple(
+    replace(term, empty_score=20.0 * rmse_tolerances[key])
+    for key, term in zip(field_objectives, objective, strict=True)
 )
 greedy_results: dict[str, opt.OptResult] = {}
 for name, optimiser in greedy_optimisers.items():
-    score_objective: opt.ObjWeighted = (
+    score_objective: tuple[opt.ObjTerm, ...] = (
         objective_with_empty_scores if optimiser.start is None else objective
     )
     greedy_result: opt.OptResult = opt.SensorOptEngine(

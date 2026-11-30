@@ -64,7 +64,6 @@ result: opt.OptResult = opt.SensorOptEngine(
     sensor_arrays={"temperature": array},
     design_space=opt.DesignSpace(
         positions={"temperature": sites},
-        position_axes={"temperature": opt.EDesignAxis.DISC},
         sample_times={"temperature": schedules},
     ),
     objectives=(recon,),

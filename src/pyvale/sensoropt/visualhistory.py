@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Matplotlib plots for discrete optimisation history."""
-
 from dataclasses import replace
 from enum import Enum, auto
 
@@ -24,8 +22,6 @@ from pyvale.sensorsim.visualtools import create_pv_plotter, get_colour_lims
 
 
 class EOptHistoryAxis(Enum):
-    """Horizontal axis of an optimisation history plot."""
-
     ITERATION = auto()
     SCORED_CANDIDATES = auto()
 
@@ -38,7 +34,6 @@ def plot_opt_history(
     x_axis: EOptHistoryAxis = EOptHistoryAxis.ITERATION,
     run_index: int | None = None,
 ) -> tuple[Figure, Axes]:
-    """Plot one schedule search, defaulting to the returned solution's search."""
     run_index, run = _get_run(result, run_index)
     plot_opts = _resolve_plot_opts(plot_opts)
     if ax is None:
@@ -100,8 +95,6 @@ def plot_opt_history(
 
 
 class EOptTermScale(Enum):
-    """Stage of the objective term used for plotting."""
-
     RAW = auto()
     NORMALISED = auto()
     WEIGHTED = auto()
@@ -115,7 +108,6 @@ def plot_opt_objective_terms(
     x_axis: EOptHistoryAxis = EOptHistoryAxis.ITERATION,
     run_index: int | None = None,
 ) -> tuple[Figure, tuple[Axes, ...]]:
-    """Plot the objective term values of each checkpointed layout."""
     _, run = _get_run(result, run_index)
     plot_opts = _resolve_plot_opts(plot_opts)
     x_values, x_label = _get_history_axis(run, x_axis)
@@ -185,7 +177,6 @@ def plot_opt_search_counts(
     x_axis: EOptHistoryAxis = EOptHistoryAxis.ITERATION,
     run_index: int | None = None,
 ) -> tuple[Figure, tuple[Axes, Axes]]:
-    """Plot selected sensor count and cumulative candidate outcomes."""
     _, run = _get_run(result, run_index)
     plot_opts = _resolve_plot_opts(plot_opts)
     x_values, x_label = _get_history_axis(run, x_axis)
@@ -243,7 +234,6 @@ def plot_opt_sensor_order(
     time_step: int = -1,
     vis_opts: VisOptsSimSensors | None = None,
 ) -> pv.Plotter:
-    """Label accepted moves for one array on the selected run's simulation mesh."""
     _, run = _get_run(result, None)
     assert result.history is not None
     if result.history.selected_run_index is None:

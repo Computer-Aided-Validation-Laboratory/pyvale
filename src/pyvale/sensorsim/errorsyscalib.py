@@ -15,14 +15,6 @@ from pyvale.sensorsim.sensordata import SensorData
 # cal table.
 
 class ErrSysCalibration(IErrSimulator):
-    """Systematic error calculator for calibration errors. The user specifies an
-    assumed calibration and a ground truth calibration function. The ground
-    truth calibration function is inverted and linearly interpolated numerically
-    based on the number of divisions specified by the user.
-
-    Implements the `IErrSimulator` interface.
-    """
-
     supports_channel_scoping = True
 
     __slots__ = ("_assumed_cali","_truth_calib","_cal_range","_n_cal_divs",
@@ -34,26 +26,6 @@ class ErrSysCalibration(IErrSimulator):
                  cal_range: tuple[float,float],
                  n_cal_divs: int = 10000,
                  err_dep: EErrDep = EErrDep.INDEPENDENT) -> None:
-        """
-        Parameters
-        ----------
-        assumed_calib : Callable[[np.ndarray],np.ndarray]
-            Assumed calibration function taking the input unitless 'signal' and
-            converting it to the same units as the physical field being sampled
-            by the sensor array.
-        truth_calib : Callable[[np.ndarray],np.ndarray]
-            Assumed calibration function taking the input unitless 'signal' and
-            converting it to the same units as the physical field being sampled
-            by the sensor array.
-        cal_range : tuple[float,float]
-            Range over which the calibration functions are valid. This is
-            normally based on a voltage range such as (0,10) volts.
-        n_cal_divs : int, optional
-            Number of divisions to discretise the the truth calibration function
-            for numerical inversion, by default 10000.
-        err_dep : EErrDependence, optional
-            Error calculation dependence, by default EErrDependence.INDEPENDENT.
-        """
         self._assumed_calib = assumed_calib
         self._truth_calib = truth_calib
         self._cal_range = cal_range
@@ -93,4 +65,3 @@ class ErrSysCalibration(IErrSimulator):
         sys_errs = field_from_assumed_calib - err_basis
 
         return (sys_errs,sens_data)
-

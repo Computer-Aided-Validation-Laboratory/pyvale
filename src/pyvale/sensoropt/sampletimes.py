@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Candidate sampling times for discrete optimisation."""
-
 from itertools import combinations
 from numbers import Integral
 
@@ -32,7 +30,6 @@ def gen_sample_time_combinations(
     candidate_times: npt.NDArray[np.float64],
     num_samples: int,
 ) -> tuple[npt.NDArray[np.float64], ...]:
-    """Enumerate complete schedules with exactly num_samples distinct times."""
     times = _validate_sample_times(candidate_times)
     if (
         not isinstance(num_samples, Integral)
@@ -51,7 +48,6 @@ def gen_sample_times_from_periods(
     periods: npt.NDArray[np.float64],
     time_window: tuple[float, float],
 ) -> tuple[npt.NDArray[np.float64], ...]:
-    """Generate one regular schedule per period, starting at the left endpoint."""
     start, stop = time_window
     if not np.isfinite(start) or not np.isfinite(stop) or start > stop:
         raise ValueError("time_window must have finite, ordered endpoints.")
@@ -93,7 +89,6 @@ def gen_sample_times_from_freqs(
     frequencies: npt.NDArray[np.float64],
     time_window: tuple[float, float],
 ) -> tuple[npt.NDArray[np.float64], ...]:
-    """Generate one regular schedule per frequency in inverse time units."""
     frequencies = np.asarray(frequencies, dtype=np.float64)
     if not np.all(np.isfinite(frequencies)) or np.any(frequencies <= 0):
         raise ValueError("Frequencies must be finite and positive.")

@@ -1,5 +1,3 @@
-"""Verify the SensorSim experiment export contains nominal metadata."""
-
 from collections.abc import Callable, Iterator
 from dataclasses import replace
 from multiprocessing.pool import Pool
@@ -136,8 +134,6 @@ def test_experiment_values_and_axes_for_multiple_scenarios_and_arrays(
 
 
 class StatefulOffset(sens.IErrSimulator):
-    """A non-RNG error whose call counter must be isolated between experiments."""
-
     def __init__(self) -> None:
         self.count = 0
         self.dependence = sens.EErrDep.INDEPENDENT

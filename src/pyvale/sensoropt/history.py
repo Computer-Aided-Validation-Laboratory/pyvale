@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Checkpoints and candidate counts for discrete optimisation."""
-
 from dataclasses import dataclass
 from enum import Enum, auto
 
@@ -14,16 +12,12 @@ import numpy as np
 
 @dataclass(frozen=True, slots=True)
 class OptTermValue:
-    """One scalar term after evaluation, normalisation, and weighting."""
-
     raw: float
     normalised: float
     weighted: float
 
 
 class EOptMoveKind(Enum):
-    """Change to a sensor in the accepted layout."""
-
     START = auto()
     PLACED = auto()
     REMOVED = auto()
@@ -32,8 +26,6 @@ class EOptMoveKind(Enum):
 
 @dataclass(frozen=True, slots=True)
 class OptHistoryMove:
-    """One sensor event, identified by its array and physical site index."""
-
     iteration: int
     kind: EOptMoveKind
     sensor_key: str
@@ -43,8 +35,6 @@ class OptHistoryMove:
 
 @dataclass(frozen=True, slots=True)
 class OptHistoryStep:
-    """One step with cumulative counts for its schedule search."""
-
     iteration: int
     current_objective: float | None
     best_objective: float | None
@@ -58,8 +48,6 @@ class OptHistoryStep:
 
 @dataclass(frozen=True, slots=True)
 class OptHistoryRun:
-    """Checkpoints for one search run within a compatible sampling schedule."""
-
     steps: tuple[OptHistoryStep, ...]
     selected_step: OptHistoryStep | None
     sample_times: dict[str, np.ndarray]
@@ -69,8 +57,6 @@ class OptHistoryRun:
 
 @dataclass(frozen=True, slots=True)
 class OptHistory:
-    """Searches in evaluation order and the index of the returned layout's run."""
-
     runs: tuple[OptHistoryRun, ...]
     selected_run_index: int | None
     term_labels: tuple[str, ...] = ()

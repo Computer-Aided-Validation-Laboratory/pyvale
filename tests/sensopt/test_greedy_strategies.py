@@ -4,8 +4,6 @@
 # Copyright (C) 2026 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Analytic losses and candidate counts for the greedy search strategies."""
-
 from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 
@@ -67,7 +65,7 @@ def test_stochastic_greedy_samples_sites_and_checks_all_their_angles(
         score_layouts=score_layouts,
     )
     search = opt.OptGreedyForward(
-        num_sensors=1, candidates=opt.OptSampleSites(num_sites=1)
+        num_sensors=1, num_candidate_sites=1
     )
     (result,) = search.search(problem, rng=np.random.default_rng(42))
     assert result.success
@@ -95,7 +93,6 @@ def test_multistart_ranks_finished_layouts_and_tracks_winning_run() -> None:
         sensor_arrays={"point": sens.SensorsPoint(data, field)},
         design_space=opt.DesignSpace(
             positions={"point": sites},
-            position_axes={"point": opt.EDesignAxis.DISC},
         ),
         objectives=(loss,),
         optimiser=opt.OptGreedyForward(num_sensors=2),
@@ -109,7 +106,7 @@ def test_multistart_ranks_finished_layouts_and_tracks_winning_run() -> None:
     np.testing.assert_array_equal(baseline.objective_values, [5])
 
     engine.optimiser = opt.OptGreedyForward(
-        num_sensors=2, candidates=opt.OptSampleSites(num_sites=len(sites))
+        num_sensors=2, num_candidate_sites=len(sites)
     )
     full_sample = engine.optimise()
     assert full_sample.history == baseline.history
@@ -145,10 +142,9 @@ def test_seeded_multistart_stochastic_preserves_parallel_results() -> None:
         sensor_arrays={"point": array},
         design_space=opt.DesignSpace(
             positions={"point": sites},
-            position_axes={"point": opt.EDesignAxis.DISC},
         ),
         objectives=(
-            opt.ObjSpec(
+            opt.ObjTerm(
                 objective=opt.ObjMeasErr(sensor_keys=("point",)),
                 eval_strat=opt.EvalStrat(
                     reductions=(opt.EvalMean(axis=opt.EEvalAxis.VIRTUAL_EXP),)
@@ -157,7 +153,7 @@ def test_seeded_multistart_stochastic_preserves_parallel_results() -> None:
         ),
         optimiser=opt.OptMultiStart(
             optimiser=opt.OptGreedyForward(
-                num_sensors=3, candidates=opt.OptSampleSites(num_sites=2)
+                num_sensors=3, num_candidate_sites=2
             ),
             starts=opt.OptStartRandom(counts={"point": 1}, num_layouts=3),
         ),

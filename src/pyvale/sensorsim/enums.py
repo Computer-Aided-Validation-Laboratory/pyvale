@@ -7,8 +7,6 @@ from enum import Enum
 
 
 class EExpSimKeys(Enum):
-    """Kinds of experiment outputs and their stable storage labels."""
-
     MEASUREMENT = "meas"
     TRUTH = "truth"
     SYSTEMATIC_ERROR = "sys_errs"
@@ -20,9 +18,6 @@ class EExpSimKeys(Enum):
 
 
 class ETimeInterp(Enum):
-    """Temporal interpolation for simulation-backed fields."""
-
     LINEAR = "linear"
     PCHIP = "pchip"
     CUBIC_BSPLINE = "cubic_bspline"
-

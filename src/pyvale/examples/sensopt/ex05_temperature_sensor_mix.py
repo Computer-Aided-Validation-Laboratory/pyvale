@@ -77,24 +77,21 @@ temperature_recon: opt.ObjFieldRecon = opt.ObjFieldRecon(
 )
 temperature_tolerance: float = 10.0
 budget: float = 5.0
-objective: opt.ObjWeighted = opt.ObjWeighted(
-    terms=(
-        opt.ObjTerm(
-            objective=temperature_recon,
-            label="Temperature reconstruction error",
-            normalisation=opt.ObjNormAffine(gain=1.0 / temperature_tolerance),
-        ),
-        opt.ObjTerm(
-            objective=opt.ObjSensorCost(unit_costs=unit_costs),
-            label="Sensor cost",
-            normalisation=opt.ObjNormAffine(gain=1.0 / budget),
-            weight=0.5,
-        ),
+objective: tuple[opt.ObjTerm, ...] = (
+    opt.ObjTerm(
+        objective=temperature_recon,
+        label="Temperature reconstruction error",
+        normalisation=opt.ObjNormAffine(gain=1.0 / temperature_tolerance),
+    ),
+    opt.ObjTerm(
+        objective=opt.ObjSensorCost(unit_costs=unit_costs),
+        label="Sensor cost",
+        normalisation=opt.ObjNormAffine(gain=1.0 / budget),
+        weight=0.5,
     ),
 )
 design_space: opt.DesignSpace = opt.DesignSpace(
     positions=dict.fromkeys(sensor_arrays, sites),
-    position_axes=dict.fromkeys(sensor_arrays, opt.EDesignAxis.DISC),
     input_constraints=(
         opt.ConstrainSensSep(),
         opt.ConstrainSensCost(unit_costs=unit_costs, budget=budget),

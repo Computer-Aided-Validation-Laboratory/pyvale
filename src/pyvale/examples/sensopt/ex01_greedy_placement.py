@@ -75,12 +75,13 @@ sensor_arrays: dict[str, sens.ISensorArray] = {"strain": strain}
 seed: int = 123
 design_space: opt.DesignSpace = opt.DesignSpace(
     positions={"strain": sites},
-    position_axes={"strain": opt.EDesignAxis.DISC},
 )
 # Once the peak site is selected, extra sites can tie under the peak criterion.
 objectives: dict[str, opt.IObjFunc] = {
-    "rms": opt.ObjSignalRMS(sensor_keys=("strain",)),
-    "peak_abs": opt.ObjSignalPeakAbs(sensor_keys=("strain",)),
+    "rms": opt.ObjSignal(sensor_keys=("strain",), reductions=opt.ESignalReduce.RMS),
+    "peak_abs": opt.ObjSignal(
+        sensor_keys=("strain",), reductions=opt.ESignalReduce.MAX_ABS
+    ),
     "final_mean": opt.ObjSignal(
         sensor_keys=("strain",),
         time_index=-1,

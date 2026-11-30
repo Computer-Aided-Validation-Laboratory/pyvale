@@ -4,16 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""
-The python validation engine is your virtual engineering laboratory:
-An all-in-one package for sensor simulation, sensor uncertainty quantification,
-sensor placement optimisation and simulation calibration/validation. Used to
-simulate experimental data from an input multi-physics simulation by explicitly
-modelling sensors with realistic uncertainties. Useful for experimental design,
-sensor placement optimisation, testing simulation validation metrics and
-virtually testing digital shadows/twins.
-"""
-
 # NOTE: this simplifies and decouples how the user calls .from the
 # underlying project structure: the user should be able to use '.'
 # and access everything in one layer without multiple import dots
@@ -32,10 +22,7 @@ from .fieldsamplerinterface import interp_to_sample_time as interp_to_sample_tim
 from .fieldinterpmesh import *
 from .fieldinterppoints import *
 
-from .integratorspatial import *
-from .integratorquadrature import *
-from .integratorrectangle import *
-from .integratorfactory import *
+from .integratortype import EIntSpatialType as EIntSpatialType
 
 from .sensordescriptor import *
 from .sensortools import *

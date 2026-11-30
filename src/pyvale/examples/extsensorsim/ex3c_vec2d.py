@@ -31,6 +31,8 @@ import pyvale.mooseherder as mh
 # pyvale imports
 import pyvale.sensorsim as sens
 
+SHOW_PLOTS = False
+
 #%%
 # 1. Load physics simulation data
 # -------------------------------
@@ -135,15 +137,17 @@ if not output_path.is_dir():
     output_path.mkdir(parents=True, exist_ok=True)
 
 for kk in disp_keys:
-    pv_plot = sens.plot_point_sensors_on_sim(sens_array,kk)
+    pv_plot = sens.plot_point_sensors_on_sim(
+        sens_array,
+        kk,
+        vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+    )
     pv_plot.camera_position = "xy"
 
-    # Set to False to show an interactive plot instead of saving the figure
-    pv_plot.off_screen = True
-    if pv_plot.off_screen:
-        pv_plot.screenshot(output_path/f"ext_ex3c_locs_{kk}.png")
-    else:
+    pv_plot.screenshot(output_path/f"ext_ex3c_locs_{kk}.png")
+    if SHOW_PLOTS:
         pv_plot.show()
+    pv_plot.close()
 
 # %%
 # .. image:: /_static/ext_ex3c_locs_disp_y.png

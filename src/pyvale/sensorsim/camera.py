@@ -4,10 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""
-NOTE: This module is a feature under developement.
-"""
-
 import copy
 from typing import Self
 
@@ -55,11 +51,9 @@ class CameraBasic2D(ISensorArray):
     #---------------------------------------------------------------------------
     # Accessors
     def get_sensor_data(self) -> SensorData:
-        """Return a copy of the nominal sensor configuration."""
         return copy.deepcopy(self._sensor_data)
 
     def set_sensor_data(self, sensor_data: SensorData) -> None:
-        """Apply a nominal configuration and clear outputs from the old layout."""
         current_positions = self._sensor_data.positions
         new_positions = sensor_data.positions
         if (
@@ -72,7 +66,6 @@ class CameraBasic2D(ISensorArray):
         self._apply_configuration(sensor_data=sensor_data, field=self._field)
 
     def set_field_sampler(self, sampler: IFieldSampler) -> None:
-        """Install a replacement field and refresh measurement and error state."""
         field = self._field.with_sampler(sampler)
         self._apply_configuration(sensor_data=self._sensor_data, field=field)
 
@@ -91,7 +84,6 @@ class CameraBasic2D(ISensorArray):
         self._measurements = None
 
     def new_unrun(self, *, sensor_data: SensorData, field: IField) -> Self:
-        """Construct a point or camera array with fresh simulation state."""
         working = type(self)(
             cam_data=copy.deepcopy(self._cam_data),
             field=field,
@@ -104,7 +96,6 @@ class CameraBasic2D(ISensorArray):
         return self._field.get_all_components()
 
     def get_measurement_shape(self) -> tuple[int, int, int]:
-        """Return the (sensor, component, time) measurement shape."""
         return _get_measurement_shape(self._sensor_data, self._field)
 
     def get_image_measurements_shape(self) -> tuple[int, int, int, int]:
@@ -199,5 +190,3 @@ class CameraBasic2D(ISensorArray):
         image_shape = self.get_image_measurements_shape()
         #shape=(n_pixels_y,n_pixels_x,n_field_comps,n_time_steps)
         return np.reshape(self._measurements,image_shape)
-
-

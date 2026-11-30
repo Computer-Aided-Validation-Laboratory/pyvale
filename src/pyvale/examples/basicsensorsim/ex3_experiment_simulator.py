@@ -26,6 +26,8 @@ import pyvale.mooseherder as mh
 # pyvale imports
 import pyvale.sensorsim as sens
 
+SHOW_PLOTS = False
+
 #%%
 # 1. Load physics simulation data
 # -------------------------------
@@ -321,15 +323,17 @@ cam_pos = np.array([(59.354, 43.428, 69.946),
                     (-2.858, 13.189, 4.523),
                     (-0.215, 0.948, -0.233)])
 
-pv_plot = sens.plot_point_sensors_on_sim(temp_sens,"temperature")
+pv_plot = sens.plot_point_sensors_on_sim(
+    temp_sens,
+    "temperature",
+    vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+)
 pv_plot.camera_position = cam_pos
 
-# Set to False to show an interactive plot instead of saving the figure
-pv_plot.off_screen = True
-if pv_plot.off_screen:
-    pv_plot.screenshot(output_path/"basics_ex3_temp_locs.png")
-else:
+pv_plot.screenshot(output_path/"basics_ex3_temp_locs.png")
+if SHOW_PLOTS:
     pv_plot.show()
+pv_plot.close()
 
 # %%
 # Visualisation of the virtual temperature sensor locations:
@@ -339,15 +343,17 @@ else:
 #    :width: 800px
 #    :align: center
 
-pv_plot = sens.plot_point_sensors_on_sim(strain_sens,"strain_yy")
+pv_plot = sens.plot_point_sensors_on_sim(
+    strain_sens,
+    "strain_yy",
+    vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+)
 pv_plot.camera_position = cam_pos
 
-# Set to False to show an interactive plot instead of saving the figure
-pv_plot.off_screen = True
-if pv_plot.off_screen:
-    pv_plot.screenshot(output_path/"basics_ex3_strain_locs.png")
-else:
+pv_plot.screenshot(output_path/"basics_ex3_strain_locs.png")
+if SHOW_PLOTS:
     pv_plot.show()
+pv_plot.close()
 
 # %%
 # Visualisation of the virtual strain sensor locations:

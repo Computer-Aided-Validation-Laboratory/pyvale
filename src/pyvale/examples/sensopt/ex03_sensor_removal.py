@@ -86,7 +86,6 @@ objective: opt.ObjFieldRecon = opt.ObjFieldRecon(
 )
 design_space: opt.DesignSpace = opt.DesignSpace(
     positions={"strain": installed_positions},
-    position_axes={"strain": opt.EDesignAxis.DISC},
 )
 optimiser: opt.OptGreedyBackward = opt.OptGreedyBackward(num_sensors=5)
 engine: opt.SensorOptEngine = opt.SensorOptEngine(

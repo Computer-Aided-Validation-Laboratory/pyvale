@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Check optimisation checkpoints, candidate counts, and plot coordinates."""
-
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
@@ -32,7 +30,7 @@ def build_engine() -> opt.SensorOptEngine:
         progress=False,
         sensor_arrays={"a": array},
         design_space=opt.DesignSpace(
-            positions={"a": sites}, position_axes={"a": opt.EDesignAxis.DISC}
+            positions={"a": sites}
         ),
         objectives=(opt.ObjSensorCost(unit_costs={"a": 1.0}),),
         optimiser=opt.OptGreedyForward(num_sensors=2),
@@ -79,7 +77,12 @@ def test_greedy_history_records_attempts_and_returned_step() -> None:
 def test_schedule_searches_keep_separate_histories() -> None:
     engine = build_engine()
     engine.history_stride = 2
-    engine.objectives = (opt.ObjSignalRMS(sensor_keys=("a",)),)
+    engine.objectives = (
+        opt.ObjSignal(
+            sensor_keys=("a",),
+            reductions=opt.ESignalReduce.RMS,
+        ),
+    )
     engine.optimiser = opt.OptExhaustive(num_sensors=1)
     engine.design_space.sample_times = {"a": (np.array([0.0]), np.array([1.0]))}
     result = engine.optimise()
@@ -128,21 +131,19 @@ def test_weighted_term_plots_show_the_requested_scale(
 ) -> None:
     engine = build_engine()
     engine.history_stride = 1
-    engine.objectives = opt.ObjWeighted(
-        terms=(
-            opt.ObjTerm(
-                objective=opt.ObjSensorCost(unit_costs={"a": 1.0}),
-                label="Inventory",
-                normalisation=opt.ObjNormAffine(gain=2.0),
-                weight=3.0,
-            ),
-            opt.ObjTerm(
-                objective=opt.ObjSensorCost(unit_costs={"a": 3.0}),
-                label="Installation",
-                normalisation=opt.ObjNormAffine(gain=1.0, offset=-1.0),
-                weight=0.5,
-            ),
-        )
+    engine.objectives = (
+        opt.ObjTerm(
+            objective=opt.ObjSensorCost(unit_costs={"a": 1.0}),
+            label="Inventory",
+            normalisation=opt.ObjNormAffine(gain=2.0),
+            weight=3.0,
+        ),
+        opt.ObjTerm(
+            objective=opt.ObjSensorCost(unit_costs={"a": 3.0}),
+            label="Installation",
+            normalisation=opt.ObjNormAffine(gain=1.0, offset=-1.0),
+            weight=0.5,
+        ),
     )
     result = engine.optimise()
     assert result.history is not None

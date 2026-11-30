@@ -1,5 +1,3 @@
-"""Check console status independently of stored SensorOpt history."""
-
 import numpy as np
 import pytest
 
@@ -19,7 +17,6 @@ def engine() -> opt.SensorOptEngine:
         sensor_arrays={"point": array},
         design_space=opt.DesignSpace(
             positions={"point": sites},
-            position_axes={"point": opt.EDesignAxis.DISC},
         ),
         objectives=(opt.ObjSensorCost(unit_costs={"point": 1.0}),),
         optimiser=opt.OptGreedyForward(num_sensors=2),

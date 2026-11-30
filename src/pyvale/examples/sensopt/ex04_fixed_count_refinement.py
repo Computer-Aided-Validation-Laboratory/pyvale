@@ -81,7 +81,6 @@ sensor_arrays: dict[str, sens.ISensorArray] = {"strain": strain}
 seed: int = 123
 design_space: opt.DesignSpace = opt.DesignSpace(
     positions={"strain": sites},
-    position_axes={"strain": opt.EDesignAxis.DISC},
 )
 objective: opt.ObjFieldRecon = opt.ObjFieldRecon(
     target_positions=target_positions,

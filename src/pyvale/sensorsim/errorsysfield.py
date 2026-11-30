@@ -30,114 +30,41 @@ from pyvale.sensorsim.generatorsrandom import IGenRandom
 
 @dataclass(slots=True)
 class ErrFieldData:
-    """Dataclass for controlling sensor parameter perturbations for field based
-    systematic errors (i.e. errors that require interpolation of the physical
-    field).
-    """
-
     pos_offset_xyz: np.ndarray | None = None
-    """Array of offsets to apply to the sensor positions for error calculation.
-    shape=(num_sensors,3) where the columns represent the X, Y and Z offsets in
-    simulation world coordinates. If None then no position offset is applied.
-    """
 
     ang_offset_zyx: np.ndarray | None = None
-    """Array of offsets to apply to the sensor angles for error calculation.
-    shape=(num_sensors,3) where the columns represent rotations about offsets
-    about the Z, Y and X axis of the sensor in sensor local coordinates. If None
-    then no angular offsets are applied.
-    """
 
     time_offset: np.ndarray | None = None
-    """Array of offsets to apply to the sampling times for all sensors. shape=(
-    num_time_steps,). If None then no time offset is applied.
-    """
 
     pos_rand_xyz: tuple[IGenRandom | None,
                         IGenRandom | None,
                         IGenRandom | None] = (None,None,None)
-    """Tuple of random generators (implementations of `IGenRandom`
-    interface) for perturbing the sensor positions. The generators perturb the
-    X, Y and Z coordinates in order. If None then that axis is not randomly
-    perturbed from the nominal sensor position. Note that the random generators
-    should return position perturbations consistent with the simulation units.
-    """
 
     ang_rand_zyx: tuple[IGenRandom | None,
                         IGenRandom | None,
                         IGenRandom | None] = (None,None,None)
-    """Tuple of random generators (implementations of `IGenRandom`
-    interface) for perturbing the sensor angles. The generators perturb
-    rotations about the the Z, Y and X axis  in order. If None then that axis is
-    not randomly perturbed from the nominal sensor position.
-    """
 
     time_rand: IGenRandom | None = None
-    """Random generator for perturbing sensor array sampling times for the
-    purpose of calculating field based errors. If None then sensor sampling
-    times will not be perturbed from the nominal times.
-    """
 
     spatial_averager: EIntSpatialType | None = None
-    """Type of spatial averaging to use for this sensor array for the purpose of
-    calculating field based errors. If None then no spatial averaging is
-    performed.
-    """
 
     spatial_dims: np.ndarray | None = None
-    """The spatial dimension of the sensor in its local X,Y,Z coordinates for
-    the purpose of calculating field errors. Only used if spatial averager is
-    specified above. shape=(3,)
-    """
 
     pos_lock_xyz: np.ndarray | None = None
-    """Boolean array with shape=(num_sensors,coord[X,Y,Z]), Setting equal to 
-    True will lock the axis for the particular sensor so that it will not have
-    it's position perturbed.
-    """
     
     ang_lock_zyx: np.ndarray | None = None
-    """Boolean array with shape=(num_sensors,ang[Z,Y,X]), Setting equal to 
-    True will lock the rotation about that axis for the particular sensor.
-    """
     
     # TODO: implement drift for other dimensions, pos/angle
     time_drift: IDriftCalculator | None = None
-    """Temporal drift calculation
-    """
 
 
 class ErrSysField(IErrSimulator):
-    """Class for calculating field based systematic errors. Field based errors
-    are errors that require interpolation or sampling of the simulated physical
-    field such as perturbations of the sensor position or sampling time.
-
-    All perturbations to the sensor parameters (positions, sample times, angles
-    area averaging) are calculated first before performing a single
-    interpolation with the perturbed sensor state.
-
-    Implements the `IErrSimulator` interface.
-    """
     __slots__ = ("_field","_sensor_data_perturbed","_field_err_data","_err_dep")
 
     def __init__(self,
                 field: IField,
                 field_err_data: ErrFieldData,
                 err_dep: EErrDep = EErrDep.DEPENDENT) -> None:
-        """
-        Parameters
-        ----------
-        field : IField
-            The physical field to interpolate which will be an implementation of
-            the `IField` interface. This will be a `FieldScalar`, `FieldVector`
-            or `FieldTensor` object.
-        field_err_data : ErrFieldData
-            Dataclass specifying which sensor array parameters will be perturbed
-            and how they will be perturbed. See the `ErrFieldData` class for
-            more detail
-        err_dep : EErrDep, optional
-            Error calculation dependence, by default EErrDep.DEPENDENT.
-        """
         self._field = field
         self._field_err_data = field_err_data
         self._err_dep = err_dep
@@ -153,7 +80,6 @@ class ErrSysField(IErrSimulator):
         return EErrType.SYSTEMATIC
 
     def get_field(self) -> IField:
-        """Return the field sampled when calculating perturbation errors."""
         return self._field
 
     def get_perturbed_sensor_data(self) -> SensorData:
@@ -172,18 +98,12 @@ class ErrSysField(IErrSimulator):
             if generator is not None:
                 generator.reseed(int(child.generate_state(1, dtype=np.uint64)[0]))
 
-    def sim_errs(self,
-                  err_basis: np.ndarray,
-                  sens_data: SensorData,
-                  ) -> tuple[np.ndarray, SensorData]:
-        return self._sim_errs(err_basis, sens_data, project=None)
-
-    def _sim_errs(
+    def sim_errs(
         self,
         err_basis: np.ndarray,
         sens_data: SensorData,
         *,
-        project: Callable[[np.ndarray], np.ndarray] | None,
+        project_channels: Callable[[np.ndarray], np.ndarray] | None = None,
     ) -> tuple[np.ndarray, SensorData]:
         self._sensor_data_perturbed = copy.deepcopy(sens_data)
         self._sensor_data_perturbed.spatial_averager = \
@@ -215,8 +135,8 @@ class ErrSysField(IErrSimulator):
         )
 
         perturbed = sample_field_with_sensor_data(self._field, self._sensor_data_perturbed)
-        if project is not None:
-            perturbed = project(perturbed)
+        if project_channels is not None:
+            perturbed = project_channels(perturbed)
 
         return perturbed - err_basis, self._sensor_data_perturbed
 
@@ -228,34 +148,6 @@ def _perturb_sensor_positions(sens_pos_nominal: np.ndarray,
                                                  IGenRandom | None] | None,
                              pos_loc_xyz: np.ndarray | None,
                             ) -> np.ndarray:
-    """Helper function for perturbing the sensor positions from their nominal
-    positions based on the user specified offset and random generators for each
-    axis.
-
-    Parameters
-    ----------
-    sens_pos_nominal : np.ndarray
-        Nominal sensor positions as an array with shape=(num_sensors,3) where
-        the columns represent the position in the X, Y and Z axes.
-    pos_offset_xyz : np.ndarray | None
-        Offsets to apply to the sensor positions as an array with shape=
-        (num_sensors,3) wherethe columns represent the position in the X, Y and
-        Z axes. If None then no offset is applied.
-    pos_rand_xyz : tuple[IGenRandom  |  None,
-                         IGenRandom  |  None,
-                         IGenRandom  |  None] | None
-        Random generators for sensor position perturbations along the the X, Y
-        and Z axes. If None then no perturbation is applied.
-    pos_loc_xyz : np.ndarray | None
-        Boolean mask with shape=(num_sensors,3), where the mask is true the
-        coordinate is locked and will not perturb based on offset or rand above.
-
-    Returns
-    -------
-    np.ndarray
-        Array of perturbed sensors positions with shape=(num_sensors,3) where
-        the columns represent the position in the X, Y and Z axes.
-    """
     sens_pos_perturbed = np.copy(sens_pos_nominal)
 
     if pos_offset_xyz is not None:
@@ -279,31 +171,6 @@ def _perturb_sample_times(sim_time: np.ndarray,
                          time_rand: IGenRandom | None,
                          time_drift: IDriftCalculator | None
                          ) -> np.ndarray | None:
-    """Helper function for calculating perturbed sensor sampling times for the
-    purpose of calculating field based systematic errors.
-
-    Parameters
-    ----------
-    sim_time : np.ndarray
-        Simulation time steps for the underlying physical field.
-    time_nominal : np.ndarray | None
-        Nominal sensor sampling times. If None then the simulation time steps
-        are assumed to be the sampling times.
-    time_offset : np.ndarray | None
-        Array of time offsets to apply to all sensors. If None then no offsets
-        are applied.
-    time_rand : IGenRandom | None
-        Random generator for perturbing the sampling times of all sensors. If
-        None then no random perturbation of sampling times occurs.
-    time_drift : IDriftCalculator | None
-        Drift function for calculating temporal sampling drift. If None then no
-        temporal drift is applied.
-
-    Returns
-    -------
-    np.ndarray | None
-        Array of perturbed sample times
-    """
     if time_nominal is None:
         if (time_offset is not None
             or time_rand is not None
@@ -333,38 +200,6 @@ def _perturb_sensor_angles(n_sensors: int,
                                               IGenRandom | None] | None,
                           angle_loc_zyx: np.ndarray | None,
                           ) -> tuple[Rotation,...] | None:
-    """Helper function for perturbing sensor angles for the purpose of
-    calculating field based systematic errors.
-
-    Parameters
-    ----------
-    n_sensors : int
-        Number of sensors in the sensor array.
-    angles_nominal : tuple[Rotation,...] | None
-        The nominal angles of the sensors as a tuple of scipy Rotation objects.
-        This tuple should have length equal to the number of sensors. If None
-        then an initial orienation of [0,0,0] is assumed.
-    angle_offsets_zyx : np.ndarray | None
-        Angle offsets to apply to the sensor array as an array with shape=(
-        num_sensors,3) where the columns are the rotations about Z, Y and X in
-        degrees. If None then no offsets are applied.
-    rand_ang_zyx : tuple[IGenRandom  |  None,
-                         IGenRandom  |  None,
-                         IGenRandom  |  None] | None
-        Random generators for perturbing sensor angles about the Z, Y and X axis
-        respectively. If None then no random perturbation to the sensor angle
-        occurs.
-    angle_loc_zyx : np.ndarray | None
-        Boolean mask with shape=(num_sensors,3), where the mask is true the
-        angle is locked and the sensor will not rotate about that axis despite
-        the offset of rand generators above,
-
-    Returns
-    -------
-    tuple[Rotation,...] | None
-        Rotation object giving each sensors perturbed angle. If None then the
-        no sensors have had their angles perturbed.
-    """
     if angles_nominal is None:
         if angle_offsets_zyx is not None or rand_ang_zyx is not None:
             angles_nominal = n_sensors * \

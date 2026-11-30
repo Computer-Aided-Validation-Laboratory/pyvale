@@ -34,6 +34,8 @@ import pyvale.mooseherder as mh
 # pyvale imports
 import pyvale.sensorsim as sens
 
+SHOW_PLOTS = False
+
 #%%
 # 1. Load physics simulation data
 # -------------------------------
@@ -206,16 +208,19 @@ output_path = Path.cwd() / "pyvale-output"
 if not output_path.is_dir():
     output_path.mkdir(parents=True, exist_ok=True)
 
-pv_plot = sens.plot_point_sensors_on_sim(sens_array,"disp_y")
+pv_plot = sens.plot_point_sensors_on_sim(
+    sens_array,
+    "disp_y",
+    vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+)
 pv_plot.camera_position = "xy"
 
 save_render = output_path/"ext_ex4e_locs.png"
 
-pv_plot.off_screen = True
-if pv_plot.off_screen:
-    pv_plot.screenshot(save_render)
-else:
+pv_plot.screenshot(save_render)
+if SHOW_PLOTS:
     pv_plot.show()
+pv_plot.close()
 
 # %%
 # .. image:: /_static/ext_ex4e_locs.png

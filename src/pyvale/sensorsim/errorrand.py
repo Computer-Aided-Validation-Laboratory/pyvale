@@ -13,12 +13,6 @@ from pyvale.sensorsim.generatorsrandom import IGenRandom
 
 
 class ErrRandGen(IErrSimulator):
-    """Sensor random error calculator based on sampling a user specified random
-    number generator implementing the `IGeneratorRandom` interface.
-
-    Implements the `IErrSimulator` interface.
-    """
-
     supports_channel_scoping = True
 
     __slots__ = ("_generator","_err_dep")
@@ -26,14 +20,6 @@ class ErrRandGen(IErrSimulator):
     def __init__(self,
                  generator: IGenRandom,
                  err_dep: EErrDep = EErrDep.INDEPENDENT) -> None:
-        """
-        Parameters
-        ----------
-        generator : IGeneratorRandom
-            Interface for a user specified random number generator.
-        err_dep : EErrDependence, optional
-            Error calculation dependence, by default EErrDependence.INDEPENDENT.
-        """
         self._generator = generator
         self._err_dep = err_dep
 
@@ -59,18 +45,6 @@ class ErrRandGen(IErrSimulator):
 
 
 class ErrRandGenPercent(IErrSimulator):
-    """Random error calculator based on sampling a user specified random
-    number generator implementing the `IGeneratorRandom` interface. This class
-    assumes the random generator is for a percentage error based on the input
-    error basis and therefore it supports error dependence.
-
-    The percentage error is calculated based on the ground truth if the error
-    dependence is `INDEPENDENT` or based on the accumulated sensor measurement
-    if the dependence is `DEPENDENT`.
-
-    Implements the `IErrSimulator` interface.
-    """
-
     supports_channel_scoping = True
 
     __slots__ = ("_generator","_err_dep")
@@ -78,14 +52,6 @@ class ErrRandGenPercent(IErrSimulator):
     def __init__(self,
                  generator: IGenRandom,
                  err_dep: EErrDep = EErrDep.INDEPENDENT) -> None:
-        """
-        Parameters
-        ----------
-        generator : IGeneratorRandom
-            Interface for a user specified random number generator.
-        err_dep : EErrDependence, optional
-            Error calculation dependence, by default EErrDependence.INDEPENDENT.
-        """
         self._generator = generator
         self._err_dep = err_dep
 

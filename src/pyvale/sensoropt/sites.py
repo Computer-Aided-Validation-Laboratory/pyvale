@@ -4,8 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Site selectors for discrete sensor placement."""
-
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
@@ -23,8 +21,6 @@ from pyvale.sensorsim.sensordata import SensorData
 
 @dataclass(slots=True, kw_only=True)
 class SensSiteBounds:
-    """Inclusive XYZ intervals in the design space's coordinate units."""
-
     x: tuple[float, float] | None = None
     y: tuple[float, float] | None = None
     z: tuple[float, float] | None = None
@@ -32,8 +28,6 @@ class SensSiteBounds:
 
 @dataclass(slots=True, kw_only=True)
 class SensSiteGridIdxs:
-    """Zero-based indices along the original grid axes. None selects an axis in full."""
-
     x: range | tuple[int, ...] | None = None
     y: range | tuple[int, ...] | None = None
     z: range | tuple[int, ...] | None = None
@@ -41,22 +35,16 @@ class SensSiteGridIdxs:
 
 @dataclass(slots=True, kw_only=True)
 class SensSiteAll:
-    """Select the intersection of one or more site selectors."""
-
     selectors: tuple[SensSiteSelector, ...]
 
 
 @dataclass(slots=True, kw_only=True)
 class SensSiteAny:
-    """Select the union of one or more site selectors."""
-
     selectors: tuple[SensSiteSelector, ...]
 
 
 @dataclass(slots=True, kw_only=True)
 class SensSiteNot:
-    """Select candidate sites outside the child selector."""
-
     selector: SensSiteSelector
 
 
@@ -73,13 +61,6 @@ _SiteMask = Callable[[npt.NDArray[np.float64]], npt.NDArray[np.bool_]]
 
 
 class ConstrainSensSites(IConstrainInp):
-    """Allow selected sites that match the default or their array's override.
-
-    Grid selectors use the original grid of shape (nx, ny, nz, 3). Grid indices
-    and explicit site rows are matched by exact coordinates. Selectors are
-    compiled at construction, before candidate filtering or evaluation.
-    """
-
     def __init__(
         self,
         *,
