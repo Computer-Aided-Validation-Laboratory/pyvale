@@ -67,4 +67,4 @@ def sample_field_with_sensor_data(field: IField, sensor_data: SensorData) -> np.
     samples = samples.reshape(len(positions), len(offsets), *samples.shape[1:])
     if weights is None:
         return np.mean(samples, axis=1)
-    return np.einsum("q,sqct->sct", weights, samples)
+    return np.average(samples, axis=1, weights=weights)
