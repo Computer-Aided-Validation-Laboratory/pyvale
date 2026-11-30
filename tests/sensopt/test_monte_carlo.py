@@ -18,6 +18,7 @@ import pyvale.dataio as io
 import pyvale.geomops as geom
 import pyvale.sensoropt as opt
 import pyvale.sensorsim as sens
+from pyvale.sensoropt.optimiser import OptDiscrete
 from pyvale.verif import pointsensscalar
 from pyvale.verif.analyticsimdatafactory import scalar_linear_2d
 
@@ -286,6 +287,7 @@ def test_candidate_measurement_streams_survive_reordered_site_evaluation() -> No
     engine.design_space.positions = {"temperature": sites[::-1]}
     engine.design_space.sample_times = {"temperature": schedules[::-1]}
     engine.design_space.angles = {"temperature": angles[::-1]}
+    engine.workers = 3
     second = engine.optimise()
     np.testing.assert_array_equal(first.objective_values, second.objective_values)
     np.testing.assert_array_equal(
@@ -302,6 +304,7 @@ def test_candidate_measurement_streams_survive_reordered_site_evaluation() -> No
     np.testing.assert_array_equal(first_angles[0].as_quat(), second_angles[0].as_quat())
 
     engine.optimiser = opt.OptFixedLayout()
+    engine.workers = None
     scores = []
     for schedule in schedules:
         for angle in angles:
@@ -311,3 +314,70 @@ def test_candidate_measurement_streams_survive_reordered_site_evaluation() -> No
             )
             scores.append(engine.optimise().objective_values.item())
     assert np.all(np.diff(np.sort(scores)) > 1e-12)
+
+
+@pytest.mark.parametrize(
+    "optimiser",
+    [
+        opt.OptGreedyForward(num_sensors=1),
+        opt.OptGreedyBackward(num_sensors=1),
+        opt.OptExchange(max_iterations=3),
+        opt.OptExhaustive(num_sensors=1, max_iterations=5),
+        opt.OptFixedLayout(),
+    ],
+)
+def test_parallel_candidate_batches_preserve_history_and_ties(
+    optimiser: OptDiscrete,
+) -> None:
+    simulation, _ = scalar_linear_2d()
+    assert simulation.node_vars is not None
+    simulation = replace(
+        simulation,
+        node_vars={"temperature": np.ones_like(simulation.node_vars["temperature"])},
+    )
+    field = sens.FieldScalar(simulation, "temperature", geom.EDim.TWOD)
+    sites = np.array([[1., 1., 0.], [2., 2., 0.], [3., 3., 0.], [4., 4., 0.]])
+    array = sens.SensorsPoint(sens.SensorData(positions=sites[:2]), field)
+    engine = opt.SensorOptEngine(
+        sensor_arrays={"temperature": array},
+        design_space=opt.DesignSpace(
+            positions={"temperature": sites},
+            position_axes={"temperature": opt.EDesignAxis.DISC},
+            angles={
+                "temperature": tuple(
+                    Rotation.from_euler("z", [[0.0], [90.0]], degrees=True)
+                ),
+            },
+        ),
+        objectives=(
+            opt.ObjSpec(
+                objective=opt.ObjSignalRMS(sensor_keys=("temperature",)),
+                eval_strat=opt.EvalStrat(
+                    reductions=(
+                        opt.EvalMean(axis=opt.EEvalAxis.SIM_SCENARIO),
+                        opt.EvalMean(axis=opt.EEvalAxis.VIRTUAL_EXP),
+                    )
+                ),
+            ),
+        ),
+        optimiser=optimiser,
+        seed=42,
+        sim_scenarios={"nominal": simulation, "second": simulation},
+        history_stride=1,
+    )
+    serial = engine.optimise()
+    engine.workers = 3
+    parallel = engine.optimise()
+    assert parallel.success == serial.success
+    assert parallel.stop_condition is serial.stop_condition
+    assert parallel.num_iterations == serial.num_iterations
+    assert parallel.history == serial.history
+    np.testing.assert_array_equal(parallel.objective_values, serial.objective_values)
+    serial_data = serial.sensor_data["temperature"]
+    parallel_data = parallel.sensor_data["temperature"]
+    np.testing.assert_array_equal(parallel_data.positions, serial_data.positions)
+    assert serial_data.angles is not None and parallel_data.angles is not None
+    np.testing.assert_array_equal(
+        [angle.as_quat() for angle in parallel_data.angles],
+        [angle.as_quat() for angle in serial_data.angles],
+    )

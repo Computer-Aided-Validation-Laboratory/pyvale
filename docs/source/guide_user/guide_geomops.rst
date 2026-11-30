@@ -103,8 +103,8 @@ Run the examples with::
 Reproducible virtual experiments
 --------------------------------
 
-Set ``ExpSimOpts(seed=42)`` for explicit reproducibility across sequential,
-ALL and SPLIT runs. Each scenario, array and virtual experiment combination
+Set ``seed=42`` on ``ExperimentSimulator`` for explicit reproducibility across
+sequential, ALL and SPLIT runs. Each scenario, array and virtual experiment combination
 gets its own random stream. With no seed, the run draws entropy once.
 The simulator copies mutable array and error state for each trial. Custom
 errors should keep their mutable state on the error instance and implement

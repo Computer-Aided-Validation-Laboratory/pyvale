@@ -142,8 +142,7 @@ def main() -> None:
     simulator = sens.ExperimentSimulator(
         {"nominal": nominal, "perturbed": perturbed},
         {"temperature": temp, "strain": strain},
-        sens.ExpSimOpts(workers=None),
-        sens.ExpSimSaveKeys(
+        exp_save_keys=sens.ExpSimSaveKeys(
             sys=None, rand=None, pert_sens_pos=None, pert_sens_times=None
         ),
     )

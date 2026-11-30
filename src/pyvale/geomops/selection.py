@@ -12,10 +12,17 @@ from numbers import Integral
 from typing import TypeAlias
 
 import numpy as np
+from numpy.typing import ArrayLike
 from scipy.spatial.transform import Rotation
 
 from pyvale.dataio.simdata import EMeshType, SimData
-from pyvale.geomops.coordinates import gen_pos_grid_inside
+from pyvale.geomops.coordinates import (
+    XYZ,
+    CoordSys,
+    gen_cartesian_pos_grid_inside,
+    gen_cylinder_pos_grid,
+    gen_sphere_pos_grid,
+)
 from pyvale.geomops.elements import (
     gen_reference_samples,
     get_reference_centre,
@@ -25,7 +32,6 @@ from pyvale.geomops.elements import (
 )
 
 Interval: TypeAlias = tuple[float, float] | None
-XYZ: TypeAlias = tuple[float, float, float]
 
 
 class ESelectOp(Enum):
@@ -306,6 +312,25 @@ class CoordGrid:
     x: tuple[float, float]
     y: tuple[float, float]
     z: tuple[float, float]
+    coord_sys: CoordSys | None = None
+
+
+@dataclass(slots=True, kw_only=True)
+class CylinderGrid:
+    radii: ArrayLike
+    axial: ArrayLike
+    azimuth: ArrayLike
+    degrees: bool = False
+    coord_sys: CoordSys | None = None
+
+
+@dataclass(slots=True, kw_only=True)
+class SphereGrid:
+    radii: ArrayLike
+    elevation: ArrayLike
+    azimuth: ArrayLike
+    degrees: bool = False
+    coord_sys: CoordSys | None = None
 
 
 @dataclass(slots=True)
@@ -330,7 +355,7 @@ class SelectCoordBounds:
     operation: ESelectOp = ESelectOp.INTERSECT
 
 
-CoordSource: TypeAlias = np.ndarray | CoordGrid | MeshSource
+CoordSource: TypeAlias = np.ndarray | CoordGrid | CylinderGrid | SphereGrid | MeshSource
 
 
 @dataclass(slots=True, kw_only=True)
@@ -430,7 +455,25 @@ def _sample_coord_source(
         return source.selection._generate(source.generation, normals=normals)
     if isinstance(source, CoordGrid):
         _validate_grid(source)
-        return gen_pos_grid_inside(source.counts, source.x, source.y, source.z), None
+        return gen_cartesian_pos_grid_inside(
+            source.counts, source.x, source.y, source.z, coord_sys=source.coord_sys
+        ), None
+    if isinstance(source, CylinderGrid):
+        return gen_cylinder_pos_grid(
+            radii=source.radii,
+            axial=source.axial,
+            azimuth=source.azimuth,
+            degrees=source.degrees,
+            coord_sys=source.coord_sys,
+        ), None
+    if isinstance(source, SphereGrid):
+        return gen_sphere_pos_grid(
+            radii=source.radii,
+            elevation=source.elevation,
+            azimuth=source.azimuth,
+            degrees=source.degrees,
+            coord_sys=source.coord_sys,
+        ), None
     return _validate_points(source), None
 
 

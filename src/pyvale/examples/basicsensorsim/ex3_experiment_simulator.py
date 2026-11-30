@@ -171,8 +171,7 @@ strain_sens.set_error_chain(strain_err_chain)
 # We can now run our experiments over all simulations for all our virtual
 # sensor arrays. We can run our simulations sequentially or in parallel by
 # controlling the number of workers and parallelisation enumeration in the
-# `ExpSimOpts` dataclass. Note that the default is to run the simulations in
-# a single process sequentially (called the `ALL` option). The parallelisation 
+# constructor. With no workers configured, execution is sequential. The parallelisation
 # enumeration has two options 'ALL' which means we run all of our N experiments 
 # on per worker and 'SPLIT' which splits our N experiments across the workers 
 # running a single simulation per worker. For our case here 'ALL' will be 
@@ -197,13 +196,13 @@ sensor_array_dict: dict[str,sens.ISensorArray] = {
 }
 
 # The same seed gives the same trials in serial, ALL and SPLIT.
-exp_sim_opts = sens.ExpSimOpts(workers=4, para=sens.EExpSimPara.ALL, seed=42)
 exp_save_keys = sens.ExpSimSaveKeys(pert_sens_times=None)
 
 exp_sim = sens.ExperimentSimulator(sim_data_dict,
                                    sensor_array_dict,
-                                   exp_sim_opts,
-                                   exp_save_keys)
+                                   workers=4,
+                                   seed=42,
+                                   exp_save_keys=exp_save_keys)
 
 #%%
 # The results of our simulated experiment are returned as a dictionary of numpy

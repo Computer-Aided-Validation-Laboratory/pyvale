@@ -10,10 +10,12 @@ of input simulation cases and sensor arrays.
 """
 
 import enum
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from hashlib import blake2b
 from multiprocessing.pool import Pool
 from numbers import Integral
+from typing import TypeVar
 
 import numpy as np
 import numpy.typing as npt
@@ -101,28 +103,6 @@ class ExpSimSaveKeys:
     """Key for nominal sensor positions, shaped (sensor, xyz). None omits them."""
 
 
-@dataclass(slots=True)
-class ExpSimOpts:
-    """Experiment simulation options dataclass specifying options for what data
-    arrays to store in the data dictionary and options for parallelisation of
-    the simulated experiments.
-    """
-
-    workers: int | None = None
-    """Number of workers when running simulations in parallel. Defaults to None.
-    If None then simulations are run sequentially without multi-processing.
-    """
-
-    para: EExpSimPara = EExpSimPara.ALL
-    """Options for running 'ALL' N simulations per worker or 'SPLIT' N
-    simulations across workers. 'ALL' is most efficient for point sensors and
-    'SPLIT' should be used for computationally heavy single simulations.
-    """
-
-    seed: int | None = None
-    """Master seed for logical experiments. None draws fresh entropy per run."""
-
-
 _MEASURED_OUTPUTS = frozenset(
     {
         EExpSimKeys.MEASUREMENT,
@@ -145,13 +125,18 @@ class ExperimentSimulator:
     number of user defined experiments.
     """
 
-    __slots__ = ("_exp_sim_opts", "_save_keys", "_sens_dict", "_sim_dict")
+    __slots__ = (
+        "_workers", "_parallel_mode", "_seed", "_save_keys", "_sens_dict", "_sim_dict"
+    )
 
     def __init__(
         self,
         sim_dict: dict[str, SimData],
         sensor_arrays: dict[str, ISensorArray],
-        exp_sim_opts: ExpSimOpts | None = None,
+        *,
+        workers: int | None = None,
+        parallel_mode: EExpSimPara = EExpSimPara.ALL,
+        seed: int | None = None,
         exp_save_keys: ExpSimSaveKeys | None = None,
     ) -> None:
         """
@@ -162,16 +147,25 @@ class ExperimentSimulator:
         sensor_arrays : dict[str,ISensorArray]
             The sensor arrays that will be applied to each simulation to
             generate the virtual experiment data.
-
+        workers : int | None
+            Process count. None runs sequentially.
+        parallel_mode : EExpSimPara
+            Dispatch mode for run_experiments(). ALL keeps trials together.
+        seed : int | None
+            Master seed. None draws fresh entropy per run.
+        exp_save_keys : ExpSimSaveKeys | None
+            Specify which experiment outputs are stored and their keys.
         """
 
         self._sim_dict = sim_dict
         self._sens_dict = sensor_arrays
 
-        if exp_sim_opts is None:
-            self._exp_sim_opts = ExpSimOpts()
-        else:
-            self._exp_sim_opts = exp_sim_opts
+        _validate_workers(workers)
+        if not isinstance(parallel_mode, EExpSimPara):
+            raise TypeError("parallel_mode must be an EExpSimPara member.")
+        self._workers = workers
+        self._parallel_mode = parallel_mode
+        self._seed = seed
 
         if exp_save_keys is None:
             self._save_keys = ExpSimSaveKeys()
@@ -338,11 +332,31 @@ class ExperimentSimulator:
                 "Number of experiments per sim must be a positive integer"
             )
 
+        exp_keys = self._save_keys
+        sens_funcs, sens_vars = self._get_output_methods()
+
         # -----------------------------------------------------------------------
-        # Build function call list and associated keys for the simulation
-        # NOTE: avoids if/else in the hot loop and only calls the required
-        # functions using a loop over the list and getattr() on the sens_array
-        # or perturbed sens_data objects.
+        nominal_positions: dict[str, np.ndarray] = {}
+        if exp_keys.sens_pos is not None:
+            for sensor_key, sensor_array in self._sens_dict.items():
+                positions = sensor_array.get_sensor_data().positions
+                if positions is not None:
+                    nominal_positions[sensor_key] = positions.copy()
+
+        entropy = _resolve_entropy(self._seed)
+        exp_data = self._run_experiment_tasks(
+            num_exp_per_sim, sens_funcs, sens_vars, entropy
+        )
+
+        if exp_keys.sens_pos is not None:
+            for sim_key in self._sim_dict:
+                for sensor_key, positions in nominal_positions.items():
+                    exp_data[(sim_key, sensor_key, exp_keys.sens_pos)] = positions
+        return exp_data
+
+    def _get_output_methods(
+        self,
+    ) -> tuple[list[tuple[str, str]], list[tuple[str, str]]]:
         exp_keys = self._save_keys
         sens_funcs: list[tuple[str, str]] = [
             (exp_keys.meas, "sim_measurements"),
@@ -364,24 +378,74 @@ class ExperimentSimulator:
         if exp_keys.pert_sens_pos is not None:
             sens_vars.append((exp_keys.pert_sens_pos, "positions"))
 
-        # -----------------------------------------------------------------------
-        nominal_positions: dict[str, np.ndarray] = {}
-        if exp_keys.sens_pos is not None:
-            for sensor_key, sensor_array in self._sens_dict.items():
-                positions = sensor_array.get_sensor_data().positions
-                if positions is not None:
-                    nominal_positions[sensor_key] = positions.copy()
+        return sens_funcs, sens_vars
 
-        entropy = _resolve_entropy(self._exp_sim_opts.seed)
-        exp_data = self._run_experiment_tasks(
-            num_exp_per_sim, sens_funcs, sens_vars, entropy
-        )
+    def run_layouts(
+        self,
+        layouts: Mapping[str, Mapping[str, SensorData]],
+        *,
+        num_exp_per_sim: int,
+    ) -> dict[str, dict[tuple[str, ...], np.ndarray]]:
+        """Run named layouts in balanced batches of layout–scenario pairs.
 
-        if exp_keys.sens_pos is not None:
-            for sim_key in self._sim_dict:
-                for sensor_key, positions in nominal_positions.items():
-                    exp_data[(sim_key, sensor_key, exp_keys.sens_pos)] = positions
-        return exp_data
+        Each pair runs all trials locally, regardless of the parallel mode for
+        run_experiments(). Unspecified arrays are omitted from a layout. The
+        layout name enters the random seed namespace and keys the returned
+        dictionaries, which can be saved individually with save_exp_sim_data().
+        """
+        if (
+            not isinstance(num_exp_per_sim, Integral)
+            or isinstance(num_exp_per_sim, bool)
+            or num_exp_per_sim < 1
+        ):
+            raise ExpSimError(
+                "Number of experiments per sim must be a positive integer"
+            )
+        entropy = _resolve_entropy(self._seed)
+        sens_funcs, sens_vars = self._get_output_methods()
+        pairs: list[_LayoutScenario] = []
+        results: dict[str, dict[tuple[str, ...], np.ndarray]] = {
+            name: {} for name in layouts
+        }
+        for name, layout in layouts.items():
+            if not isinstance(name, str) or not name:
+                raise ValueError("Layout names must be nonempty strings.")
+            if unknown := layout.keys() - self._sens_dict.keys():
+                raise ValueError(
+                    f"Layout {name!r} contains unknown arrays {unknown!r}."
+                )
+            digest = blake2b(name.encode(), digest_size=16).digest()
+            layout_key = tuple(int(word) for word in np.frombuffer(digest, dtype="<u4"))
+            arrays = []
+            for array_index, (key, template) in enumerate(self._sens_dict.items()):
+                if key in layout:
+                    array = copy_sensor_array(template)
+                    array.set_sensor_data(layout[key])
+                    arrays.append((array_index, key, array))
+            for scenario_index, (sim_key, sim_data) in enumerate(
+                self._sim_dict.items()
+            ):
+                tasks = [
+                    _ExperimentBatch(
+                        sim_key, key, sim_data, array, sens_funcs, sens_vars,
+                        entropy, scenario_index, index, 0, num_exp_per_sim, layout_key,
+                    )
+                    for index, key, array in arrays
+                ]
+                if tasks:
+                    pairs.append(_LayoutScenario(name, self._save_keys, tasks))
+
+        if self._workers is None or len(pairs) < 2:
+            outputs = map(_run_layout_scenario, pairs)
+            for name, output in outputs:
+                results[name].update(output)
+        else:
+            with Pool(min(self._workers, len(pairs))) as pool:
+                for name, output in _map_balanced(
+                    pool, self._workers, _run_layout_scenario, pairs
+                ):
+                    results[name].update(output)
+        return results
 
     def _run_experiment_tasks(
         self,
@@ -390,10 +454,8 @@ class ExperimentSimulator:
         sens_vars: list[tuple[str, str]],
         entropy: int,
     ) -> dict[tuple[str, str, str], np.ndarray]:
-        workers = self._exp_sim_opts.workers
-        if workers is not None and workers < 1:
-            raise ValueError("workers must be positive.")
-        split = workers is not None and self._exp_sim_opts.para is EExpSimPara.SPLIT
+        workers = self._workers
+        split = workers is not None and self._parallel_mode is EExpSimPara.SPLIT
         exp_data: dict[tuple[str, str, str], np.ndarray] = {}
         tasks: list[_ExperimentBatch] = []
         for scenario_index, (sim_key, sim_data) in enumerate(self._sim_dict.items()):
@@ -446,6 +508,45 @@ def _get_sim_sample_times(sens_array: ISensorArray, sim_data: SimData) -> np.nda
         raise ValueError("A scenario needs default or configured sample times.")
 
     return times
+
+
+def _validate_workers(workers: int | None) -> None:
+    if workers is not None and (
+        not isinstance(workers, Integral) or isinstance(workers, bool) or workers < 1
+    ):
+        raise ValueError("workers must be a positive integer or None.")
+
+
+_Work = TypeVar("_Work")
+_Output = TypeVar("_Output")
+
+
+def _run_chunk(
+    work: tuple[Callable[[_Work], _Output], Sequence[_Work]],
+) -> list[_Output]:
+    evaluate, chunk = work
+    return [evaluate(item) for item in chunk]
+
+
+def _map_balanced(
+    pool: Pool,
+    workers: int,
+    evaluate: Callable[[_Work], _Output],
+    items: Sequence[_Work],
+) -> Iterator[_Output]:
+    """Submit one contiguous chunk per active worker and preserve input order."""
+    count = min(workers, len(items))
+    if not count:
+        return
+    size, extra = divmod(len(items), count)
+    chunks = []
+    start = 0
+    for index in range(count):
+        stop = start + size + (index < extra)
+        chunks.append((evaluate, items[start:stop]))
+        start = stop
+    for output in pool.imap(_run_chunk, chunks, chunksize=1):
+        yield from output
 
 
 def _resolve_entropy(seed: int | None) -> int:
@@ -517,6 +618,32 @@ class _ExperimentBatch:
     array_index: int
     start: int
     count: int
+    candidate_key: tuple[int, ...] = ()
+
+
+@dataclass(slots=True)
+class _LayoutScenario:
+    name: str
+    save_keys: ExpSimSaveKeys
+    tasks: list[_ExperimentBatch]
+
+
+def _run_layout_scenario(
+    pair: _LayoutScenario,
+) -> tuple[str, dict[tuple[str, ...], np.ndarray]]:
+    outputs: dict[tuple[str, ...], np.ndarray] = {}
+    for task in pair.tasks:
+        outputs[task.sim_key, task.sensor_key, pair.save_keys.sens_times] = (
+            _get_sim_sample_times(task.array, task.sim_data)
+        )
+        outputs.update(_run_batch(task))
+        if pair.save_keys.sens_pos is not None:
+            positions = task.array.get_sensor_data().positions
+            if positions is not None:
+                outputs[task.sim_key, task.sensor_key, pair.save_keys.sens_pos] = (
+                    positions.copy()
+                )
+    return pair.name, outputs
 
 
 def _run_batch(task: _ExperimentBatch) -> dict[tuple[str, str, str], np.ndarray]:
@@ -531,7 +658,7 @@ def _run_batch(task: _ExperimentBatch) -> dict[tuple[str, str, str], np.ndarray]
     experiments = _iter_experiment_arrays(
         template,
         task.entropy,
-        (task.scenario_index, task.array_index),
+        (*task.candidate_key, task.scenario_index, task.array_index),
         start=task.start,
         count=task.count,
     )

@@ -8,15 +8,109 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeVar
+from dataclasses import dataclass
+from numbers import Integral
+from typing import TYPE_CHECKING, TypeAlias, TypeVar
 
 import numpy as np
+from numpy.typing import ArrayLike
+from scipy.spatial.transform import Rotation
 
 from pyvale.dataio.simdata import SimData
 from pyvale.geomops.enums import Collapse2Dto3DError
 
 if TYPE_CHECKING:
     from pyvale.render.mesh import Mesh3D
+
+
+XYZ: TypeAlias = tuple[float, float, float]
+GridCounts: TypeAlias = tuple[int, int, int]
+GridLimits: TypeAlias = tuple[float, float]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class CoordSys:
+    """Rigid local Cartesian frame in reference Cartesian coordinates."""
+
+    origin: XYZ
+    rotation_to_ref: Rotation
+
+    def __post_init__(self) -> None:
+        origin = np.asarray(self.origin, dtype=np.float64)
+        if origin.shape != (3,) or not np.all(np.isfinite(origin)):
+            raise ValueError("The frame origin must contain three finite coordinates.")
+        if not isinstance(self.rotation_to_ref, Rotation):
+            raise TypeError("A coordinate frame requires a SciPy Rotation.")
+        if not self.rotation_to_ref.single:
+            raise ValueError("A coordinate frame requires a single rotation.")
+        if not np.all(np.isfinite(self.rotation_to_ref.as_quat())):
+            raise ValueError("The coordinate frame rotation must be finite.")
+
+    @classmethod
+    def from_axis_angle(
+        cls, *, origin: XYZ, axis: ArrayLike, angle: float, degrees: bool = False
+    ) -> CoordSys:
+        """Rotate about a reference-frame axis by the given angle."""
+        if not np.isfinite(angle):
+            raise ValueError("The frame angle must be finite.")
+        rotation = Rotation.from_rotvec(angle * _unit_direction(axis), degrees=degrees)
+        return cls(origin=origin, rotation_to_ref=rotation)
+
+    @classmethod
+    def from_axes(
+        cls, *, origin: XYZ, z_axis: ArrayLike, x_reference: ArrayLike
+    ) -> CoordSys:
+        """Align local +Z and project the +X reference into its normal plane."""
+        z_direction = _unit_direction(z_axis)
+        y_direction = np.cross(z_direction, _unit_direction(x_reference))
+        y_norm = np.linalg.norm(y_direction)
+        if y_norm <= 1e-12:
+            raise ValueError("The Z axis and X reference must not be parallel.")
+        y_direction /= y_norm
+        x_direction = np.cross(y_direction, z_direction)
+        return cls(
+            origin=origin,
+            rotation_to_ref=Rotation.from_matrix(
+                np.column_stack((x_direction, y_direction, z_direction))
+            ),
+        )
+
+    @classmethod
+    def from_axis_points(
+        cls, *, origin: XYZ, point_on_z_axis: ArrayLike, x_reference_point: ArrayLike
+    ) -> CoordSys:
+        """Construct a frame using two reference-frame points and the origin."""
+        z_direction = np.asarray(point_on_z_axis, dtype=np.float64)
+        x_direction = np.asarray(x_reference_point, dtype=np.float64)
+        if z_direction.shape != (3,) or x_direction.shape != (3,):
+            raise ValueError("Axis points must contain three coordinates.")
+        return cls.from_axes(
+            origin=origin,
+            z_axis=z_direction - origin,
+            x_reference=x_direction - origin,
+        )
+
+    def to_ref_points(self, points_local: ArrayLike) -> np.ndarray:
+        """Map local XYZ points to the reference frame."""
+        return self.rotation_to_ref.apply(points_local) + self.origin
+
+    def to_local_points(self, points_ref: ArrayLike) -> np.ndarray:
+        """Map reference XYZ points to the local frame."""
+        points = np.asarray(points_ref, dtype=np.float64)
+        if points.ndim not in (1, 2) or points.shape[-1] != 3:
+            raise ValueError("Reference points must have shape (3,) or (n, 3).")
+        return self.rotation_to_ref.apply(points - self.origin, inverse=True)
+
+
+def _unit_direction(direction: ArrayLike) -> np.ndarray:
+    vector = np.asarray(direction, dtype=np.float64)
+    if vector.shape != (3,) or not np.all(np.isfinite(vector)):
+        raise ValueError("A frame direction must contain three finite components.")
+    scale = np.max(np.abs(vector))
+    if scale == 0:
+        raise ValueError("A frame direction must be nonzero.")
+    scaled = vector / scale
+    return scaled / np.linalg.norm(scaled)
 
 
 def get_sim_dims(sim_data: SimData) -> dict[str, tuple[float, float]]:
@@ -208,11 +302,13 @@ def is_sim_2D(coords_3d: np.ndarray) -> bool:
     return bool(np.sum(zero_axs) == 1)
 
 
-def gen_pos_grid_inside(
-    num_sensors: tuple[int, int, int],
-    x_lims: tuple[float, float],
-    y_lims: tuple[float, float],
-    z_lims: tuple[float, float],
+def gen_cartesian_pos_grid_inside(
+    num_sensors: GridCounts,
+    x_lims: GridLimits,
+    y_lims: GridLimits,
+    z_lims: GridLimits,
+    *,
+    coord_sys: CoordSys | None = None,
 ) -> np.ndarray:
     """Function for creating a uniform grid of sensors inside the specified
     bounds and returning the positions in format that can be used to build a
@@ -237,6 +333,8 @@ def gen_pos_grid_inside(
         Limits of the Y axis sensor locations.
     z_lims : tuple[float, float]
         Limits of the Z axis sensor locations.
+    coord_sys : CoordSys | None
+        Optional local frame for the grid bounds. Results use reference XYZ.
 
     Returns
     -------
@@ -249,13 +347,170 @@ def gen_pos_grid_inside(
     sens_pos_y = np.linspace(y_lims[0], y_lims[1], num_sensors[1] + 2)[1:-1]
     sens_pos_z = np.linspace(z_lims[0], z_lims[1], num_sensors[2] + 2)[1:-1]
 
-    (sens_grid_x, sens_grid_y, sens_grid_z) = np.meshgrid(
-        sens_pos_x, sens_pos_y, sens_pos_z
+    return _cartesian_grid(sens_pos_x, sens_pos_y, sens_pos_z, coord_sys)
+
+
+gen_pos_grid_inside = gen_cartesian_pos_grid_inside
+
+
+def gen_cartesian_pos_grid(
+    *,
+    x: ArrayLike,
+    y: ArrayLike,
+    z: ArrayLike,
+    coord_sys: CoordSys | None = None,
+) -> np.ndarray:
+    """Generate reference XYZ from explicit local Cartesian axis samples."""
+    return _cartesian_grid(
+        _grid_axis(x, "x"), _grid_axis(y, "y"), _grid_axis(z, "z"), coord_sys
     )
 
-    sens_pos_x = sens_grid_x.flatten()
-    sens_pos_y = sens_grid_y.flatten()
-    sens_pos_z = sens_grid_z.flatten()
 
-    sens_pos = np.vstack((sens_pos_x, sens_pos_y, sens_pos_z)).T
-    return sens_pos
+def _cartesian_grid(
+    x: np.ndarray, y: np.ndarray, z: np.ndarray, coord_sys: CoordSys | None
+) -> np.ndarray:
+    points = np.stack(np.meshgrid(x, y, z, indexing="xy"), axis=-1).reshape(-1, 3)
+    return points if coord_sys is None else coord_sys.to_ref_points(points)
+
+
+def gen_cylinder_pos_grid(
+    *,
+    radii: ArrayLike,
+    axial: ArrayLike,
+    azimuth: ArrayLike,
+    degrees: bool = False,
+    coord_sys: CoordSys | None = None,
+) -> np.ndarray:
+    """Generate reference XYZ for each radius, axial position and azimuth.
+
+    Local +Z is the axis. Azimuth runs from local +X towards +Y, in radians
+    by default. Azimuth varies fastest. Each input combination emits one row.
+    """
+    radius = _grid_axis(radii, "radii")
+    if np.any(radius < 0):
+        raise ValueError("Grid radii must be nonnegative.")
+    height = _grid_axis(axial, "axial")
+    angle = _grid_axis(azimuth, "azimuth")
+    if degrees:
+        angle = np.deg2rad(angle)
+    points = np.empty((len(radius), len(height), len(angle), 3))
+    points[..., 0] = radius[:, None, None] * np.cos(angle)
+    points[..., 1] = radius[:, None, None] * np.sin(angle)
+    points[..., 2] = height[None, :, None]
+    points = points.reshape(-1, 3)
+    return points if coord_sys is None else coord_sys.to_ref_points(points)
+
+
+def gen_sphere_pos_grid(
+    *,
+    radii: ArrayLike,
+    elevation: ArrayLike,
+    azimuth: ArrayLike,
+    degrees: bool = False,
+    coord_sys: CoordSys | None = None,
+) -> np.ndarray:
+    """Generate reference XYZ for each radius, elevation and azimuth.
+
+    Elevation is measured from local XY towards +Z. Azimuth runs from +X
+    towards +Y and varies fastest. Angles are in radians by default. Each
+    input combination emits one row, including coincident samples at poles.
+    """
+    radius = _grid_axis(radii, "radii")
+    if np.any(radius < 0):
+        raise ValueError("Grid radii must be nonnegative.")
+    latitude = _grid_axis(elevation, "elevation")
+    angle = _grid_axis(azimuth, "azimuth")
+    if degrees:
+        latitude = np.deg2rad(latitude)
+        angle = np.deg2rad(angle)
+    if np.any(np.abs(latitude) > np.pi / 2):
+        raise ValueError("Elevation must be between -90 and 90 degrees.")
+    planar_radius = radius[:, None, None] * np.cos(latitude)[None, :, None]
+    points = np.empty((len(radius), len(latitude), len(angle), 3))
+    points[..., 0] = planar_radius * np.cos(angle)
+    points[..., 1] = planar_radius * np.sin(angle)
+    points[..., 2] = radius[:, None, None] * np.sin(latitude)[None, :, None]
+    points[:, np.abs(latitude) == np.pi / 2, :, :2] = 0.0
+    points = points.reshape(-1, 3)
+    return points if coord_sys is None else coord_sys.to_ref_points(points)
+
+
+def gen_cylinder_pos_grid_inside(
+    num_sensors: GridCounts,
+    radial_lims: GridLimits,
+    axial_lims: GridLimits,
+    azimuth_lims: GridLimits,
+    *,
+    degrees: bool = False,
+    coord_sys: CoordSys | None = None,
+) -> np.ndarray:
+    """Sample cylindrical bounds with counts ordered as radius, axial, azimuth.
+
+    Samples exclude both bounds on each varying axis. Equal limits give a fixed
+    coordinate. A full azimuth interval uses the same interior-spacing rule.
+    """
+    if min(radial_lims) < 0:
+        raise ValueError("Grid radii must be nonnegative.")
+    radii, axial, azimuth = _grid_interior(
+        num_sensors, (radial_lims, axial_lims, azimuth_lims)
+    )
+    return gen_cylinder_pos_grid(
+        radii=radii, axial=axial, azimuth=azimuth, degrees=degrees, coord_sys=coord_sys
+    )
+
+
+def gen_sphere_pos_grid_inside(
+    num_sensors: GridCounts,
+    radial_lims: GridLimits,
+    elevation_lims: GridLimits,
+    azimuth_lims: GridLimits,
+    *,
+    degrees: bool = False,
+    coord_sys: CoordSys | None = None,
+) -> np.ndarray:
+    """Sample spherical bounds with counts ordered as radius, elevation, azimuth.
+
+    Samples exclude both bounds on each varying axis. Equal limits give a fixed
+    coordinate. A full azimuth interval uses the same interior-spacing rule.
+    """
+    if min(radial_lims) < 0:
+        raise ValueError("Grid radii must be nonnegative.")
+    if max(map(abs, elevation_lims)) > (90.0 if degrees else np.pi / 2):
+        raise ValueError("Elevation must be between -90 and 90 degrees.")
+    radii, elevation, azimuth = _grid_interior(
+        num_sensors, (radial_lims, elevation_lims, azimuth_lims)
+    )
+    return gen_sphere_pos_grid(
+        radii=radii,
+        elevation=elevation,
+        azimuth=azimuth,
+        degrees=degrees,
+        coord_sys=coord_sys,
+    )
+
+
+def _grid_axis(samples: ArrayLike, axis_name: str) -> np.ndarray:
+    axis = np.asarray(samples, dtype=np.float64)
+    if axis.ndim != 1 or not axis.size or not np.all(np.isfinite(axis)):
+        raise ValueError(
+            f"Grid {axis_name} must be a nonempty 1D array of finite values."
+        )
+    return axis
+
+
+def _grid_interior(
+    counts: GridCounts, limits: tuple[GridLimits, GridLimits, GridLimits]
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    if len(counts) != 3 or any(
+        not isinstance(count, Integral) or isinstance(count, bool) or count < 1
+        for count in counts
+    ):
+        raise ValueError("Grid counts must contain three positive integers.")
+    for lower, upper in limits:
+        if not np.isfinite(lower) or not np.isfinite(upper) or lower > upper:
+            raise ValueError("Grid limits must be finite and ordered.")
+    first, second, third = (
+        np.linspace(lower, upper, int(count) + 2)[1:-1]
+        for count, (lower, upper) in zip(counts, limits, strict=True)
+    )
+    return first, second, third

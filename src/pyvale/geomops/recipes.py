@@ -18,12 +18,14 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 from pyvale.dataio.simdata import EMeshType, SimData
+from pyvale.geomops.coordinates import CoordSys
 from pyvale.geomops.selection import (
     XYZ,
     CoordGenOpts,
     CoordGrid,
     CoordSelect,
     CoordSource,
+    CylinderGrid,
     EElemBounds,
     ESelectOp,
     MeshOperation,
@@ -36,6 +38,7 @@ from pyvale.geomops.selection import (
     SelectElemNormal,
     SelectNodeBounds,
     SelectNodeIndices,
+    SphereGrid,
     _get_connectivity,
     _validate_points,
 )
@@ -133,7 +136,32 @@ def save_selection_recipe(
                 }
             )
         if isinstance(source, CoordGrid):
-            return _json_value({"kind": "grid", "settings": asdict(source)})
+            return _json_value(
+                {
+                    "kind": "grid",
+                    "settings": {
+                        "counts": source.counts,
+                        "x": source.x,
+                        "y": source.y,
+                        "z": source.z,
+                        "coord_sys": _encode_coord_sys(source.coord_sys),
+                    },
+                }
+            )
+        if isinstance(source, (CylinderGrid, SphereGrid)):
+            settings = {
+                "radii": source.radii,
+                "azimuth": source.azimuth,
+                "degrees": source.degrees,
+                "coord_sys": _encode_coord_sys(source.coord_sys),
+            }
+            if isinstance(source, CylinderGrid):
+                settings["axial"] = source.axial
+                kind = "cylinder_grid"
+            else:
+                settings["elevation"] = source.elevation
+                kind = "sphere_grid"
+            return _json_value({"kind": kind, "settings": settings})
         source_number += 1
         return _json_value(
             {
@@ -256,6 +284,10 @@ def load_selection_recipe(path: Path) -> SelectionRecipe:
                 )
             case "grid":
                 return _decode_grid(data["settings"])
+            case "cylinder_grid" | "sphere_grid":
+                return _decode_curved_grid(
+                    data["settings"], cylindrical=data["kind"] == "cylinder_grid"
+                )
             case "points":
                 return _validate_points(
                     np.load(open_reference(data["coordinates"]), allow_pickle=False)
@@ -418,7 +450,69 @@ def _decode_grid(value: JSONValue) -> CoordGrid:
         x=_interval(settings["x"]),
         y=_interval(settings["y"]),
         z=_interval(settings["z"]),
+        coord_sys=_decode_coord_sys(settings.get("coord_sys")),
     )
+
+
+def _decode_curved_grid(
+    value: JSONValue, *, cylindrical: bool
+) -> CylinderGrid | SphereGrid:
+    settings = _object(value)
+    radii = _number_list(settings["radii"])
+    azimuth = _number_list(settings["azimuth"])
+    degrees = settings["degrees"]
+    if not isinstance(degrees, bool):
+        raise ValueError("The grid degrees flag must be Boolean.")
+    coord_sys = _decode_coord_sys(settings["coord_sys"])
+    if cylindrical:
+        return CylinderGrid(
+            radii=radii,
+            axial=_number_list(settings["axial"]),
+            azimuth=azimuth,
+            degrees=degrees,
+            coord_sys=coord_sys,
+        )
+    return SphereGrid(
+        radii=radii,
+        elevation=_number_list(settings["elevation"]),
+        azimuth=azimuth,
+        degrees=degrees,
+        coord_sys=coord_sys,
+    )
+
+
+def _encode_coord_sys(coord_sys: CoordSys | None) -> JSONValue:
+    if coord_sys is None:
+        return None
+    return _json_value(
+        {
+            "origin": coord_sys.origin,
+            "quaternion_xyzw": coord_sys.rotation_to_ref.as_quat(),
+        }
+    )
+
+
+def _decode_coord_sys(value: JSONValue) -> CoordSys | None:
+    if value is None:
+        return None
+    frame = _object(value)
+    origin = _number_list(frame["origin"])
+    quaternion = _number_list(frame["quaternion_xyzw"])
+    if len(origin) != 3 or len(quaternion) != 4:
+        raise ValueError("A coordinate frame requires an XYZ origin and a quaternion.")
+    if not np.isclose(np.linalg.norm(quaternion), 1.0, rtol=0, atol=1e-12):
+        raise ValueError("A coordinate frame quaternion must have unit norm.")
+    return CoordSys(
+        origin=(origin[0], origin[1], origin[2]),
+        # Preserve the stored rotation bits so inclusive bounds replay exactly.
+        rotation_to_ref=Rotation(np.asarray(quaternion), normalize=False),
+    )
+
+
+def _number_list(value: JSONValue) -> list[float]:
+    if not isinstance(value, list) or not value:
+        raise ValueError("Expected a nonempty array of numbers.")
+    return [_number(item) for item in value]
 
 
 def _decode_operations(value: JSONValue) -> tuple[RecipeOperation, ...]:

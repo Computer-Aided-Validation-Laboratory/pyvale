@@ -41,8 +41,9 @@ def test_experiment_archive_saves_nominal_positions_and_requested_truth(
     simulator = sens.ExperimentSimulator(
         {"sim": simulation},
         {"temp": sensor},
-        sens.ExpSimOpts(workers=workers, para=parallel_mode),
-        sens.ExpSimSaveKeys(truth="truth", pert_sens_times=None),
+        workers=workers,
+        parallel_mode=parallel_mode,
+        exp_save_keys=sens.ExpSimSaveKeys(truth="truth", pert_sens_times=None),
     )
     exp_data = simulator.run_experiments(num_exp_per_sim=2)
     archive_path = tmp_path / "sensor_export.npz"
@@ -99,8 +100,9 @@ def test_experiment_values_and_axes_for_multiple_scenarios_and_arrays(
         simulator = sens.ExperimentSimulator(
             simulations,
             arrays,
-            sens.ExpSimOpts(workers=workers, para=parallel_mode),
-            sens.ExpSimSaveKeys(
+            workers=workers,
+            parallel_mode=parallel_mode,
+            exp_save_keys=sens.ExpSimSaveKeys(
                 truth="truth", pert_sens_times=None, pert_sens_pos=None
             ),
         )
@@ -181,25 +183,32 @@ def test_seeded_experiment_streams_match_every_execution_strategy() -> None:
             sens.ErrRandGen(sens.GenNormal(seed=10)),
         ]
     )
-    base = sens.ExpSimOpts(seed=23)
     keys = sens.ExpSimSaveKeys(truth="truth", pert_sens_times=None)
     simulations = {"first": simulation, "second": simulation}
     arrays: dict[str, sens.ISensorArray] = {"a": noisy, "quiet": quiet, "b": noisy}
 
-    def run(options: sens.ExpSimOpts) -> dict[tuple[str, ...], np.ndarray]:
-        simulator = sens.ExperimentSimulator(simulations, arrays, options, keys)
+    def run(
+        workers: int | None = None,
+        parallel_mode: sens.EExpSimPara = sens.EExpSimPara.ALL,
+        *,
+        seed: int | None = 23,
+    ) -> dict[tuple[str, ...], np.ndarray]:
+        simulator = sens.ExperimentSimulator(
+            simulations, arrays, workers=workers, parallel_mode=parallel_mode,
+            seed=seed, exp_save_keys=keys,
+        )
         return simulator.run_experiments(num_exp_per_sim=3)
 
-    serial = run(base)
+    serial = run()
     test_modes = (
-        base,
-        replace(base, workers=1, para=sens.EExpSimPara.ALL),
-        replace(base, workers=2, para=sens.EExpSimPara.ALL),
-        replace(base, workers=1, para=sens.EExpSimPara.SPLIT),
-        replace(base, workers=3, para=sens.EExpSimPara.SPLIT),
+        (None, sens.EExpSimPara.ALL),
+        (1, sens.EExpSimPara.ALL),
+        (2, sens.EExpSimPara.ALL),
+        (1, sens.EExpSimPara.SPLIT),
+        (3, sens.EExpSimPara.SPLIT),
     )
-    for options in test_modes:
-        result = run(options)
+    for workers, parallel_mode in test_modes:
+        result = run(workers, parallel_mode)
         assert list(result) == list(serial)
         for key in serial:
             np.testing.assert_array_equal(result[key], serial[key])
@@ -212,13 +221,12 @@ def test_seeded_experiment_streams_match_every_execution_strategy() -> None:
     assert not np.array_equal(first[0], first[1])
     assert not np.array_equal(first, serial["second", "a", random])
     assert not np.array_equal(first, serial["first", "b", random])
-    assert not np.array_equal(first, run(replace(base, seed=24))["first", "a", random])
+    assert not np.array_equal(first, run(seed=24)["first", "a", random])
     assert not np.array_equal(
-        run(sens.ExpSimOpts())["first", "a", random],
-        run(sens.ExpSimOpts())["first", "a", random],
+        run(seed=None)["first", "a", random],
+        run(seed=None)["first", "a", random],
     )
     np.testing.assert_array_equal(serial["first", "quiet", random], 0.0)
-    assert base.seed == 23 and base.workers is None
 
 
 def test_individual_error_sources_receive_different_child_streams() -> None:
@@ -248,9 +256,8 @@ def test_split_results_survive_reverse_worker_completion(
     data = sens.SensorData(positions=np.array([[1.0, 1.0, 0.0]]))
     array = pointsensscalar.sens_array_noerrs(simulation, data, geom.EDim.TWOD)
     array.set_error_chain([sens.ErrRandGen(sens.GenNormal())])
-    options = sens.ExpSimOpts(seed=42)
     sequential = sens.ExperimentSimulator(
-        {"sim": simulation}, {"array": array}, options
+        {"sim": simulation}, {"array": array}, seed=42
     )
     expected = sequential.run_experiments(num_exp_per_sim=3)
 
@@ -270,9 +277,65 @@ def test_split_results_survive_reverse_worker_completion(
     split = sens.ExperimentSimulator(
         {"sim": simulation},
         {"array": array},
-        replace(options, workers=1, para=sens.EExpSimPara.SPLIT),
+        workers=1,
+        parallel_mode=sens.EExpSimPara.SPLIT,
+        seed=42,
     )
     actual = split.run_experiments(num_exp_per_sim=3)
     assert list(actual) == list(expected)
     for key in expected:
         np.testing.assert_array_equal(actual[key], expected[key])
+
+
+def test_named_layouts_match_serial_parallel_and_saved_archives(tmp_path: Path) -> None:
+    simulation = pointsensscalar.simdata_2d_analytic()
+    assert simulation.time is not None
+    positions = np.array([[1.0, 1.0, 0.0], [2.0, 2.0, 0.0]])
+    original = sens.SensorData(positions=positions)
+    template = pointsensscalar.sens_array_noerrs(simulation, original, geom.EDim.TWOD)
+    template.set_error_chain([sens.ErrRandGen(sens.GenNormal())])
+    arrays = {"unused": template, "point": template}
+    simulations = {"base": simulation, "other": simulation}
+    layouts = {
+        "single": {
+            "point": replace(
+                original, positions=positions[:1], sample_times=simulation.time[:1]
+            )
+        },
+        "pair": {
+            "point": replace(original, sample_times=simulation.time[:2])
+        },
+        "empty": {},
+    }
+    serial = sens.ExperimentSimulator(simulations, arrays, seed=42)
+    parallel = sens.ExperimentSimulator(simulations, arrays, workers=3, seed=42)
+    expected = serial.run_layouts(layouts, num_exp_per_sim=5)
+    actual = parallel.run_layouts(layouts, num_exp_per_sim=5)
+    reordered = parallel.run_layouts(
+        dict(reversed(list(layouts.items()))), num_exp_per_sim=5
+    )
+
+    assert list(expected) == list(actual) == list(layouts)
+    assert actual["empty"] == {}
+    assert actual["single"]["base", "point", "meas"].shape == (5, 1, 1, 1)
+    assert actual["pair"]["base", "point", "meas"].shape == (5, 2, 1, 2)
+    assert not np.array_equal(
+        actual["single"]["base", "point", "rand_errs"][:, 0, 0, 0],
+        actual["pair"]["base", "point", "rand_errs"][:, 0, 0, 0],
+    )
+    for name, histories in expected.items():
+        assert list(histories) == list(actual[name])
+        archive = tmp_path / f"{name}.npz"
+        sens.save_exp_sim_data(archive, actual[name])
+        loaded = sens.load_exp_sim_data(archive)
+        for key, values in histories.items():
+            assert key[1] == "point"
+            np.testing.assert_array_equal(actual[name][key], values)
+            np.testing.assert_array_equal(reordered[name][key], values)
+            np.testing.assert_array_equal(loaded[key], values)
+    unchanged = template.get_sensor_data()
+    np.testing.assert_array_equal(unchanged.positions, positions)
+    assert unchanged.sample_times is None
+
+    with pytest.raises(ValueError, match="unknown arrays"):
+        serial.run_layouts({"bad": {"missing": original}}, num_exp_per_sim=1)

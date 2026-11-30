@@ -9,7 +9,7 @@
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum, auto
-from itertools import chain, combinations, product
+from itertools import chain, combinations, islice, product
 from math import comb, prod
 from random import Random
 
@@ -109,7 +109,7 @@ class _ScoredLayout:
     term_values: tuple[OptTermValue, ...] = ()
 
 
-ScoreLayout = Callable[[Layout], _ScoredLayout | None]
+ScoreLayouts = Callable[[Iterable[Layout]], Iterable[_ScoredLayout | None]]
 _StepObserver = Callable[[int, _ScoredLayout | None], None]
 
 
@@ -122,12 +122,11 @@ class _SearchResult:
 
 
 def _select_best_layout(
-    layouts: Iterable[Layout], score_layout: ScoreLayout
+    candidates: Iterable[_ScoredLayout | None]
 ) -> _ScoredLayout | None:
     best: _ScoredLayout | None = None
 
-    for layout in layouts:
-        candidate = score_layout(layout)
+    for candidate in candidates:
         if candidate is not None and (best is None or candidate.objective < best.objective):
             best = candidate
     return best
@@ -138,7 +137,7 @@ def _search_forward(
     *,
     num_sites: int,
     inventory: int,
-    score_layout: ScoreLayout,
+    score_layouts: ScoreLayouts,
     start: _ScoredLayout | None = None,
     observe: _StepObserver | None = None,
 ) -> _SearchResult:
@@ -164,7 +163,7 @@ def _search_forward(
             for site in range(num_sites)
             if site not in current_sites
         )
-        selected = _select_best_layout(moves, score_layout)
+        selected = _select_best_layout(score_layouts(moves))
         if observe is not None:
             observe(iteration, selected)
 
@@ -264,11 +263,11 @@ def _search_backward(
     optimiser: OptGreedyBackward,
     *,
     initial_sites: Layout,
-    score_layout: ScoreLayout,
+    score_layouts: ScoreLayouts,
     observe: _StepObserver | None = None,
 ) -> _SearchResult:
     current_sites = initial_sites
-    best = _select_best_layout((current_sites,), score_layout)
+    best = _select_best_layout(score_layouts((current_sites,)))
     if observe is not None:
         observe(0, best)
     if len(current_sites) == optimiser.num_sensors:
@@ -282,7 +281,7 @@ def _search_backward(
             current_sites[:index] + current_sites[index + 1 :]
             for index in range(len(current_sites))
         )
-        selected = _select_best_layout(moves, score_layout)
+        selected = _select_best_layout(score_layouts(moves))
         if observe is not None:
             observe(iteration, selected)
 
@@ -298,11 +297,11 @@ def _search_exchange(
     *,
     initial_sites: Layout,
     num_sites: int,
-    score_layout: ScoreLayout,
+    score_layouts: ScoreLayouts,
     observe: _StepObserver | None = None,
 ) -> _SearchResult:
     current_sites = initial_sites
-    best = _select_best_layout((current_sites,), score_layout)
+    best = _select_best_layout(score_layouts((current_sites,)))
     if observe is not None:
         observe(0, best)
 
@@ -313,7 +312,7 @@ def _search_exchange(
             if site not in current_sites
             for index in range(len(current_sites))
         )
-        selected = _select_best_layout(moves, score_layout)
+        selected = _select_best_layout(score_layouts(moves))
 
         if observe is not None:
             accepted = selected
@@ -341,7 +340,7 @@ def _search_exhaustive(
     *,
     num_sites: int,
     inventory: int,
-    score_layout: ScoreLayout,
+    score_layouts: ScoreLayouts,
     variants: Sequence[range],
     observe: _StepObserver | None = None,
 ) -> _SearchResult:
@@ -365,13 +364,12 @@ def _search_exhaustive(
     oriented_layouts = (
         layout for sites in layouts for layout in product(*(variants[site] for site in sites))
     )
-    for layout in oriented_layouts:
-        if optimiser.max_iterations == num_iterations:
-            stop_condition = EOptStopCond.ITERATION_LIMIT
-            break
+    if optimiser.max_iterations is not None:
+        limited = islice(oriented_layouts, optimiser.max_iterations)
+    else:
+        limited = oriented_layouts
+    for candidate in score_layouts(limited):
         num_iterations += 1
-
-        candidate = score_layout(layout)
         if candidate is None:
             if observe is not None:
                 observe(num_iterations, None)
@@ -387,12 +385,17 @@ def _search_exhaustive(
             and (
                 qualifying is None
                 or (
-                    len(layout) == len(qualifying.sites)
+                    len(candidate.sites) == len(qualifying.sites)
                     and score < qualifying.objective
                 )
             )
         ):
             qualifying = candidate
 
+    if (
+        optimiser.max_iterations is not None
+        and next(oriented_layouts, None) is not None
+    ):
+        stop_condition = EOptStopCond.ITERATION_LIMIT
     success = best is not None if target is None else qualifying is not None
     return _SearchResult(qualifying or best, stop_condition, num_iterations, success)

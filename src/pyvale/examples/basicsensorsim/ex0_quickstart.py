@@ -86,8 +86,7 @@ sens_array.set_error_chain(err_chain)
 sims: dict[str,io.SimData] = {"sim_nominal":sim_data,}
 sensors: dict[str,sens.ISensorArray] = {"temp_sens":sens_array,}
 
-exp_sim_opts = sens.ExpSimOpts(workers=4,para=sens.EExpSimPara.ALL)
-exp_sim = sens.ExperimentSimulator(sims,sensors,exp_sim_opts)
+exp_sim = sens.ExperimentSimulator(sims, sensors, workers=4)
 
 exp_data: dict[tuple[str,...],np.ndarray] = (
     exp_sim.run_experiments(num_exp_per_sim=100)
