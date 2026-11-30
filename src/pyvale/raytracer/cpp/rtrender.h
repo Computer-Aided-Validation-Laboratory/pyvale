@@ -295,10 +295,11 @@ namespace renderer{
      */
     void set_max_code_range(const BitDepth bit_depth);
 
-    /// @brief Picks the rendering function based on the grayscale setting, bit-depth, and output format.
+    /// @brief Picks the rendering function based on the grayscale setting, bit-depth, output format and camera model.
     void set_rendering_function(const bool grayscale,
         const BitDepth bit_depth,
-        const OutputFormat output_format);
+        const OutputFormat output_format,
+        const CameraType camera_type);
 }
 
 // ================================================================================

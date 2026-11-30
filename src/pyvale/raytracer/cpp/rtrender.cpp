@@ -273,33 +273,50 @@ namespace renderer{
         }
     }
 
-    // TO DO: 
-    // Either split this into set_rendering_function _pinhole + _thin_lens
-    // or add switches inside of this
-    // (thin lens is fully implemented, just not currently used for tests and we don't have an explicit switch in the Python API for that either)
+    // Selects the rendering function for the requested output format and camera model.
+    // The camera model is set per camera so one scene can mix pinhole and thin-lens cameras.
     void set_rendering_function(const bool grayscale,
         const BitDepth bit_depth,
-        const OutputFormat output_format){
+        const OutputFormat output_format,
+        const CameraType camera_type){
+
+        const bool is_16_bit = output_format == OutputFormat::TIFF_16BIT;
+        const bool is_thin_lens = camera_type == CameraType::THIN_LENS;
 
         if (grayscale){
-            if (output_format == OutputFormat::TIFF_16BIT){
+            if (is_thin_lens){
+                if (is_16_bit){
+                    render_image = &render_img<RenderColor::GRAYSCALE, BufferType::UINT_16, CameraType::THIN_LENS>;
+                } else {
+                    render_image = &render_img<RenderColor::GRAYSCALE, BufferType::UINT_8, CameraType::THIN_LENS>;
+                }
+            } else {
+                if (is_16_bit){
                     render_image = &render_img<RenderColor::GRAYSCALE, BufferType::UINT_16, CameraType::PINHOLE>;
-                    set_max_code_range(bit_depth); 
-                
                 } else {
                     render_image = &render_img<RenderColor::GRAYSCALE, BufferType::UINT_8, CameraType::PINHOLE>;
                 }
+            }
         }
         else { // Color
-            // The only case when we need 16-bit is TIFF 16
-                if (output_format == OutputFormat::TIFF_16BIT){
-                    render_image = &render_img<RenderColor::COLOR, BufferType::UINT_16,CameraType::PINHOLE>;
-                    set_max_code_range(bit_depth); // Needed for setting our desired bit depth; else don't bother
+            if (is_thin_lens){
+                if (is_16_bit){
+                    render_image = &render_img<RenderColor::COLOR, BufferType::UINT_16, CameraType::THIN_LENS>;
+                } else {
+                    render_image = &render_img<RenderColor::COLOR, BufferType::UINT_8, CameraType::THIN_LENS>;
+                }
+            } else {
+                if (is_16_bit){
+                    render_image = &render_img<RenderColor::COLOR, BufferType::UINT_16, CameraType::PINHOLE>;
                 } else {
                     render_image = &render_img<RenderColor::COLOR, BufferType::UINT_8, CameraType::PINHOLE>;
                 }
+            }
         }
-    
+
+        if (is_16_bit){
+            set_max_code_range(bit_depth); // Needed for setting our desired bit depth; else don't bother
+        }
     }
 
 }

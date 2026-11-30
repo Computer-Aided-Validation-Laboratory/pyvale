@@ -85,8 +85,6 @@ void render_scene(const int image_height,
     // Set the output format
     outputwriter::set_depth(BitDepth(bit_depth));
     outputwriter::set(OutputFormat(output_format), ChannelCount(channel_count));
-    // Set the rendering function
-    renderer::set_rendering_function(grayscale_flag, BitDepth(bit_depth), OutputFormat(output_format));
     // Set the maximum depth for the secondary rays
     // Value checks done in Python, so no need to do it here
     renderer::set_depth(max_depth);
@@ -121,6 +119,11 @@ void render_scene(const int image_height,
             EiVector3d pixel_00_center = pixel_00_centers[camera_idx];
             Eigen::Matrix<double, 2, 3, Eigen::StorageOptions::RowMajor> matrix_pixel_spacing = matrix_pixel_spacings[camera_idx];
             Eigen::Matrix<double, 2, 3, Eigen::StorageOptions::RowMajor> matrix_defocus_disc = matrix_defocus_discs[camera_idx];
+            const CameraType camera_type =
+                matrix_defocus_disc.squaredNorm() > 0.0
+                    ? CameraType::THIN_LENS
+                    : CameraType::PINHOLE;
+            renderer::set_rendering_function(grayscale_flag, BitDepth(bit_depth), OutputFormat(output_format), camera_type);
             filename = "rtimage_" + std::to_string(timestep) + "_cam" + std::to_string(camera_idx); // Output images in format rtimage_1_cam1 etc.
             output_filepath = output_directory; // Overwrite it here so we can have a "fresh" base for each image
             output_filepath.append(filename);
