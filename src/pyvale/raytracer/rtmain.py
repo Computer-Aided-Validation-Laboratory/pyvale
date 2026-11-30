@@ -71,12 +71,12 @@ def set_depths(scene: Scene, max_depth: int | None, min_refractive_depth: int | 
     Raises:
     -------
     ValueError:
-        If the depth is less than 1 or greater than 2147483647 or the maximum depth is greater than the minimum refractive depth.
+        If the depth is less than 1 or greater than 2147483647 or the maximum depth is less than the minimum refractive depth.
 
     """
     dielectric_count = scene.materials.count(MaterialType.REFRACTIVE.as_int)
     solid_count = scene.mesh_object_types.count(MeshType.SOLID) # Solids can have thick walls, so they will need more bounces
-    if max_depth is not None and min_refr_depth_base is not None: # Check user-defined values
+    if max_depth is not None and min_refractive_depth is not None: # Check user-defined values
         # Max depth
         if max_depth < 1 or min_refractive_depth < 0:
             raise ValueError("Maximum depth cannot be less than 1.")
@@ -128,7 +128,7 @@ def set_depths(scene: Scene, max_depth: int | None, min_refractive_depth: int | 
             
     # Checking this here also to make sure the automatic assigning didn't do anything incorrect
     if max_depth < min_refractive_depth:
-        raise ValueError("Maximum depth cannot be greater than the minimum refractive depth.")
+        raise ValueError("Maximum depth cannot be less than the minimum refractive depth.")
     
     return max_depth, min_refractive_depth
 
@@ -225,8 +225,8 @@ def render_scene(image_height: int,
         if SurfType.TEXTURE in scene.surface_types:
             print("Texture sampler not selected. Using nearest neighbour.")
 
-    # 5. # Append the scene RI at the end of the refractive indices list to pass fewer arguments to the renderer, while keeping indexing for the meshes consistent
-    scene.refractive_indices.append(scene.scene_ri) 
+    # 5. Build the refractive index list with the scene RI at the end so the renderer needs fewer arguments while mesh indexing stays consistent
+    refractive_indices = [*scene.refractive_indices, scene.scene_ri]
 
     # 6. Shading type
     if shading_type == None:
@@ -293,7 +293,7 @@ def render_scene(image_height: int,
                      scene.textures,
                      scene.surface_types,
                      scene.materials,
-                     scene.refractive_indices,
+                     refractive_indices,
                      scene.mesh_priorities,
                      scene.mesh_object_types,
                      scene.mesh_thickness,
