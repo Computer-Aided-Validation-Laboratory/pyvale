@@ -96,7 +96,14 @@ FORMAT_FILE_BITS_PER_CHANNEL: dict[OutputFormat, int] = {
     OutputFormat.IMG_TIFF_16BIT: 16,
     OutputFormat.IMG_BMP_8BIT: 8,
     OutputFormat.IMG_BMP_24BIT: 8}
- 
+
+FORMAT_FILE_EXTENSIONS: dict[OutputFormat, str] = {
+    OutputFormat.IMG_PPM: ".ppm",
+    OutputFormat.IMG_TIFF_8BIT: ".tiff",
+    OutputFormat.IMG_TIFF_16BIT: ".tiff",
+    OutputFormat.IMG_BMP_8BIT: ".bmp",
+    OutputFormat.IMG_BMP_24BIT: ".bmp"}
+
  # Frozen = immutable => No need to fiddle with setattr later
 @dataclass(slots=True, frozen=True)
 class ImageFormat:
@@ -130,7 +137,7 @@ class ImageFormat:
     output_format: OutputFormat = OutputFormat.IMG_BMP_8BIT
     bit_depth: BitDepth = BitDepth.BIT_8
     channel_count: ChannelCount = ChannelCount.MONO
-    grayscale: bool = False
+    grayscale: bool = True
 
     def __post_init__(self) -> None:
         # Check allowed bit depth vs. what is set
@@ -158,6 +165,9 @@ class ImageFormat:
     # Mini functions that display the information about the format so it is clear as day
     def file_bits_per_channel(self) -> int:
         return FORMAT_FILE_BITS_PER_CHANNEL[self.output_format]
+
+    def file_extension(self) -> str:
+        return FORMAT_FILE_EXTENSIONS[self.output_format]
 
     def is_grayscale(self) -> bool:
         return self.channel_count == ChannelCount.MONO
