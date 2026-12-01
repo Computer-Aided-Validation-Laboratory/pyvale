@@ -3,7 +3,7 @@ from pathlib import Path
 from dataclasses import dataclass, field
 from enum import StrEnum
 
-from pyvale.raytracer.rtoutputformat import *
+from pyvale.feebee.rtoutputformat import *
 
 # ================================================================================
 # GLOBAL UTILITIES AND SETTINGS

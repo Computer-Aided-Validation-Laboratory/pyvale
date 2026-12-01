@@ -21,13 +21,13 @@ from pyvale.render import (
     FeebeeConfig,
     FeebeeMaterial,
 )
-from pyvale.raytracer.rtmesh import *
-from pyvale.raytracer.rtmeshvisuals import *
-from pyvale.raytracer.rtcamera import *
-from pyvale.raytracer.rtscene import *
-from pyvale.raytracer.rtpresets import *
-from pyvale.raytracer.rtmain import *
-from pyvale.raytracer.rtoutputformat import *
+from pyvale.feebee.rtmesh import *
+from pyvale.feebee.rtmeshvisuals import *
+from pyvale.feebee.rtcamera import *
+from pyvale.feebee.rtscene import *
+from pyvale.feebee.rtpresets import *
+from pyvale.feebee.rtmain import *
+from pyvale.feebee.rtoutputformat import *
 
 base_output_dir = f"app3_exp/"
 OUTPUT_DIR_PATH = test_dir(BASE_TEST_DIR, base_output_dir)

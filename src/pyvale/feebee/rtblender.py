@@ -9,7 +9,7 @@ import numpy as np
 import bpy
 import vedo
 
-from pyvale.raytracer.rtmesh import RTMesh, pyvista_faces_to_connectivity
+from pyvale.feebee.rtmesh import RTMesh, pyvista_faces_to_connectivity
 
 # Enum for different UV unwrapping algorithms available in Blender
 class UnwrapAlgo(StrEnum):

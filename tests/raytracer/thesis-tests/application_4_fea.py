@@ -51,20 +51,20 @@ from pyvale.render import (
     EFeebeeTextureSampler,
     FeebeeConfig,
 )
-from pyvale.raytracer.rtmesh import *
-from pyvale.raytracer.rtcamera import *
-from pyvale.raytracer.rtscene import *
-from pyvale.raytracer.rtpresets import *
-from pyvale.raytracer.rtmain import *
-from pyvale.raytracer.rtoutputformat import *
-from pyvale.raytracer.rtmeshvisuals import SeamSelector, SceneVisualiser
+from pyvale.feebee.rtmesh import *
+from pyvale.feebee.rtcamera import *
+from pyvale.feebee.rtscene import *
+from pyvale.feebee.rtpresets import *
+from pyvale.feebee.rtmain import *
+from pyvale.feebee.rtoutputformat import *
+from pyvale.feebee.rtmeshvisuals import SeamSelector, SceneVisualiser
 
 
 # ================================================================================
 # Data path helpers
 # ================================================================================
 # These mirror the helpers in convergence_common. They are repeated here so that
-# this application script only depends on global_utils and pyvale.raytracer.
+# this application script only depends on global_utils and pyvale.feebee.
 
 def get_tank_path(tank_access: str, element: Element) -> Path:
     return full_path(tank_access + "/tank_surface_" + element.label + ".vtk")

@@ -4,12 +4,12 @@ import cv2
 
 from global_utils import *
 from pyvale.render import FeebeeConfig
-from pyvale.raytracer.rtmesh import *
-from pyvale.raytracer.rtmeshvisuals import *
-from pyvale.raytracer.rtcamera import *
-from pyvale.raytracer.rtscene import *
-from pyvale.raytracer.rtmain import *
-from pyvale.raytracer.rtoutputformat import *
+from pyvale.feebee.rtmesh import *
+from pyvale.feebee.rtmeshvisuals import *
+from pyvale.feebee.rtcamera import *
+from pyvale.feebee.rtscene import *
+from pyvale.feebee.rtmain import *
+from pyvale.feebee.rtoutputformat import *
 
 # thesis-data -> visibility -> rabbit_elem
 def get_rabbit_path(rabbit_access: str, element: Element):

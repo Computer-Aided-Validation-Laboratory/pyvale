@@ -8,7 +8,7 @@
 Rendering linear and higher-order element types (SimData and VTK)
 -----------------------------------------------------------------
 
-This example demonstrates how ``pyvale.raytracer`` handles all supported
+This example demonstrates how ``pyvale.feebee`` handles all supported
 surface element types in a single scene:
 
 * ``TET4``  -> ``TRI3``  (linear triangles, from Exodus ``SimData``)
@@ -27,23 +27,23 @@ from scipy.spatial.transform import Rotation
 import pyvale.data as dataset
 from pyvale.data import EElemTest
 from pyvale.render import EFeebeeMaterialType, EFeebeeShading, FeebeeConfig
-from pyvale.raytracer.rtcamera import Camera
-from pyvale.raytracer.rtmain import render_scene
-from pyvale.raytracer.rtmesh import (
+from pyvale.feebee.rtcamera import Camera
+from pyvale.feebee.rtmain import render_scene
+from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
     SurfType,
     any_mesh_to_rtmesh,
     simdata_to_rtmesh,
 )
-from pyvale.raytracer.rtoutputformat import (
+from pyvale.feebee.rtoutputformat import (
     BitDepth,
     ChannelCount,
     ImageFormat,
     OutputFormat,
     RenderType,
 )
-from pyvale.raytracer.rtscene import Scene
+from pyvale.feebee.rtscene import Scene
 
 # %%
 # Output directory and camera setup

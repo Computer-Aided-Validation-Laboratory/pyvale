@@ -14,13 +14,13 @@ from pyvale.render import (
     EFeebeeTextureSampler,
     FeebeeConfig,
 )
-from pyvale.raytracer.rtmesh import *
-from pyvale.raytracer.rtmeshvisuals import *
-from pyvale.raytracer.rtcamera import *
-from pyvale.raytracer.rtscene import *
-from pyvale.raytracer.rtpresets import *
-from pyvale.raytracer.rtmain import *
-from pyvale.raytracer.rtoutputformat import *
+from pyvale.feebee.rtmesh import *
+from pyvale.feebee.rtmeshvisuals import *
+from pyvale.feebee.rtcamera import *
+from pyvale.feebee.rtscene import *
+from pyvale.feebee.rtpresets import *
+from pyvale.feebee.rtmain import *
+from pyvale.feebee.rtoutputformat import *
 
 # VERSION WITHOUT BLENDER - SHOULD RUN ON LINUX 
 # Make sure you have pre-processed UVs for the meshes (in the same folder as the meshes; so thesis-data/mesh-name)

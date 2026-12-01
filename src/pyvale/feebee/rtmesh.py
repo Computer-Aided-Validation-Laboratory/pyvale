@@ -30,8 +30,8 @@ from pyvale.sensorsim.fieldconverter import (
     extract_surf_mesh,
     simdata_to_pyvista_interp,
 )
-from pyvale.raytracer.rtcamera import Camera
-from pyvale.raytracer.rtuvalign import get_transformed_uvs, UVAlignmentInteractor
+from pyvale.feebee.rtcamera import Camera
+from pyvale.feebee.rtuvalign import get_transformed_uvs, UVAlignmentInteractor
 from pyvale.render.feebee import (
     EFeebeeMaterialType,
     FeebeeColourShader,

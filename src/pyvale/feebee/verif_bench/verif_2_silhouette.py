@@ -4,12 +4,12 @@ import numpy as np
 from pathlib import Path
 
 from pyvale.render import EFeebeeMaterialType, FeebeeConfig
-from pyvale.raytracer.rtblender import *
-from pyvale.raytracer.rtcamera import Camera
-from pyvale.raytracer.rtscene import *
-from pyvale.raytracer.rtmain import render_scene
-from pyvale.raytracer.rtmesh import *
-from pyvale.raytracer.rtpresets import *
+from pyvale.feebee.rtblender import *
+from pyvale.feebee.rtcamera import Camera
+from pyvale.feebee.rtscene import *
+from pyvale.feebee.rtmain import render_scene
+from pyvale.feebee.rtmesh import *
+from pyvale.feebee.rtpresets import *
 
 import verifconstants
 

@@ -12,8 +12,8 @@ import pandas as pd
 from pathlib import Path
 from scipy.spatial.transform import Rotation
 
-from pyvale.raytracer.rtcamera import Camera
-from pyvale.raytracer.rtmesh import RTMesh
+from pyvale.feebee.rtcamera import Camera
+from pyvale.feebee.rtmesh import RTMesh
 
 # ================================================================================
 # SCENE VISUALISER

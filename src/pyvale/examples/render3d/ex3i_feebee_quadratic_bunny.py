@@ -37,24 +37,24 @@ from pyvale.render import (
     image_grayscale,
     image_load,
 )
-from pyvale.raytracer.rtblender import BlenderUnwrapper
-from pyvale.raytracer.rtcamera import Camera
-from pyvale.raytracer.rtmain import render_scene
-from pyvale.raytracer.rtmesh import (
+from pyvale.feebee.rtblender import BlenderUnwrapper
+from pyvale.feebee.rtcamera import Camera
+from pyvale.feebee.rtmain import render_scene
+from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
     SurfType,
     any_mesh_to_rtmesh,
 )
-from pyvale.raytracer.rtoutputformat import (
+from pyvale.feebee.rtoutputformat import (
     BitDepth,
     ChannelCount,
     ImageFormat,
     OutputFormat,
     RenderType,
 )
-from pyvale.raytracer.rtpresets import MaterialPresets
-from pyvale.raytracer.rtscene import Scene
+from pyvale.feebee.rtpresets import MaterialPresets
+from pyvale.feebee.rtscene import Scene
 
 # %%
 # Gmsh mesh from pyvale.data, output directories and surface extraction

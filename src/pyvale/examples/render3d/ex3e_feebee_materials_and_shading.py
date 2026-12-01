@@ -9,7 +9,7 @@ Materials, presets, and shading modes
 -------------------------------------
 
 This example showcases the four surface material models supported by
-``pyvale.raytracer`` alongside ``MaterialPresets`` and custom ``Material``
+``pyvale.feebee`` alongside ``MaterialPresets`` and custom ``Material``
 definitions:
 
 * ``EFeebeeMaterialType.DIFFUSE``    — Lambertian diffuse scattering (floor + backdrop)
@@ -36,9 +36,9 @@ from pyvale.render import (
     FeebeeConfig,
     FeebeeMaterial,
 )
-from pyvale.raytracer.rtcamera import Camera
-from pyvale.raytracer.rtmain import render_scene
-from pyvale.raytracer.rtmesh import (
+from pyvale.feebee.rtcamera import Camera
+from pyvale.feebee.rtmain import render_scene
+from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
     SurfType,
@@ -46,15 +46,15 @@ from pyvale.raytracer.rtmesh import (
     simdata_to_rtmesh,
     snap_to,
 )
-from pyvale.raytracer.rtoutputformat import (
+from pyvale.feebee.rtoutputformat import (
     BitDepth,
     ChannelCount,
     ImageFormat,
     OutputFormat,
     RenderType,
 )
-from pyvale.raytracer.rtpresets import MaterialPresets
-from pyvale.raytracer.rtscene import Scene
+from pyvale.feebee.rtpresets import MaterialPresets
+from pyvale.feebee.rtscene import Scene
 
 # %%
 # Output directory, scene, and camera setup

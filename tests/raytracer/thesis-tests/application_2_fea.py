@@ -21,13 +21,13 @@ from pyvale.render import (
     EFeebeeTextureSampler,
     FeebeeConfig,
 )
-from pyvale.raytracer.rtmesh import *
-from pyvale.raytracer.rtmeshvisuals import *
-from pyvale.raytracer.rtcamera import *
-from pyvale.raytracer.rtscene import *
-from pyvale.raytracer.rtpresets import *
-from pyvale.raytracer.rtmain import *
-from pyvale.raytracer.rtoutputformat import *
+from pyvale.feebee.rtmesh import *
+from pyvale.feebee.rtmeshvisuals import *
+from pyvale.feebee.rtcamera import *
+from pyvale.feebee.rtscene import *
+from pyvale.feebee.rtpresets import *
+from pyvale.feebee.rtmain import *
+from pyvale.feebee.rtoutputformat import *
 # No Blender imports => Should work on Linux
  
 
@@ -357,7 +357,7 @@ def plate_test(test_case: TestCaseApp, aa_subsamples: int = 1, render: bool = Fa
         
     if plot:
         # Plot FEA data
-        from pyvale.raytracer.rtmesh import _read_nodal_displacements
+        from pyvale.feebee.rtmesh import _read_nodal_displacements
         displacement = _read_nodal_displacements(
             simdata_path / "field_disp_x.csv",
             simdata_path / "field_disp_y.csv",

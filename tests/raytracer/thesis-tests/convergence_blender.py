@@ -30,17 +30,17 @@ import numpy as np
 import timeit
 
 from pyvale.render import EFeebeeMaterialType, EFeebeeShading, FeebeeMaterial
-from pyvale.raytracer.rtblender import BlenderUnwrapper
-from pyvale.raytracer.rtmesh import RTMesh, pyvista_faces_to_connectivity
+from pyvale.feebee.rtblender import BlenderUnwrapper
+from pyvale.feebee.rtmesh import RTMesh, pyvista_faces_to_connectivity
 
-from pyvale.raytracer.rtmesh import *
-from pyvale.raytracer.rtmeshvisuals import *
-from pyvale.raytracer.rtblender import *
-from pyvale.raytracer.rtcamera import *
-from pyvale.raytracer.rtscene import *
-from pyvale.raytracer.rtpresets import *
-from pyvale.raytracer.rtmain import *
-from pyvale.raytracer.rtoutputformat import *
+from pyvale.feebee.rtmesh import *
+from pyvale.feebee.rtmeshvisuals import *
+from pyvale.feebee.rtblender import *
+from pyvale.feebee.rtcamera import *
+from pyvale.feebee.rtscene import *
+from pyvale.feebee.rtpresets import *
+from pyvale.feebee.rtmain import *
+from pyvale.feebee.rtoutputformat import *
 from convergence_rt import * # This also imports global positioning of the scene, so we don't need to copy it here
 from global_utils import *
 

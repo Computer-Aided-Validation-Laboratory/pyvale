@@ -16,7 +16,7 @@ from matplotlib.offsetbox import TextArea, HPacker, VPacker, AnchoredOffsetbox
 
 import smplotlib # For nicer figures (imo), but no need to install if you don't want it
 
-from pyvale.raytracer.rtoutputformat import *
+from pyvale.feebee.rtoutputformat import *
 from global_utils import *
 from tiff12_reader import *
 

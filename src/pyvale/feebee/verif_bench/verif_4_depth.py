@@ -43,10 +43,10 @@ from pyvale.render import (
     EFeebeeTextureSampler,
     FeebeeConfig,
 )
-from pyvale.raytracer.rtcamera import Camera
-from pyvale.raytracer.rtmain import RenderType, render_scene
-from pyvale.raytracer.rtmesh import *
-from pyvale.raytracer.rtscene import Scene
+from pyvale.feebee.rtcamera import Camera
+from pyvale.feebee.rtmain import RenderType, render_scene
+from pyvale.feebee.rtmesh import *
+from pyvale.feebee.rtscene import Scene
 
 import pyvale.sensorsim as sens
 

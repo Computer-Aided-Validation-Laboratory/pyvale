@@ -4,18 +4,18 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ================================================================================
 
-from pyvale.raytracer.rtscene import *
-from pyvale.raytracer.rtoutputformat import *
-from pyvale.raytracer.rtfeebee import (
+from pyvale.feebee.rtscene import *
+from pyvale.feebee.rtoutputformat import *
+from pyvale.feebee.rtfeebee import (
     material_type_to_int,
     shading_to_int,
     texture_sampler_to_int,
 )
-from pyvale.raytracer.rtmesh import SurfType, MeshType
+from pyvale.feebee.rtmesh import SurfType, MeshType
 
 from pyvale.render.feebee import EFeebeeMaterialType, EFeebeeShading, FeebeeConfig
 
-from pyvale.raytracer.rtmaincpp import cpp_render_scene # Import C++ backend
+from pyvale.feebee.rtmaincpp import cpp_render_scene # Import C++ backend
 
 # ================================================================================
 # CHECKERS

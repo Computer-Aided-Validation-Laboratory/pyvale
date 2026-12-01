@@ -76,7 +76,7 @@ from pyvale import calib, dic  # noqa: F401 - verifies newer pyvale env
 # Layout, optical and specimen constants
 #
 # Mirrors application_4_fea_dic.py without importing global_utils or
-# pyvale.raytracer so this script runs directly in the conda "pyvale" env.
+# pyvale.feebee so this script runs directly in the conda "pyvale" env.
 # ================================================================================
 
 BASE_TEST_DIR = Path(__file__).resolve().parent.parent / "thesis-output"
@@ -371,7 +371,7 @@ def load_fea_ground_truth(
 ) -> FEAGroundTruth:
     """
     Reconstruct the exact scaled, positioned FEA mesh and displaced frame from
-    ``application_4_fea.py`` without importing ``pyvale.raytracer``.
+    ``application_4_fea.py`` without importing ``pyvale.feebee``.
     """
     simdata_dir = Path(simdata_dir)
     coords_m = np.loadtxt(simdata_dir / "coords.csv", delimiter=",", dtype=np.float64)

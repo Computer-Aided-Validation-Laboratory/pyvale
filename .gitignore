@@ -284,12 +284,12 @@ cpp/Makefile
 # doxygen folder generated when compiling docs
 docs/source/doxygen
 
-src/pyvale/raytracer/verif_bench/verif
-src/pyvale/raytracer/verif_bench/bench
+src/pyvale/feebee/verif_bench/verif
+src/pyvale/feebee/verif_bench/bench
 
 # Keep these as they are used for the raytracer verification cases
-!src/pyvale/raytracer/verif_bench/data/rabbits/*/*.csv
-!src/pyvale/raytracer/verif_bench/data/texture/*.tiff
+!src/pyvale/feebee/verif_bench/data/rabbits/*/*.csv
+!src/pyvale/feebee/verif_bench/data/texture/*.tiff
 
 !tests/raytracer/thesis-data/plate_hole/platehole3d_2mr_63f/*.csv
 tests/raytracer/thesis-output/app4_fea/ssaa_2_2

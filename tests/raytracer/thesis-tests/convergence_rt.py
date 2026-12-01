@@ -12,13 +12,13 @@ from pyvale.render import (
     EFeebeeTextureSampler,
     FeebeeConfig,
 )
-from pyvale.raytracer.rtmesh import *
-from pyvale.raytracer.rtmeshvisuals import *
-from pyvale.raytracer.rtblender import *
-from pyvale.raytracer.rtscene import *
-from pyvale.raytracer.rtpresets import *
-from pyvale.raytracer.rtmain import *
-from pyvale.raytracer.rtoutputformat import *
+from pyvale.feebee.rtmesh import *
+from pyvale.feebee.rtmeshvisuals import *
+from pyvale.feebee.rtblender import *
+from pyvale.feebee.rtscene import *
+from pyvale.feebee.rtpresets import *
+from pyvale.feebee.rtmain import *
+from pyvale.feebee.rtoutputformat import *
 
 # VERSION WITH BLENDER - WILL NOT WORK ON LINUX
 # Number of anti-aliasing samples at which we end the test regardless of whether the convergence

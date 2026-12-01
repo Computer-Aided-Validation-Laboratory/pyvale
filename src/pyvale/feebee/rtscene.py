@@ -6,10 +6,10 @@
 
 from dataclasses import dataclass, field
 import numpy as np
-from pyvale.raytracer.rtfeebee import material_type_to_int
-from pyvale.raytracer.rtmesh import RTMesh, ElementNodeCount, SurfType
-from pyvale.raytracer.rtcamera import Camera
-from pyvale.raytracer.rtoutputformat import RenderType
+from pyvale.feebee.rtfeebee import material_type_to_int
+from pyvale.feebee.rtmesh import RTMesh, ElementNodeCount, SurfType
+from pyvale.feebee.rtcamera import Camera
+from pyvale.feebee.rtoutputformat import RenderType
 from pyvale.render.feebee import FeebeeColourShader, FeebeeTextureShader
 
 # ================================================================================

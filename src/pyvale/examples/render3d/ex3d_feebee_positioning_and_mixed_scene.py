@@ -28,24 +28,24 @@ from pyvale.render import (
     image_grayscale,
     image_load,
 )
-from pyvale.raytracer.rtblender import BlenderUnwrapper
-from pyvale.raytracer.rtcamera import Camera
-from pyvale.raytracer.rtmain import render_scene
-from pyvale.raytracer.rtmesh import (
+from pyvale.feebee.rtblender import BlenderUnwrapper
+from pyvale.feebee.rtcamera import Camera
+from pyvale.feebee.rtmain import render_scene
+from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
     SurfType,
     simdata_to_rtmesh,
     snap_to,
 )
-from pyvale.raytracer.rtoutputformat import (
+from pyvale.feebee.rtoutputformat import (
     BitDepth,
     ChannelCount,
     ImageFormat,
     OutputFormat,
     RenderType,
 )
-from pyvale.raytracer.rtscene import Scene
+from pyvale.feebee.rtscene import Scene
 
 # %%
 # Scene, background, and camera setup
@@ -129,7 +129,7 @@ snap_to(plate_mesh, floor_mesh, axis=Axis.Y, align=(), gap=0.0, stack_above=True
 # Assigning mixed textured and solid surfaces
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 # Optional interactive positioning preview:
-#   from pyvale.raytracer.rtmeshvisuals import SceneVisualiser
+#   from pyvale.feebee.rtmeshvisuals import SceneVisualiser
 #   SceneVisualiser([floor_mesh, block_mesh, small_cube, plate_mesh], camera)
 
 speckle_img = image_grayscale(image_load(dataset.dic_pattern_5mpx_path()))

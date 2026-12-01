@@ -1,4 +1,4 @@
-from pyvale.raytracer.rtmesh import *
+from pyvale.feebee.rtmesh import *
 
 distort_cases = [
     {

@@ -9,7 +9,7 @@ Output image formats, stereo cameras, and thin-lens depth of field
 ------------------------------------------------------------------
 
 This example demonstrates three advanced camera and export capabilities of
-``pyvale.raytracer``:
+``pyvale.feebee``:
 
 1. **Multi-camera (stereo) rendering**: adding more than one ``Camera`` to a
    single ``Scene`` renders synchronized views (``cam0``, ``cam1``, ...) in one
@@ -37,23 +37,23 @@ from pyvale.render import (
     image_grayscale,
     image_load,
 )
-from pyvale.raytracer.rtblender import BlenderUnwrapper
-from pyvale.raytracer.rtcamera import Camera
-from pyvale.raytracer.rtmain import render_scene
-from pyvale.raytracer.rtmesh import (
+from pyvale.feebee.rtblender import BlenderUnwrapper
+from pyvale.feebee.rtcamera import Camera
+from pyvale.feebee.rtmain import render_scene
+from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
     SurfType,
     simdata_to_rtmesh,
 )
-from pyvale.raytracer.rtoutputformat import (
+from pyvale.feebee.rtoutputformat import (
     BitDepth,
     ChannelCount,
     ImageFormat,
     OutputFormat,
     RenderType,
 )
-from pyvale.raytracer.rtscene import Scene
+from pyvale.feebee.rtscene import Scene
 
 # %%
 # Output directories

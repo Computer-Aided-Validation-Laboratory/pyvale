@@ -69,7 +69,7 @@ import pyvale.calib.calibdotdetect as calibdotdetect
 # Layout and plotting constants
 #
 # These deliberately duplicate the small subset of global_utils that this
-# analysis needs.  global_utils imports pyvale.raytracer, which is not part of
+# analysis needs.  global_utils imports pyvale.feebee, which is not part of
 # newer Pyvale version used by this script (TODO: merge newer Pyvale into raytarcer).
 # ================================================================================
 

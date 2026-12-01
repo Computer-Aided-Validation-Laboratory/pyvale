@@ -20,13 +20,13 @@ from pyvale.render import (
     EFeebeeTextureSampler,
     FeebeeConfig,
 )
-from pyvale.raytracer.rtmesh import *
-from pyvale.raytracer.rtmeshvisuals import *
-from pyvale.raytracer.rtcamera import *
-from pyvale.raytracer.rtscene import *
-from pyvale.raytracer.rtpresets import *
-from pyvale.raytracer.rtmain import *
-from pyvale.raytracer.rtoutputformat import *
+from pyvale.feebee.rtmesh import *
+from pyvale.feebee.rtmeshvisuals import *
+from pyvale.feebee.rtcamera import *
+from pyvale.feebee.rtscene import *
+from pyvale.feebee.rtpresets import *
+from pyvale.feebee.rtmain import *
+from pyvale.feebee.rtoutputformat import *
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 # No Blender imports => Should work on Linux
 
@@ -318,7 +318,7 @@ def mesh_svg(svg_path, element, target_length=TARGET_LENGTH, edge_fraction=EDGE_
 
 # Unwrap the mesh to avoid Blender dependency in the main test
 def uv_unwrap(fallback=False):
-    from pyvale.raytracer.rtblender import BlenderUnwrapper
+    from pyvale.feebee.rtblender import BlenderUnwrapper
     blender_uv = BlenderUnwrapper()
     object_path = full_path(f"thesis-data/app1_rbm/{pet_name}_TRI3/{pet_name}_TRI3.vtk")
     save_path = full_path(f"thesis-data/app1_rbm/{pet_name}_TRI3/{pet_name}_TRI3_uvs.csv")

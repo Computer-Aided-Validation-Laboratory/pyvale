@@ -8,7 +8,7 @@
 Basic ray tracing scene and camera setup
 ----------------------------------------
 
-This example introduces the core ``pyvale.raytracer`` workflow: creating a
+This example introduces the core ``pyvale.feebee`` workflow: creating a
 ``Scene``, configuring a pinhole ``Camera``, loading a 3D finite-element mesh
 from an Exodus simulation dataset with ``simdata_to_rtmesh``, assigning a
 surface appearance, and rendering a static image.
@@ -21,22 +21,22 @@ import numpy as np
 
 import pyvale.data as dataset
 from pyvale.render import EFeebeeMaterialType, EFeebeeShading, FeebeeConfig
-from pyvale.raytracer.rtcamera import Camera
-from pyvale.raytracer.rtmain import render_scene
-from pyvale.raytracer.rtmesh import (
+from pyvale.feebee.rtcamera import Camera
+from pyvale.feebee.rtmain import render_scene
+from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
     SurfType,
     simdata_to_rtmesh,
 )
-from pyvale.raytracer.rtoutputformat import (
+from pyvale.feebee.rtoutputformat import (
     BitDepth,
     ChannelCount,
     ImageFormat,
     OutputFormat,
     RenderType,
 )
-from pyvale.raytracer.rtscene import Scene
+from pyvale.feebee.rtscene import Scene
 
 # %%
 # Output directory
