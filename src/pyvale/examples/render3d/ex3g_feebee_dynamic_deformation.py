@@ -60,7 +60,7 @@ from pyvale.raytracer.rtscene import Scene
 # Output directory, scene, and camera setup
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-out_dir = Path.cwd() / "pyvale-output" / "raytracer" / "ex7_dynamic_deformation"
+out_dir = Path.cwd() / "pyvale-output" / "render3d" / "ex3g_feebee_dynamic_deformation"
 out_dir.mkdir(parents=True, exist_ok=True)
 
 scene = Scene()

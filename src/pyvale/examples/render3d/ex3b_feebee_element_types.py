@@ -49,7 +49,7 @@ from pyvale.raytracer.rtscene import Scene
 # Output directory and camera setup
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-out_dir = Path.cwd() / "pyvale-output" / "raytracer" / "ex2_element_types"
+out_dir = Path.cwd() / "pyvale-output" / "render3d" / "ex3b_feebee_element_types"
 out_dir.mkdir(parents=True, exist_ok=True)
 
 scene = Scene()

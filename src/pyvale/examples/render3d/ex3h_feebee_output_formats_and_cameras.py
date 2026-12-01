@@ -59,7 +59,7 @@ from pyvale.raytracer.rtscene import Scene
 # Output directories
 # ^^^^^^^^^^^^^^^^^^
 
-base_out = Path.cwd() / "pyvale-output" / "raytracer" / "ex8_output_formats_and_cameras"
+base_out = Path.cwd() / "pyvale-output" / "render3d" / "ex3h_feebee_output_formats_and_cameras"
 stereo_dir = base_out / "stereo_tiff8"
 dof_dir = base_out / "thin_lens_dof"
 stereo_dir.mkdir(parents=True, exist_ok=True)

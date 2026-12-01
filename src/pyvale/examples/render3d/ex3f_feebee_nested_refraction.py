@@ -60,7 +60,7 @@ from pyvale.raytracer.rtscene import Scene
 # Scene and camera setup
 # ^^^^^^^^^^^^^^^^^^^^^^
 
-out_dir = Path.cwd() / "pyvale-output" / "raytracer" / "ex6_nested_refraction"
+out_dir = Path.cwd() / "pyvale-output" / "render3d" / "ex3f_feebee_nested_refraction"
 out_dir.mkdir(parents=True, exist_ok=True)
 
 scene = Scene()

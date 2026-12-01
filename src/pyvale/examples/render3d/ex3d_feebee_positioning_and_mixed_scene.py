@@ -52,7 +52,7 @@ from pyvale.raytracer.rtscene import Scene
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 out_dir = (
-    Path.cwd() / "pyvale-output" / "raytracer" / "ex4_positioning_and_mixed_scene"
+    Path.cwd() / "pyvale-output" / "render3d" / "ex3d_feebee_positioning_and_mixed_scene"
 )
 out_dir.mkdir(parents=True, exist_ok=True)
 

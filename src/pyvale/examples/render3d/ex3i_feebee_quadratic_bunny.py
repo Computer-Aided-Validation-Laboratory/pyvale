@@ -74,7 +74,7 @@ if not bunny_gmsh_path.is_file():
         "It should be packaged with pyvale.data."
     )
 
-base_out = Path.cwd() / "pyvale-output" / "raytracer" / "ex9_quadratic_bunny"
+base_out = Path.cwd() / "pyvale-output" / "render3d" / "ex3i_feebee_quadratic_bunny"
 speckle_dir = base_out / "speckled_bunny"
 flight_dir = base_out / "flying_bunnies"
 base_out.mkdir(parents=True, exist_ok=True)

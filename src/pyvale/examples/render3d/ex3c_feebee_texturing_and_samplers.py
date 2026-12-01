@@ -55,7 +55,7 @@ from pyvale.raytracer.rtscene import Scene
 # Load the 5 MPix DIC speckle pattern bundled with ``pyvale.data`` as a 2D
 # greyscale NumPy array.
 
-out_dir = Path.cwd() / "pyvale-output" / "raytracer" / "ex3_texturing_and_samplers"
+out_dir = Path.cwd() / "pyvale-output" / "render3d" / "ex3c_feebee_texturing_and_samplers"
 out_dir.mkdir(parents=True, exist_ok=True)
 
 speckle_img = image_grayscale(image_load(dataset.dic_pattern_5mpx_path()))

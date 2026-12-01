@@ -43,7 +43,7 @@ from pyvale.raytracer.rtscene import Scene
 # ^^^^^^^^^^^^^^^^
 # Rendered images are written to a subdirectory inside ``pyvale-output``.
 
-out_dir = Path.cwd() / "pyvale-output" / "raytracer" / "ex1_basic_scene"
+out_dir = Path.cwd() / "pyvale-output" / "render3d" / "ex3a_feebee_basic_scene"
 out_dir.mkdir(parents=True, exist_ok=True)
 
 # %%
