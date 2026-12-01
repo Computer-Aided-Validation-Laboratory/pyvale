@@ -62,6 +62,7 @@ from pyvale.feebee.rtscene import Scene
 
 out_dir = Path.cwd() / "pyvale-output" / "render3d" / "ex3g_feebee_dynamic_deformation"
 out_dir.mkdir(parents=True, exist_ok=True)
+SHOW_SCENE_VISUALISER = False  # Set to True to preview the 3D scene interactively
 
 scene = Scene()
 image_width = 512
@@ -128,6 +129,10 @@ for mesh in (plate_mesh, moving_cube):
         material_type=EFeebeeMaterialType.DIFFUSE,
     )
 
+if SHOW_SCENE_VISUALISER:
+    from pyvale.feebee.rtmeshvisuals import SceneVisualiser
+
+    SceneVisualiser([plate_mesh, moving_cube], camera)
 scene.add_rtmesh([plate_mesh, moving_cube])
 
 image_format = ImageFormat(

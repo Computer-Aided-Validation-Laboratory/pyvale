@@ -45,6 +45,7 @@ from pyvale.feebee.rtscene import Scene
 
 out_dir = Path.cwd() / "pyvale-output" / "render3d" / "ex3a_feebee_basic_scene"
 out_dir.mkdir(parents=True, exist_ok=True)
+SHOW_SCENE_VISUALISER = False  # Set to True to preview the 3D scene interactively
 
 # %%
 # Creating the scene and camera
@@ -102,6 +103,10 @@ plate_mesh.set_surface(
     surface_fill=np.array([0.25, 0.42, 0.62]),
     material_type=EFeebeeMaterialType.UNLIT,
 )
+if SHOW_SCENE_VISUALISER:
+    from pyvale.feebee.rtmeshvisuals import SceneVisualiser
+
+    SceneVisualiser([plate_mesh], camera)
 scene.add_rtmesh(plate_mesh)
 
 image_format = ImageFormat(

@@ -55,6 +55,7 @@ out_dir = (
     Path.cwd() / "pyvale-output" / "render3d" / "ex3d_feebee_positioning_and_mixed_scene"
 )
 out_dir.mkdir(parents=True, exist_ok=True)
+SHOW_SCENE_VISUALISER = False  # Set to True to preview the 3D scene interactively
 
 scene = Scene()
 
@@ -128,9 +129,6 @@ snap_to(plate_mesh, floor_mesh, axis=Axis.Y, align=(), gap=0.0, stack_above=True
 # %%
 # Assigning mixed textured and solid surfaces
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-# Optional interactive positioning preview:
-#   from pyvale.feebee.rtmeshvisuals import SceneVisualiser
-#   SceneVisualiser([floor_mesh, block_mesh, small_cube, plate_mesh], camera)
 
 speckle_img = image_grayscale(image_load(dataset.dic_pattern_5mpx_path()))
 unwrapper = BlenderUnwrapper()
@@ -155,6 +153,10 @@ for textured_mesh in (block_mesh, plate_mesh):
         material_type=EFeebeeMaterialType.DIFFUSE,
     )
 
+if SHOW_SCENE_VISUALISER:
+    from pyvale.feebee.rtmeshvisuals import SceneVisualiser
+
+    SceneVisualiser([floor_mesh, block_mesh, small_cube, plate_mesh], camera)
 scene.add_rtmesh([floor_mesh, block_mesh, small_cube, plate_mesh])
 
 # %%

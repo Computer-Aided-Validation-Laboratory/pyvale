@@ -80,6 +80,7 @@ flight_dir = base_out / "flying_bunnies"
 base_out.mkdir(parents=True, exist_ok=True)
 speckle_dir.mkdir(parents=True, exist_ok=True)
 flight_dir.mkdir(parents=True, exist_ok=True)
+SHOW_SCENE_VISUALISER = False  # Set to True to preview the 3D scenes interactively
 
 
 def extract_quadratic_surface_vtk(gmsh_path: Path, vtk_path: Path) -> Path:
@@ -155,16 +156,19 @@ speckle_bunny.set_surface(
     material_type=EFeebeeMaterialType.DIFFUSE,
 )
 
-speckle_scene = Scene()
-speckle_scene.add_camera(
-    Camera(
-        image_width=image_width,
-        image_height=image_height,
-        camera_center=np.array([0.0, 0.0, 0.0]),
-        point_camera_target=np.array([0.0, 0.0, -1.0]),
-        angle_vertical_view=30.0,
-    )
+speckle_camera = Camera(
+    image_width=image_width,
+    image_height=image_height,
+    camera_center=np.array([0.0, 0.0, 0.0]),
+    point_camera_target=np.array([0.0, 0.0, -1.0]),
+    angle_vertical_view=30.0,
 )
+speckle_scene = Scene()
+speckle_scene.add_camera(speckle_camera)
+if SHOW_SCENE_VISUALISER:
+    from pyvale.feebee.rtmeshvisuals import SceneVisualiser
+
+    SceneVisualiser([speckle_bunny], speckle_camera)
 speckle_scene.add_rtmesh(speckle_bunny)
 
 mono_bmp = ImageFormat(
@@ -203,15 +207,14 @@ flight_scene = Scene()
 
 camera_z = 0.2
 vertical_fov = 36.0
-flight_scene.add_camera(
-    Camera(
-        image_width=image_width,
-        image_height=image_height,
-        camera_center=np.array([0.0, 0.0, camera_z]),
-        point_camera_target=np.array([0.0, 0.0, -1.8]),
-        angle_vertical_view=vertical_fov,
-    )
+flight_camera = Camera(
+    image_width=image_width,
+    image_height=image_height,
+    camera_center=np.array([0.0, 0.0, camera_z]),
+    point_camera_target=np.array([0.0, 0.0, -1.8]),
+    angle_vertical_view=vertical_fov,
 )
+flight_scene.add_camera(flight_camera)
 
 bunnies = [
     # position, height, yaw (deg), roll (deg), material
@@ -241,6 +244,7 @@ bunnies = [
     ),
 ]
 
+flight_meshes = []
 for position, height, yaw, roll, material_name in bunnies:
     bunny = load_upright_bunny(
         position=position,
@@ -292,7 +296,13 @@ for position, height, yaw, roll, material_name in bunnies:
     else:
         raise ValueError(f"Unknown bunny material {material_name!r}.")
 
-    flight_scene.add_rtmesh(bunny)
+    flight_meshes.append(bunny)
+
+if SHOW_SCENE_VISUALISER:
+    from pyvale.feebee.rtmeshvisuals import SceneVisualiser
+
+    SceneVisualiser(flight_meshes, flight_camera)
+flight_scene.add_rtmesh(flight_meshes)
 
 rgb_bmp = ImageFormat(
     output_format=OutputFormat.IMG_BMP_24BIT,

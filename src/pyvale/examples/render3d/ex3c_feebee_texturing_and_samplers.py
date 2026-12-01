@@ -57,6 +57,7 @@ from pyvale.feebee.rtscene import Scene
 
 out_dir = Path.cwd() / "pyvale-output" / "render3d" / "ex3c_feebee_texturing_and_samplers"
 out_dir.mkdir(parents=True, exist_ok=True)
+SHOW_SCENE_VISUALISER = False  # Set to True to preview the 3D scene interactively
 
 speckle_img = image_grayscale(image_load(dataset.dic_pattern_5mpx_path()))
 
@@ -122,6 +123,10 @@ cube_mesh.set_surface(
     material_type=EFeebeeMaterialType.DIFFUSE,
 )
 
+if SHOW_SCENE_VISUALISER:
+    from pyvale.feebee.rtmeshvisuals import SceneVisualiser
+
+    SceneVisualiser([plate_mesh, cube_mesh], camera)
 scene.add_rtmesh([plate_mesh, cube_mesh])
 
 # %%

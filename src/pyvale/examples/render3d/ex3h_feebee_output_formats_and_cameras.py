@@ -64,6 +64,7 @@ stereo_dir = base_out / "stereo_tiff8"
 dof_dir = base_out / "thin_lens_dof"
 stereo_dir.mkdir(parents=True, exist_ok=True)
 dof_dir.mkdir(parents=True, exist_ok=True)
+SHOW_SCENE_VISUALISER = False  # Set to True to preview the 3D scenes interactively
 
 image_width = 512
 image_height = 384
@@ -111,6 +112,10 @@ plate_mesh.set_surface(
     surface_fill=speckle_img,
     material_type=EFeebeeMaterialType.DIFFUSE,
 )
+if SHOW_SCENE_VISUALISER:
+    from pyvale.feebee.rtmeshvisuals import SceneVisualiser
+
+    SceneVisualiser([plate_mesh], cam_left)
 stereo_scene.add_rtmesh(plate_mesh)
 
 tiff_8bit_mono = ImageFormat(
@@ -192,6 +197,10 @@ far_cube.set_surface(
     material_type=EFeebeeMaterialType.DIFFUSE,
 )
 
+if SHOW_SCENE_VISUALISER:
+    from pyvale.feebee.rtmeshvisuals import SceneVisualiser
+
+    SceneVisualiser([near_cube, far_cube], thin_lens_cam)
 dof_scene.add_rtmesh([near_cube, far_cube])
 
 bmp_rgb = ImageFormat(

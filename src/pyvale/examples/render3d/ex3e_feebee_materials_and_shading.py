@@ -62,6 +62,7 @@ from pyvale.feebee.rtscene import Scene
 
 out_dir = Path.cwd() / "pyvale-output" / "render3d" / "ex3e_feebee_materials_and_shading"
 out_dir.mkdir(parents=True, exist_ok=True)
+SHOW_SCENE_VISUALISER = False  # Set to True to preview the 3D scene interactively
 
 scene = Scene()
 
@@ -178,6 +179,13 @@ backdrop_cube.set_surface(
     material_type=EFeebeeMaterialType.UNLIT,
 )
 
+if SHOW_SCENE_VISUALISER:
+    from pyvale.feebee.rtmeshvisuals import SceneVisualiser
+
+    SceneVisualiser(
+        [floor_mesh, copper_sphere, glass_sphere, shell_cube, backdrop_cube],
+        camera,
+    )
 scene.add_rtmesh([floor_mesh, copper_sphere, glass_sphere, shell_cube, backdrop_cube])
 
 # %%

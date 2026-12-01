@@ -51,6 +51,7 @@ from pyvale.feebee.rtscene import Scene
 
 out_dir = Path.cwd() / "pyvale-output" / "render3d" / "ex3b_feebee_element_types"
 out_dir.mkdir(parents=True, exist_ok=True)
+SHOW_SCENE_VISUALISER = False  # Set to True to preview the 3D scene interactively
 
 scene = Scene()
 image_width = 640
@@ -83,6 +84,7 @@ simdata_specs = [
     (EElemTest.TET10, np.array([ 0.22, -0.15, -1.6]), np.array([0.65, 0.40, 0.80])),
 ]
 
+meshes = []
 for elem_type, pos, colour in simdata_specs:
     exodus_path = dataset.element_case_output_path(elem_type)
     mesh = simdata_to_rtmesh(
@@ -98,7 +100,7 @@ for elem_type, pos, colour in simdata_specs:
         surface_fill=colour,
         material_type=EFeebeeMaterialType.DIFFUSE,
     )
-    scene.add_rtmesh(mesh)
+    meshes.append(mesh)
 
 # %%
 # Loading an arbitrary VTK mesh with ``any_mesh_to_rtmesh``
@@ -128,7 +130,13 @@ sphere_mesh.set_surface(
     surface_fill=np.array([0.25, 0.78, 0.78]),
     material_type=EFeebeeMaterialType.DIFFUSE,
 )
-scene.add_rtmesh(sphere_mesh)
+meshes.append(sphere_mesh)
+
+if SHOW_SCENE_VISUALISER:
+    from pyvale.feebee.rtmeshvisuals import SceneVisualiser
+
+    SceneVisualiser(meshes, camera)
+scene.add_rtmesh(meshes)
 
 # %%
 # Rendering all element types together
