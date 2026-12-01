@@ -27,7 +27,7 @@ PAPER_DIR = _Path(
 ).expanduser()
 
 
-VERIF_DIR = pathlib.Path("verif_bench/verif/verif_4")
+VERIF_DIR = pathlib.Path("feebee/verif/verif_4")
 OUT_STATS_PATH = VERIF_DIR / "verif_4_stats.csv"
 OUT_FIGS_TEX_PATH = VERIF_DIR / "figs_verif_4.tex"
 OUT_TABS_TEX_PATH = VERIF_DIR / "tabs_verif_4.tex"
@@ -68,7 +68,7 @@ def run_verif_if_needed() -> None:
         return
     print("Missing verif_4 outputs, running verif_4_depth.py...")
     subprocess.run(
-        ["python3", "verif_bench/verif_4_depth.py"],
+        ["python3", "feebee/verif_4_depth.py"],
         cwd=repo_root(),
         check=True,
     )

@@ -17,7 +17,7 @@ The maximum-error criterion is configurable in 8-bit grey levels (GL) via
 ``--max-abs-err`` or, by default, as a fraction of the full scale (255 GL) via
 ``--max-abs-err-frac``.
 
-Output layout (self-contained under ``verif_bench/verif/verif_3``)::
+Output layout (self-contained under ``feebee/verif/verif_3``)::
 
     c_<mesh>_<shader>_<resolution>/
         rtimage_subsamples_<aa>.bmp   render at ``aa`` anti-aliasing samples

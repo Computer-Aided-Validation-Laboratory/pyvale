@@ -33,12 +33,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--verif-root",
         type=pathlib.Path,
-        default=repo_root() / "verif_bench" / "verif" / "verif_2",
+        default=repo_root() / "feebee" / "verif" / "verif_2",
     )
     parser.add_argument(
         "--out-csv",
         type=pathlib.Path,
-        default=repo_root() / "verif_bench" / "verif" / "verif_2" / "verif_2_summary.csv",
+        default=repo_root() / "feebee" / "verif" / "verif_2" / "verif_2_summary.csv",
     )
     parser.add_argument(
         "--subset",

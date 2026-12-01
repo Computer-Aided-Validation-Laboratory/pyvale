@@ -29,7 +29,7 @@ PAPER_DIR = _Path(
 ).expanduser()
 
 
-VERIF_DIR = pathlib.Path("verif_bench/verif/verif_3")
+VERIF_DIR = pathlib.Path("feebee/verif/verif_3")
 OUT_FIGS_TEX_PATH = VERIF_DIR / "figs_verif_3.tex"
 LOWRES_TAG = "lowres"
 HIGHRES_TAG = "highres"
@@ -72,7 +72,7 @@ def run_verif_c_if_needed() -> None:
         return
     print("Missing verif_3 tagged outputs, running verif_3_aa_convergence.py...")
     subprocess.run(
-        ["python3", "verif_bench/verif_3_aa_convergence.py"],
+        ["python3", "feebee/verif_3_aa_convergence.py"],
         cwd=repo_root(),
         check=True,
     )

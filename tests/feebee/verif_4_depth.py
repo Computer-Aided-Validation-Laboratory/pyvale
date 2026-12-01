@@ -17,7 +17,7 @@ adding it must not change the front mesh's visible footprint, so
 ``count(both) - count(frontonly) == 0``. A negative difference indicates the
 back mesh is incorrectly drawn in front of the occluding front mesh.
 
-Output layout (self-contained under ``verif_bench/verif/verif_4``)::
+Output layout (self-contained under ``feebee/verif/verif_4``)::
 
     d_<mesh>_<case>/
         both.bmp        both meshes

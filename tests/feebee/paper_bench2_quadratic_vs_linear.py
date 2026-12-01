@@ -26,12 +26,12 @@ PAPER_DIR = _Path(
     "/home/wiera/Documents/paper-feebee-raytracer-short/figures/bench2",
 ).expanduser()
 
-BENCH_DIR = pathlib.Path("verif_bench/bench/bench2")
+BENCH_DIR = pathlib.Path("feebee/bench/bench2")
 STATS_PATH = BENCH_DIR / "bench2_stats.csv"
 ANALYTIC_PATH = BENCH_DIR / "bench2_vs_analytic.csv"
 CAMERA_PATH = BENCH_DIR / "bench2_camera.csv"
 VIEW_PPM = BENCH_DIR / "bench2_camera_view_{geometry}.ppm"
-DATA_DIR = pathlib.Path("verif_bench/data/curved")
+DATA_DIR = pathlib.Path("feebee/data/curved")
 OUT_FIGS_TEX_PATH = BENCH_DIR / "figs_bench2.tex"
 OUT_TABS_TEX_PATH = BENCH_DIR / "tabs_bench2.tex"
 
@@ -114,10 +114,10 @@ TABLE_CAPTION = (
 def run_binary_if_needed() -> None:
     if (repo_root() / STATS_PATH).exists():
         return
-    binary = repo_root() / "verif_bench/bench2_quadratic_vs_linear"
+    binary = repo_root() / "feebee/bench2_quadratic_vs_linear"
     if not binary.exists():
         print(
-            "Missing bench2 outputs. Build the case first (from verif_bench/):\n"
+            "Missing bench2 outputs. Build the case first (from feebee/):\n"
             "  g++ -O2 -std=c++20 -fopenmp -o bench2_quadratic_vs_linear \\\n"
             "      bench2_quadratic_vs_linear.cpp cpp/rtrayintersection_modes.cpp\n"
             "  ./bench2_quadratic_vs_linear",
@@ -125,7 +125,7 @@ def run_binary_if_needed() -> None:
         )
         raise SystemExit(1)
     print("Missing bench2 outputs, running bench2_quadratic_vs_linear...")
-    subprocess.run([str(binary)], cwd=repo_root() / "verif_bench", check=True)
+    subprocess.run([str(binary)], cwd=repo_root() / "feebee", check=True)
 
 
 def load_stats() -> list[dict]:

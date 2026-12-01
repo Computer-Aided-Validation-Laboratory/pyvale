@@ -33,7 +33,7 @@ from PIL import Image
 from paper_const import repo_root
 
 
-PROJECT_ROOT = repo_root().parents[2]
+PROJECT_ROOT = repo_root().parent
 DEFAULT_CASE_BASE = "app4_fea/ssaa_2_8"
 DEFAULT_COMPARE_DIR = (
     PROJECT_ROOT
@@ -45,7 +45,7 @@ DEFAULT_COMPARE_DIR = (
 PAPER_DIR = Path(
     "/home/wiera/Documents/paper-feebee-raytracer-short/figures/bench3",
 ).expanduser()
-BENCH_DIR = Path("verif_bench/bench/bench3")
+BENCH_DIR = Path("feebee/bench/bench3")
 
 REQUIRED_CSVS = (
     "calibration_and_shape_comparison.csv",

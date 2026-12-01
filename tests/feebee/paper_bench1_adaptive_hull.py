@@ -42,7 +42,7 @@ PAPER_DIR = _Path(
     "/home/wiera/Documents/paper-feebee-raytracer-short/figures/bench1",
 ).expanduser()
 
-BENCH_DIR = pathlib.Path("verif_bench/bench/bench1")
+BENCH_DIR = pathlib.Path("feebee/bench/bench1")
 STATS_PATH = BENCH_DIR / "adaptive_hull_stats.csv"
 CONSERV_PATH = BENCH_DIR / "adaptive_hull_conservativeness.csv"
 OUT_FIGS_TEX_PATH = BENCH_DIR / "figs_bench1.tex"
@@ -91,10 +91,10 @@ def bench_root() -> pathlib.Path:
 def run_binary_if_needed() -> None:
     if (repo_root() / STATS_PATH).exists():
         return
-    binary = repo_root() / "verif_bench/bench1_adaptive_hull"
+    binary = repo_root() / "feebee/bench1_adaptive_hull"
     if not binary.exists():
         print(
-            "Missing bench1 outputs. Build the case first (from verif_bench/):\n"
+            "Missing bench1 outputs. Build the case first (from feebee/):\n"
             "  g++ -O2 -std=c++20 -fopenmp -o bench1_adaptive_hull \\\n"
             "      bench1_adaptive_hull.cpp cpp/rtrayintersection_modes.cpp\n"
             "  ./bench1_adaptive_hull",
@@ -102,7 +102,7 @@ def run_binary_if_needed() -> None:
         )
         raise SystemExit(1)
     print("Missing bench1 outputs, running bench1_adaptive_hull...")
-    subprocess.run([str(binary)], cwd=repo_root() / "verif_bench", check=True)
+    subprocess.run([str(binary)], cwd=repo_root() / "feebee", check=True)
 
 
 def load_stats() -> list[dict]:
