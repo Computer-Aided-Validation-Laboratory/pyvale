@@ -28,6 +28,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
+from PIL import Image
 
 from paper_const import repo_root
 
@@ -42,7 +43,7 @@ DEFAULT_COMPARE_DIR = (
 )
 
 PAPER_DIR = Path(
-    "/home/wiera/Documents/paper-feebee-raytracer/figures/bench3",
+    "/home/wiera/Documents/paper-feebee-raytracer-short/figures/bench3",
 ).expanduser()
 BENCH_DIR = Path("verif_bench/bench/bench3")
 
@@ -122,6 +123,11 @@ SUMMARY_FIG_CAPTION = (
     "plate grid."
 )
 
+STEREO_RENDER_FIG_CAPTION = (
+    "Stereo Camera 1 views in benchmark case 3. From left to right: the air "
+    "(diffuse), acrylic-pipe and water-filled-pipe optical cases."
+)
+
 CALIBRATION_TABLE_CAPTION = (
     "Calibration for benchmark case 3. The stereo "
     "calibration uses thirteen rendered target poses through the same optical "
@@ -199,6 +205,55 @@ def _copy_source_figures(compare_dir: Path, destinations: tuple[Path, ...]) -> N
         for destination in destinations:
             destination.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, destination / target_name)
+
+
+def build_stereo_render_figure(
+    case_base_dir: str,
+    destinations: tuple[Path, ...],
+) -> str:
+    render_dir = (
+        PROJECT_ROOT / "tests/raytracer/thesis-output" / case_base_dir
+    )
+    fig, axes = plt.subplots(1, len(CASE_ORDER), figsize=(7.2, 3.35))
+    for index, (ax, case) in enumerate(zip(axes, CASE_ORDER, strict=True)):
+        image_path = render_dir / case / "stereodic" / "rtimage_0_cam1.bmp"
+        if not image_path.is_file():
+            raise FileNotFoundError(
+                f"Missing stereo render: {image_path}\n"
+                "Run application_4_fea_compare.py first."
+            )
+        with Image.open(image_path) as image:
+            ax.imshow(
+                image.convert("L"),
+                cmap="gray",
+                vmin=0,
+                vmax=255,
+                interpolation="nearest",
+            )
+        ax.set_title(f"({'abc'[index]}) {CASE_LABEL[case]}", fontsize=9.0)
+        ax.set_xticks([])
+        ax.set_yticks([])
+        for spine in ax.spines.values():
+            spine.set_linewidth(0.5)
+            spine.set_color("#888888")
+
+    fig.tight_layout()
+    for destination in destinations:
+        destination.mkdir(parents=True, exist_ok=True)
+        out_png = destination / "fig_bench3_stereo_renders.png"
+        fig.savefig(out_png, dpi=PLOT_DPI, bbox_inches="tight", pad_inches=0.01)
+        fig.savefig(out_png.with_suffix(".svg"), bbox_inches="tight", pad_inches=0.01)
+    plt.close(fig)
+
+    return (
+        "\\begin{figure}[htbp]\n"
+        "\\centering\n"
+        "\\includegraphics[width=0.96\\textwidth]"
+        "{fig_bench3_stereo_renders.png}\n"
+        f"\\caption{{{STEREO_RENDER_FIG_CAPTION}}}\n"
+        "\\label{fig:bench3_stereo_renders}\n"
+        "\\end{figure}\n"
+    )
 
 
 def build_summary_figure(
@@ -288,7 +343,7 @@ def build_summary_figure(
         ax_inter.set_xticklabels([PAIR_LABEL[pair] for pair in pair_names])
         ax_inter.set_yscale("log")
         ax_inter.set_ylabel(r"$|\mathbf{d}|$ difference [$\mu$m]")
-        ax_inter.set_title("(b) DIC--DIC consistency")
+        ax_inter.set_title("(b) DIC-DIC consistency")
         ax_inter.grid(True, which="both", axis="y", alpha=0.30)
         ax_inter.legend(fontsize=7.2, loc="upper left", framealpha=0.9)
         ax_inter.tick_params(axis="both", labelsize=7.5)
@@ -309,7 +364,7 @@ def build_summary_figure(
     return (
         "\\begin{figure}[htbp]\n"
         "\\centering\n"
-        "\\includegraphics[width=0.96\\textwidth]"
+        "\\includegraphics[width=0.7\\textwidth]"
         "{fig_bench3_stereo_dic_summary.png}\n"
         f"\\caption{{{SUMMARY_FIG_CAPTION}}}\n"
         "\\label{fig:bench3_stereo_dic_summary}\n"
@@ -317,7 +372,7 @@ def build_summary_figure(
     )
 
 
-def build_figures(summary_tex: str) -> str:
+def build_figures(summary_tex: str, renders_tex: str) -> str:
     fields = (
         "\\begin{figure}[htbp]\n"
         "\\centering\n"
@@ -327,16 +382,17 @@ def build_figures(summary_tex: str) -> str:
         "\\label{fig:bench3_stereo_dic_fields}\n"
         "\\end{figure}\n"
     )
-    residuals = (
-        "\\begin{figure}[htbp]\n"
-        "\\centering\n"
-        "\\includegraphics[width=0.86\\textwidth]"
-        "{fig_bench3_stereo_dic_residuals.png}\n"
-        f"\\caption{{{RESIDUAL_FIG_CAPTION}}}\n"
-        "\\label{fig:bench3_stereo_dic_residuals}\n"
-        "\\end{figure}\n"
-    )
-    return fields + residuals + summary_tex
+    # residuals = (
+    #     "\\begin{figure}[htbp]\n"
+    #     "\\centering\n"
+    #     "\\includegraphics[width=0.86\\textwidth]"
+    #     "{fig_bench3_stereo_dic_residuals.png}\n"
+    #     f"\\caption{{{RESIDUAL_FIG_CAPTION}}}\n"
+    #     "\\label{fig:bench3_stereo_dic_residuals}\n"
+    #     "\\end{figure}\n"
+    # )
+    # return fields + residuals + renders_tex + summary_tex
+    return fields + renders_tex + summary_tex
 
 
 def _pass_fail(value: float) -> str:
@@ -371,7 +427,6 @@ def build_tables(calib: dict, errors: list[dict[str, str]]) -> str:
         "\\centering\n"
         f"\\caption{{{CALIBRATION_TABLE_CAPTION}}}\n"
         "\\label{tab:bench3_calibration}\n"
-        "\\resizebox{\\textwidth}{!}{%\n"
         "\\begin{tabular}{lrrrrrrrr}\n"
         "\\hline\n"
         "Case & Cal. & \\makecell{$f_{x,0}$\\\\ {[}px{]}} & "
@@ -384,7 +439,6 @@ def build_tables(calib: dict, errors: list[dict[str, str]]) -> str:
         f"{chr(10).join(calib_lines)}\n"
         "\\hline\n"
         "\\end{tabular}%\n"
-        "}\n"
         "\\end{table}\n"
     )
 
@@ -426,7 +480,6 @@ def build_tables(calib: dict, errors: list[dict[str, str]]) -> str:
         "\\centering\n"
         f"\\caption{{{ERROR_TABLE_CAPTION}}}\n"
         "\\label{tab:bench3_stereo_dic}\n"
-        "\\resizebox{\\textwidth}{!}{%\n"
         "\\begin{tabular}{llrrrrrr}\n"
         "\\hline\n"
         "Case & Mapping & $N$ & \\makecell{RMSE\\\\$u$ [$\\mu$m]} & "
@@ -438,7 +491,6 @@ def build_tables(calib: dict, errors: list[dict[str, str]]) -> str:
         f"{chr(10).join(error_lines)}\n"
         "\\hline\n"
         "\\end{tabular}%\n"
-        "}\n"
         "\\end{table}\n"
     )
 
@@ -520,9 +572,12 @@ def main(argv: list[str] | None = None) -> int:
 
     calib, errors, intercase = load_inputs(compare_dir)
     _copy_source_figures(compare_dir, (paper_dir, bench_dir))
+    renders_tex = build_stereo_render_figure(
+        args.case_base_dir, (paper_dir, bench_dir)
+    )
     summary_tex = build_summary_figure(errors, intercase, (paper_dir, bench_dir))
 
-    figs_tex = build_figures(summary_tex)
+    figs_tex = build_figures(summary_tex, renders_tex)
     tabs_tex = build_tables(calib, errors)
     write_outputs(figs_tex, tabs_tex, paper_dir, bench_dir)
 
@@ -535,6 +590,7 @@ def main(argv: list[str] | None = None) -> int:
     for name in (
         "fig_bench3_stereo_dic_fields.png",
         "fig_bench3_stereo_dic_residuals.png",
+        "fig_bench3_stereo_renders.png",
         "fig_bench3_stereo_dic_summary.png",
     ):
         print(f"  {paper_dir / name}")

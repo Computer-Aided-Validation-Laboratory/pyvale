@@ -39,7 +39,7 @@ from matplotlib.ticker import ScalarFormatter
 from paper_const import repo_root
 
 PAPER_DIR = _Path(
-    "/home/wiera/Documents/paper-feebee-raytracer/figures/bench1",
+    "/home/wiera/Documents/paper-feebee-raytracer-short/figures/bench1",
 ).expanduser()
 
 BENCH_DIR = pathlib.Path("verif_bench/bench/bench1")
@@ -265,7 +265,7 @@ def build_figure(totals) -> str:
     return (
         "\\begin{figure}[htbp]\n"
         "\\centering\n"
-        "\\includegraphics[width=0.92\\textwidth]{fig_bench1_adaptive_hull.png}\n"
+        "\\includegraphics[width=0.7\\textwidth]{fig_bench1_adaptive_hull.png}\n"
         f"\\caption{{{FIG_CAPTION}}}\n"
         "\\label{fig:bench1_adaptive_hull}\n"
         "\\end{figure}\n"

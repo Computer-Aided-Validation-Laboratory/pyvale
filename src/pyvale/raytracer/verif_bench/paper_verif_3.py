@@ -25,7 +25,7 @@ from paper_const import PAPER_DIR, repo_root
 from pathlib import Path as _Path
 
 PAPER_DIR = _Path(
-    "/home/wiera/Documents/paper-feebee-raytracer/figures/verif_3",
+    "/home/wiera/Documents/paper-feebee-raytracer-short/figures/verif_3",
 ).expanduser()
 
 
@@ -36,7 +36,7 @@ HIGHRES_TAG = "highres"
 LOWRES_MESH = "tri6"
 FIG_TILE_WIDTH = "0.25\\textwidth"
 RENDER_TILE_WIDTH = "0.20\\textwidth"
-LINE_PLOT_WIDTH = "0.48\\textwidth"
+LINE_PLOT_WIDTH = "0.40\\textwidth"
 PLOT_SIZE = (3.35, 2.55)
 PLOT_DPI = 300.0
 FONT_LABEL = 10.0

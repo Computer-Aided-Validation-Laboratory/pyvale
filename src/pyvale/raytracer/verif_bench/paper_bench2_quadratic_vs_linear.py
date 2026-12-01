@@ -23,7 +23,7 @@ from pathlib import Path as _Path
 from paper_const import repo_root
 
 PAPER_DIR = _Path(
-    "/home/wiera/Documents/paper-feebee-raytracer/figures/bench2",
+    "/home/wiera/Documents/paper-feebee-raytracer-short/figures/bench2",
 ).expanduser()
 
 BENCH_DIR = pathlib.Path("verif_bench/bench/bench2")
@@ -73,8 +73,7 @@ FIG_CAPTION = (
 )
 
 NORMAL_FIG_CAPTION = (
-    "Surface-normal error for benchmark case 2. The panels mirror "
-    "Fig.~\\ref{fig:bench2_pareto} but the vertical axis is the RMS angle in "
+    "Surface-normal error for benchmark case 2. The vertical axis is the RMS angle in "
     "degrees between the normal returned at the hit and the analytic surface "
     "normal."
 )
@@ -417,7 +416,7 @@ def _pareto_chart(stats, error_key, ylabel, out_stem, fig_caption,
     return (
         "\\begin{figure}[htbp]\n"
         "\\centering\n"
-        f"\\includegraphics[width=0.96\\textwidth]{{{out_stem}}}\n"
+        f"\\includegraphics[width=0.7\\textwidth]{{{out_stem}}}\n"
         f"\\caption{{{fig_caption}}}\n"
         f"\\label{{{fig_label}}}\n"
         "\\end{figure}\n"
@@ -601,7 +600,7 @@ def build_camera_figure(cameras) -> str:
     return (
         "\\begin{figure}[htbp]\n"
         "\\centering\n"
-        "\\includegraphics[width=0.96\\textwidth]{fig_bench2_camera.png}\n"
+        "\\includegraphics[width=0.7\\textwidth]{fig_bench2_camera.png}\n"
         f"\\caption{{{CAMERA_FIG_CAPTION}}}\n"
         "\\label{fig:bench2_camera}\n"
         "\\end{figure}\n"
