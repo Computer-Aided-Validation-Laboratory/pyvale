@@ -14,9 +14,7 @@
 #include <iostream>
 #include <memory>
 #include <stdexcept>
-
-// commoncpp header files
-#include "../../commoncpp/Eigen/Dense"
+#include <Eigen/Dense>
 
 // raytracer header files
 #include "rtbvh.h"

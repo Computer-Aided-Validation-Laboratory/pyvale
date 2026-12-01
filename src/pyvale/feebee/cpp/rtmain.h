@@ -15,15 +15,13 @@
 #include <nanobind/stl/filesystem.h>
 
 // C++ header files
+#include <Eigen/Dense>
 #include <cmath>
 #include <filesystem>
 #include <iostream>
 #include <array>
 #include <vector>
 #include <chrono>
-
-// commoncpp header files
-#include "../../commoncpp/Eigen/Dense"
 
 // raytracer header files
 #include "rteigentypes.h"

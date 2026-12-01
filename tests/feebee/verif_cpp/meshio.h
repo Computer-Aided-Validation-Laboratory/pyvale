@@ -7,7 +7,7 @@
 #include <optional>
 #include <cstdlib>
 
-#include "../../../commoncpp/Eigen/Dense"
+#include <Eigen/Dense>
 
 #include "verifconstants.h"
 

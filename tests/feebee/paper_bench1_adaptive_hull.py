@@ -95,7 +95,8 @@ def run_binary_if_needed() -> None:
     if not binary.exists():
         print(
             "Missing bench1 outputs. Build the case first (from feebee/):\n"
-            "  g++ -O2 -std=c++20 -fopenmp -o bench1_adaptive_hull \\\n"
+            "Set EIGEN_INCLUDE_DIR to the directory containing Eigen/Dense.\n"
+            "  g++ -O2 -std=c++20 -fopenmp -I\"$EIGEN_INCLUDE_DIR\" -o bench1_adaptive_hull \\\n"
             "      bench1_adaptive_hull.cpp cpp/rtrayintersection_modes.cpp\n"
             "  ./bench1_adaptive_hull",
             file=sys.stderr,

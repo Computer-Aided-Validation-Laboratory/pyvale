@@ -45,10 +45,11 @@
 //
 // The corresponding paper figures are produced by ``paper_bench1_adaptive_hull.py``.
 //
+// Set EIGEN_INCLUDE_DIR to the directory containing Eigen/Dense.
 // Build (run from ``verif_bench/``)::
 //
 // Example build (run from verif_bench/):
-//     g++ -O2 -std=c++20 -fopenmp -o bench1_adaptive_hull
+//     g++ -O2 -std=c++20 -fopenmp -I"$EIGEN_INCLUDE_DIR" -o bench1_adaptive_hull
 //         bench1_adaptive_hull.cpp cpp/rtrayintersection_modes.cpp
 //
 // Run (run from ``verif_bench/``)::
@@ -72,7 +73,7 @@
 #include <string>
 #include <vector>
 
-#include "../../commoncpp/Eigen/Dense"
+#include <Eigen/Dense>
 
 #include "cpp/rteigentypes.h"
 #include "cpp/rtshapefuncs.h"

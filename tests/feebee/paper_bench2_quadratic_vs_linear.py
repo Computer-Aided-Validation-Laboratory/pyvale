@@ -118,7 +118,8 @@ def run_binary_if_needed() -> None:
     if not binary.exists():
         print(
             "Missing bench2 outputs. Build the case first (from feebee/):\n"
-            "  g++ -O2 -std=c++20 -fopenmp -o bench2_quadratic_vs_linear \\\n"
+            "Set EIGEN_INCLUDE_DIR to the directory containing Eigen/Dense.\n"
+            "  g++ -O2 -std=c++20 -fopenmp -I\"$EIGEN_INCLUDE_DIR\" -o bench2_quadratic_vs_linear \\\n"
             "      bench2_quadratic_vs_linear.cpp cpp/rtrayintersection_modes.cpp\n"
             "  ./bench2_quadratic_vs_linear",
             file=sys.stderr,

@@ -5,7 +5,7 @@
 #include <filesystem>
 #include <stdexcept>
 
-#include "../../../commoncpp/Eigen/Dense"
+#include <Eigen/Dense>
 
 #include "meshio.h"
 

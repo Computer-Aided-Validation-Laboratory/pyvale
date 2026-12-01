@@ -13,7 +13,6 @@
 
 // C++ header files
 #include <cmath>
-#include "./Eigen/Dense"
 #include <filesystem>
 #include <iostream>
 #include <array>
@@ -21,9 +20,9 @@
 #include <signal.h>
 //#include <chrono>
 #include <valgrind/callgrind.h>
+#include <Eigen/Dense>
 
 // commoncpp header files
-#include "../../commoncpp/Eigen/Dense"
 #include "../../commoncpp/util.hpp"
 //#include "../../commoncpp/dicsignalhandler.hpp" // In the future when nanobind cooperates
 

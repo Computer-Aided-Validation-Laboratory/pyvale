@@ -30,8 +30,9 @@
 // The corresponding paper tables and figures are produced by
 // ``paper_verif_1.py``.
 //
+// Set EIGEN_INCLUDE_DIR to the directory containing Eigen/Dense.
 // Build (run from ``verif_bench/``):
-//     g++ -std=c++20 -O2 -fopenmp -o verif_1_solver
+//     g++ -std=c++20 -O2 -fopenmp -I"$EIGEN_INCLUDE_DIR" -o verif_1_solver
 //         verif_1_solver.cpp cpp/rtrayintersection_extracted.cpp
 //
 // Run (run from ``verif_bench/``):
@@ -52,7 +53,7 @@
 #include <iomanip>
 #include <format>
 
-#include "../../commoncpp/Eigen/Dense"
+#include <Eigen/Dense>
 
 #include "cpp/rteigentypes.h"
 #include "cpp/rtshapefuncs.h"

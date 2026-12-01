@@ -7,7 +7,7 @@
 #ifndef RTEIGENCONST_H
 #define RTEIGENCONST_H
 
-#include "../../commoncpp/Eigen/Dense"
+#include <Eigen/Dense>
 #include <iostream>
 #include "rtelemconstants.h"
 

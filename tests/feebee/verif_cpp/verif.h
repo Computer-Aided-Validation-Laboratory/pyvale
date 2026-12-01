@@ -17,7 +17,7 @@
 #include <cstdint>
 #include <algorithm>
 
-#include "../../../commoncpp/Eigen/Dense"
+#include <Eigen/Dense>
 
 #include "../cpp/rtelemconstants.h"
 
