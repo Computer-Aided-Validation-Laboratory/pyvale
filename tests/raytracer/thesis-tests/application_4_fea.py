@@ -45,6 +45,12 @@ from global_utils import *
 
 from pyvale.sensorsim import EDim
 from pyvale.sensorsim.imagetools import ImageTools
+from pyvale.render import (
+    EFeebeeMaterialType,
+    EFeebeeShading,
+    EFeebeeTextureSampler,
+    FeebeeConfig,
+)
 from pyvale.raytracer.rtmesh import *
 from pyvale.raytracer.rtcamera import *
 from pyvale.raytracer.rtscene import *
@@ -221,15 +227,15 @@ def configure_case_media(test_case: TestCaseApp, pipe: RTMesh, water: RTMesh) ->
     """Sets the refractive surfaces for the requested optical case."""
     if test_case == TestCaseApp.PIPE:
         pipe.set_surface(SurfType.FIELD_COLOR,
-                         material_type=MaterialType.REFRACTIVE,
+                         material_type=EFeebeeMaterialType.REFRACTIVE,
                          material=MaterialPresets.PLASTIC_ACRYLIC)
     elif test_case == TestCaseApp.WATER:
         pipe.set_surface(SurfType.FIELD_COLOR,
-                         material_type=MaterialType.REFRACTIVE,
+                         material_type=EFeebeeMaterialType.REFRACTIVE,
                          material=MaterialPresets.PLASTIC_ACRYLIC,
                          priority=1)
         water.set_surface(SurfType.FIELD_COLOR,
-                          material_type=MaterialType.REFRACTIVE,
+                          material_type=EFeebeeMaterialType.REFRACTIVE,
                           material=MaterialPresets.WATER,
                           priority=0)
 
@@ -556,7 +562,7 @@ def render_stereo_calibration(test_case: TestCaseApp,
                                 world_position=roi_center)
     sync_visual_surface(cal)
     cal.set_surface(SurfType.TEXTURE, surface_fill=cal_texture,
-                    material_type=MaterialType.UNLIT)
+                    material_type=EFeebeeMaterialType.UNLIT)
 
     scene = Scene()
     if through_media:
@@ -564,17 +570,11 @@ def render_stereo_calibration(test_case: TestCaseApp,
     scene.add_rtmesh(cal)
     scene.add_camera(cam0)
     scene.add_camera(cam1)
-    scene.set_background(np.zeros(3)) # Black background for the dot target
 
     # SceneVisualiser([cal, pipe, water], cam0)
     # SceneVisualiser([cal, pipe], cam0)
 
-    render_scene(render_height, render_width, scene, anti_alias, out_dir,
-                 RenderType.DYNAMIC,
-                 texture_sampler=TextureSampler.CATMULL_ROM,
-                 shading_type=ShadingType.FLAT,
-                 image_format=image_format,
-                 omp_thread_count=None)
+    render_scene(render_height, render_width, scene, FeebeeConfig(antialiasing_samples=anti_alias, output_dir=out_dir, texture_sampler=EFeebeeTextureSampler.CATMULL_ROM, shading=EFeebeeShading.FLAT, background_colour=np.zeros(3)), RenderType.DYNAMIC, image_format=image_format, omp_thread_count=None)
 
 
 def render_stereo_dic(scene: Scene,
@@ -593,22 +593,11 @@ def render_stereo_dic(scene: Scene,
     therefore written to a temporary directory and moved to rtimage_1_cam*.
     """
     reference_scene = deepcopy(scene)
-    render_scene(render_height, render_width, reference_scene, anti_alias,
-                 out_dir, RenderType.STATIC, frames_to_render=0,
-                 texture_sampler=TextureSampler.CATMULL_ROM,
-                 shading_type=ShadingType.FLAT,
-                 image_format=image_format,
-                 omp_thread_count=None)
+    render_scene(render_height, render_width, reference_scene, FeebeeConfig(antialiasing_samples=anti_alias, output_dir=out_dir, texture_sampler=EFeebeeTextureSampler.CATMULL_ROM, shading=EFeebeeShading.FLAT, background_colour=np.zeros(3)), RenderType.STATIC, frames_to_render=0, image_format=image_format, omp_thread_count=None)
 
     deformed_dir = test_dir(out_dir, "_deformed")
     deformed_scene = deepcopy(scene)
-    render_scene(render_height, render_width, deformed_scene, anti_alias,
-                 deformed_dir, RenderType.STATIC,
-                 frames_to_render=displaced_frame_idx,
-                 texture_sampler=TextureSampler.CATMULL_ROM,
-                 shading_type=ShadingType.FLAT,
-                 image_format=image_format,
-                 omp_thread_count=None)
+    render_scene(render_height, render_width, deformed_scene, FeebeeConfig(antialiasing_samples=anti_alias, output_dir=deformed_dir, texture_sampler=EFeebeeTextureSampler.CATMULL_ROM, shading=EFeebeeShading.FLAT, background_colour=np.zeros(3)), RenderType.STATIC, frames_to_render=displaced_frame_idx, image_format=image_format, omp_thread_count=None)
 
     for cam_idx in range(2):
         source = deformed_dir / f"rtimage_0_cam{cam_idx}.bmp"
@@ -727,7 +716,7 @@ def plate_stereo_test(test_case: TestCaseApp,
     # 4. Texture and speckle pattern information for the plate
     # The loaded texture is 2464 x 2056 px (5MPx), 8-bit .tiff; speckles sampled by 5 pixels
     object.set_surface(SurfType.TEXTURE, surface_fill=object_texture,
-                       material_type=MaterialType.DIFFUSE)
+                       material_type=EFeebeeMaterialType.DIFFUSE)
     uv_scale = speckle_scaling(image_width_phs6, image_height_phs6, 2464, 2056, 5, 5)
     object.uvs *= uv_scale
 

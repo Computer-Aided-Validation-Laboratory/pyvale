@@ -4,10 +4,16 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ================================================================================
 
-from pathlib import Path
 from pyvale.raytracer.rtscene import *
 from pyvale.raytracer.rtoutputformat import *
-from pyvale.raytracer.rtmesh import SurfType, MaterialType, MeshType
+from pyvale.raytracer.rtfeebee import (
+    material_type_to_int,
+    shading_to_int,
+    texture_sampler_to_int,
+)
+from pyvale.raytracer.rtmesh import SurfType, MeshType
+
+from pyvale.render.feebee import EFeebeeMaterialType, EFeebeeShading, FeebeeConfig
 
 from pyvale.raytracer.rtmaincpp import cpp_render_scene # Import C++ backend
 
@@ -50,7 +56,7 @@ def check_uniform_elements(scene: Scene):
     elements_detected = set(scene.nodes_per_element) # Remove duplicates
     return len(elements_detected) == 1 # True if all element types are the same
 
-def set_depths(scene: Scene, max_depth: int | None, min_refractive_depth: int | None) -> int:
+def set_depths(scene: Scene, max_depth: int | None, min_refractive_depth: int | None) -> tuple[int, int]:
     """
     Checks and sets the maximum depth for secondary rays.
 
@@ -65,8 +71,8 @@ def set_depths(scene: Scene, max_depth: int | None, min_refractive_depth: int | 
 
     Returns:
     --------
-    int
-        The maximum depth for secondary rays.
+    tuple[int, int]
+        The maximum depth and minimum refractive depth for secondary rays.
     
     Raises:
     -------
@@ -74,7 +80,9 @@ def set_depths(scene: Scene, max_depth: int | None, min_refractive_depth: int | 
         If the depth is less than 1 or greater than 2147483647 or the maximum depth is less than the minimum refractive depth.
 
     """
-    dielectric_count = scene.materials.count(MaterialType.REFRACTIVE.as_int)
+    dielectric_count = scene.materials.count(
+        material_type_to_int(EFeebeeMaterialType.REFRACTIVE)
+    )
     solid_count = scene.mesh_object_types.count(MeshType.SOLID) # Solids can have thick walls, so they will need more bounces
     if max_depth is not None and min_refractive_depth is not None: # Check user-defined values
         # Max depth
@@ -105,7 +113,7 @@ def set_depths(scene: Scene, max_depth: int | None, min_refractive_depth: int | 
                 max_depth = 15
             print(f"Maximum depth not set. Automatically set value to {max_depth}.")
         if min_refractive_depth is None:
-            if MaterialType.REFRACTIVE.as_int in scene.materials:
+            if material_type_to_int(EFeebeeMaterialType.REFRACTIVE) in scene.materials:
                 # More than 3 different priority (nestedness) values => Likely highely nested scenario => Need more depth
                 if nested_dielectric_count >= 3:
                     max_depth = 50
@@ -139,16 +147,11 @@ def set_depths(scene: Scene, max_depth: int | None, min_refractive_depth: int | 
 def render_scene(image_height: int,
                  image_width: int,
                  scene: Scene,
-                 antialiasing_samples: int,
-                 out_directory_path: Path,
+                 config: FeebeeConfig,
                  render_type: RenderType = RenderType.DYNAMIC,
-                 frames_to_render: int = None,
-                 texture_sampler: TextureSampler | None = None,
-                 shading_type: ShadingType | None = None,
+                 frames_to_render: int | None = None,
                  image_format: ImageFormat | None = None,
-                 max_depth: int | None = None,
-                 min_refractive_depth: int | None = None,
-                 omp_thread_count: int | None = None):
+                 omp_thread_count: int | None = None) -> None:
     """
     Performs checks and dispatches the scene to the C++ rendering backend.
 
@@ -160,26 +163,17 @@ def render_scene(image_height: int,
         The width of the output image in pixels.
     scene: Scene
         The scene to render.
-    antialiasing_samples: int
-        The number of antialiasing samples to use.
-    out_directory_path: Path
-        The path to the output directory.
+    config: FeebeeConfig
+        Global Feebee render options: sample count, shading, texture sampling,
+        ray depths, background colour, scene refractive index and output
+        directory.
     render_type: RenderType
         The type of rendering to perform. Can be either DYNAMIC or STATIC.
-    frames_to_render: int
+    frames_to_render: int | None
         Dynamic renders: The number of frames to render. Defaults to the maximum timesteps there is available data for; if some meshes lack data for all timeframes, it is pre-filled with last known values.
         Static renders: Index of the single frame to render; defaults to the first one otherwise. Nb4 this could maybe be a tuple to specify the range instead?
-    texture_sampler: TextureSampler | None
-        The algorithm used to sample the textures onto the mesh surfaces. Defaults to None and gets set to nearest neighbour.
-    shading_type: ShadingType | None
-        The type of shading to use. Can be either FLAT (geometric normals used for shading) or BLENDED (node normals used for shading). Defaults to FLAT.
     image_format: ImageFormat | None
         The format of the output image. Defaults to an 8-bit single-channel BMP image (grayscale by default).
-    max_depth: int | None
-        Maximum depth for secondary rays. Higher value is recommended for refractive materials. Defaults to None.
-    min_refractive_depth: int | None
-        Minimum depth for refractive materials to track rays deterministically before they can get terminated by Russian roulette. Generally, this will have to increase
-        as you add more nested dielectrics or dielectrics that have thick walls. Warning: this greatly increases render time.
     omp_thread_count: int | None
         Optional. Allows the user to set the number of cores used by OpenMP to parallelise the renderer.
 
@@ -192,6 +186,11 @@ def render_scene(image_height: int,
     --------
     None, but rendered images will be saved to the specified output directory.
     """
+    if config.output_dir is None:
+        raise ValueError("FeebeeConfig.output_dir must be set before rendering.")
+    if config.antialiasing_samples <= 0:
+        raise ValueError("FeebeeConfig.antialiasing_samples must be positive.")
+
     # 1. Assign default values depending on the render type if target frame count was not specified
     if frames_to_render is None:
         if render_type == RenderType.STATIC:
@@ -218,26 +217,23 @@ def render_scene(image_height: int,
     else:
         raise ValueError(f"Number of requested frames ({frames_to_render}) exceeds the number of timesteps with availabile data ({scene.timestep_count}).")
 
-    # 4. If texture sampling method is not selected, set to nearest neighbour by default (both to be able to render and because C++ expects an int, so we want to pass a number even for solid surfaces)
-    if texture_sampler is None:
-        texture_sampler = TextureSampler.NEAREST_NEIGHBOUR
-        # Display information about setting the algorithm type if there are textured meshes in the scene 
-        if SurfType.TEXTURE in scene.surface_types:
-            print("Texture sampler not selected. Using nearest neighbour.")
+    # 4. Texture sampling always uses a backend integer code, even for solid surfaces
+    texture_sampler_code = texture_sampler_to_int(config.texture_sampler)
+    if SurfType.TEXTURE in scene.surface_types:
+        print(f"Texture sampler: {config.texture_sampler.value}.")
 
     # 5. Build the refractive index list with the scene RI at the end so the renderer needs fewer arguments while mesh indexing stays consistent
-    refractive_indices = [*scene.refractive_indices, scene.scene_ri]
+    refractive_indices = [*scene.refractive_indices, config.scene_refractive_index]
 
     # 6. Shading type
-    if shading_type == None:
-        shading_type = ShadingType.FLAT
-        print("No shading selected. Defaulting to FLAT: geometric normals will be used for all elements.")
-    elif shading_type == ShadingType.FLAT:
+    shading = config.shading
+    if shading == EFeebeeShading.FLAT:
         print("Flat shading selected. Geometric normals will be used for all elements.")
-    elif shading_type == ShadingType.BLENDED:
+    elif shading == EFeebeeShading.BLENDED:
         print("Blended shading selected. Angle-averaged node normals will be used for TRI3, and Jacobians for QUAD4, QUAD8, QUAD9, and TRI6.")
-    elif shading_type == ShadingType.ANGLE_AVG_BLENDED:
-        print("Angle-averaged blended shading selected. Angle-averaged node normals will be used for all elements.")
+    elif shading == EFeebeeShading.ANGLE_AVERAGED:
+        print("Angle-averaged shading selected. Angle-averaged node normals will be used for all elements.")
+    shading_code = shading_to_int(shading)
     
     # 7. Image format setting
     # Set default
@@ -252,7 +248,11 @@ def render_scene(image_height: int,
         print("Please note that colorful textures are currently not supported and they will still be sampled in grayscale.")
 
     # Check and set max depth
-    max_depth, min_refractive_depth = set_depths(scene, max_depth, min_refractive_depth)
+    max_depth, min_refractive_depth = set_depths(
+        scene,
+        config.max_depth,
+        config.min_refractive_depth,
+    )
 
     if omp_thread_count is not None:
         if omp_thread_count <= 0:
@@ -275,12 +275,12 @@ def render_scene(image_height: int,
         # Worst case: mixture of different surface and element types
     #    pass
 
-    print(f"The output will be written to: {out_directory_path}")
+    print(f"The output will be written to: {config.output_dir}")
     
     cpp_render_scene(image_height,
                      image_width,
-                     antialiasing_samples,
-                     out_directory_path,
+                     config.antialiasing_samples,
+                     config.output_dir,
                      scene.timestep_count,
                      scene.camera_center,
                      scene.pixel_00_center,
@@ -297,9 +297,9 @@ def render_scene(image_height: int,
                      scene.mesh_priorities,
                      scene.mesh_object_types,
                      scene.mesh_thickness,
-                     scene.background_color,
-                     texture_sampler,
-                     shading_type,
+                     config.background_colour,
+                     texture_sampler_code,
+                     shading_code,
                      max_depth,
                      min_refractive_depth,
                      grayscale,

@@ -26,12 +26,12 @@ from scipy.spatial.transform import Rotation
 
 import pyvale.data as dataset
 from pyvale.data import EElemTest
+from pyvale.render import EFeebeeMaterialType, EFeebeeShading, FeebeeConfig
 from pyvale.raytracer.rtcamera import Camera
 from pyvale.raytracer.rtmain import render_scene
 from pyvale.raytracer.rtmesh import (
     Anchor,
     Axis,
-    MaterialType,
     SurfType,
     any_mesh_to_rtmesh,
     simdata_to_rtmesh,
@@ -42,7 +42,6 @@ from pyvale.raytracer.rtoutputformat import (
     ImageFormat,
     OutputFormat,
     RenderType,
-    ShadingType,
 )
 from pyvale.raytracer.rtscene import Scene
 
@@ -97,7 +96,7 @@ for elem_type, pos, colour in simdata_specs:
     mesh.set_surface(
         surface_type=SurfType.FIELD_COLOR,
         surface_fill=colour,
-        material_type=MaterialType.DIFFUSE,
+        material_type=EFeebeeMaterialType.DIFFUSE,
     )
     scene.add_rtmesh(mesh)
 
@@ -127,7 +126,7 @@ sphere_mesh = any_mesh_to_rtmesh(
 sphere_mesh.set_surface(
     surface_type=SurfType.FIELD_COLOR,
     surface_fill=np.array([0.25, 0.78, 0.78]),
-    material_type=MaterialType.DIFFUSE,
+    material_type=EFeebeeMaterialType.DIFFUSE,
 )
 scene.add_rtmesh(sphere_mesh)
 
@@ -142,13 +141,16 @@ image_format = ImageFormat(
     grayscale=False,
 )
 
+config = FeebeeConfig(
+    antialiasing_samples=8,
+    output_dir=out_dir,
+    shading=EFeebeeShading.BLENDED,
+)
 render_scene(
     image_height=image_height,
     image_width=image_width,
     scene=scene,
-    antialiasing_samples=8,
-    out_directory_path=out_dir,
+    config=config,
     render_type=RenderType.STATIC,
-    shading_type=ShadingType.BLENDED,
     image_format=image_format,
 )

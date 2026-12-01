@@ -12,15 +12,15 @@ This example showcases the four surface material models supported by
 ``pyvale.raytracer`` alongside ``MaterialPresets`` and custom ``Material``
 definitions:
 
-* ``MaterialType.DIFFUSE``    — Lambertian diffuse scattering (floor + backdrop)
-* ``MaterialType.SPECULAR``   — mirror-like metallic reflection (``MaterialPresets.COPPER``)
-* ``MaterialType.REFRACTIVE`` — dielectric refraction as a ``MeshType.SOLID``
+* ``EFeebeeMaterialType.DIFFUSE``    — Lambertian diffuse scattering (floor + backdrop)
+* ``EFeebeeMaterialType.SPECULAR``   — mirror-like metallic reflection (``MaterialPresets.COPPER``)
+* ``EFeebeeMaterialType.REFRACTIVE`` — dielectric refraction as a ``MeshType.SOLID``
   (``MaterialPresets.GLASS_BOROSILICATE``) and as a thin ``MeshType.SHELL``
   (custom tinted acrylic ``Material``)
-* ``MaterialType.UNLIT``      — constant flat shading ignoring lighting
+* ``EFeebeeMaterialType.UNLIT``      — constant flat shading ignoring lighting
 
-We also compare ``ShadingType.BLENDED`` (smooth vertex/Jacobian normals) and
-``ShadingType.FLAT`` (faceted geometric normals).
+We also compare ``EFeebeeShading.BLENDED`` (smooth vertex/Jacobian normals) and
+``EFeebeeShading.FLAT`` (faceted geometric normals).
 """
 
 from pathlib import Path
@@ -30,13 +30,17 @@ from scipy.spatial.transform import Rotation
 
 import pyvale.data as dataset
 from pyvale.data import EElemTest
+from pyvale.render import (
+    EFeebeeMaterialType,
+    EFeebeeShading,
+    FeebeeConfig,
+    FeebeeMaterial,
+)
 from pyvale.raytracer.rtcamera import Camera
 from pyvale.raytracer.rtmain import render_scene
 from pyvale.raytracer.rtmesh import (
     Anchor,
     Axis,
-    MaterialType,
-    MeshType,
     SurfType,
     any_mesh_to_rtmesh,
     simdata_to_rtmesh,
@@ -48,9 +52,8 @@ from pyvale.raytracer.rtoutputformat import (
     ImageFormat,
     OutputFormat,
     RenderType,
-    ShadingType,
 )
-from pyvale.raytracer.rtpresets import Material, MaterialPresets
+from pyvale.raytracer.rtpresets import MaterialPresets
 from pyvale.raytracer.rtscene import Scene
 
 # %%
@@ -61,8 +64,6 @@ out_dir = Path.cwd() / "pyvale-output" / "raytracer" / "ex5_materials_and_shadin
 out_dir.mkdir(parents=True, exist_ok=True)
 
 scene = Scene()
-# Set the ambient medium refractive index (air ~ 1.0003).
-scene.set_refractive_index(1.0003)
 
 image_width = 640
 image_height = 360
@@ -105,7 +106,7 @@ floor_mesh.rotate(Rotation.from_euler("x", 10.0, degrees=True))
 floor_mesh.set_surface(
     SurfType.FIELD_COLOR,
     surface_fill=np.array([0.75, 0.75, 0.75]),
-    material_type=MaterialType.DIFFUSE,
+    material_type=EFeebeeMaterialType.DIFFUSE,
 )
 
 # 1. Specular metallic sphere (MaterialPresets.COPPER)
@@ -119,7 +120,7 @@ copper_sphere = any_mesh_to_rtmesh(
 snap_to(copper_sphere, floor_mesh, axis=Axis.Y, align=(), gap=0.0, stack_above=True, rotate=True)
 copper_sphere.set_surface(
     SurfType.FIELD_COLOR,
-    material_type=MaterialType.SPECULAR,
+    material_type=EFeebeeMaterialType.SPECULAR,
     material=MaterialPresets.COPPER,
 )
 
@@ -134,14 +135,18 @@ glass_sphere = any_mesh_to_rtmesh(
 snap_to(glass_sphere, floor_mesh, axis=Axis.Y, align=(), gap=0.0, stack_above=True, rotate=True)
 glass_sphere.set_surface(
     SurfType.FIELD_COLOR,
-    material_type=MaterialType.REFRACTIVE,
+    material_type=EFeebeeMaterialType.REFRACTIVE,
     material=MaterialPresets.GLASS_BOROSILICATE,
-    mesh_type=MeshType.SOLID,
     reference_thickness=0.22,
 )
 
-# 3. Refractive thin-shell tinted acrylic cube (MeshType.SHELL + custom Material)
-tinted_acrylic = Material(color=np.array([0.65, 0.85, 0.98]), RI=1.490)
+# 3. Refractive thin-shell tinted acrylic cube (FeebeeMaterial shell)
+tinted_acrylic = FeebeeMaterial(
+    colour=np.array([0.65, 0.85, 0.98]),
+    refractive_index=1.490,
+    is_shell=True,
+    thickness=0.015,
+)
 shell_cube = simdata_to_rtmesh(
     hex20_path,
     target_size=0.18,
@@ -153,10 +158,8 @@ shell_cube = simdata_to_rtmesh(
 snap_to(shell_cube, floor_mesh, axis=Axis.Y, align=(), gap=0.0, stack_above=True, rotate=True)
 shell_cube.set_surface(
     SurfType.FIELD_COLOR,
-    material_type=MaterialType.REFRACTIVE,
+    material_type=EFeebeeMaterialType.REFRACTIVE,
     material=tinted_acrylic,
-    mesh_type=MeshType.SHELL,
-    thickness=0.015,
     reference_thickness=0.015,
 )
 
@@ -172,7 +175,7 @@ snap_to(backdrop_cube, floor_mesh, axis=Axis.Y, align=(), gap=0.0, stack_above=T
 backdrop_cube.set_surface(
     SurfType.FIELD_COLOR,
     surface_fill=np.array([0.92, 0.52, 0.47]),
-    material_type=MaterialType.UNLIT,
+    material_type=EFeebeeMaterialType.UNLIT,
 )
 
 scene.add_rtmesh([floor_mesh, copper_sphere, glass_sphere, shell_cube, backdrop_cube])
@@ -180,7 +183,7 @@ scene.add_rtmesh([floor_mesh, copper_sphere, glass_sphere, shell_cube, backdrop_
 # %%
 # Rendering with smooth blended shading
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-# ``ShadingType.BLENDED`` interpolates vertex normals (or exact element
+# ``EFeebeeShading.BLENDED`` interpolates vertex normals (or exact element
 # Jacobians for higher-order curved elements), eliminating faceting on spheres
 # and curved surfaces.
 
@@ -191,13 +194,17 @@ image_format = ImageFormat(
     grayscale=False,
 )
 
+config = FeebeeConfig(
+    antialiasing_samples=16,
+    output_dir=out_dir,
+    scene_refractive_index=1.0003,
+    shading=EFeebeeShading.BLENDED,
+)
 render_scene(
     image_height=image_height,
     image_width=image_width,
     scene=scene,
-    antialiasing_samples=16,
-    out_directory_path=out_dir,
+    config=config,
     render_type=RenderType.STATIC,
-    shading_type=ShadingType.BLENDED,
     image_format=image_format,
 )

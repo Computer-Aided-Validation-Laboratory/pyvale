@@ -14,6 +14,12 @@ from convergence_common import *
 from pyvale.sensorsim.imagetools import ImageTools
 from pyvale.data.dataset import dic_pattern_5mpx_path
 import os
+from pyvale.render import (
+    EFeebeeMaterialType,
+    EFeebeeShading,
+    EFeebeeTextureSampler,
+    FeebeeConfig,
+)
 from pyvale.raytracer.rtmesh import *
 from pyvale.raytracer.rtmeshvisuals import *
 from pyvale.raytracer.rtcamera import *
@@ -397,13 +403,13 @@ def rmb_test(test_case: TestCaseApp, aa_samples: int = 1, fallback:bool = False,
         print(f"--------------------------------\nTESTED CASE: AIR DIFFUSE\n--------------------------------")
     elif test_case == TestCaseApp.PIPE:
         print(f"--------------------------------\nTESTED CASE: EMPTY PIPE\n--------------------------------")
-        pipe.set_surface(SurfType.FIELD_COLOR, material_type=MaterialType.REFRACTIVE, material=MaterialPresets.PLASTIC_ACRYLIC)
+        pipe.set_surface(SurfType.FIELD_COLOR, material_type=EFeebeeMaterialType.REFRACTIVE, material=MaterialPresets.PLASTIC_ACRYLIC)
         scene.add_rtmesh(pipe)
     elif test_case == TestCaseApp.WATER:
         print(f"--------------------------------\nTESTED CASE: PIPE WITH WATER\n----------------------------")
-        pipe.set_surface(SurfType.FIELD_COLOR, material_type=MaterialType.REFRACTIVE, material=MaterialPresets.PLASTIC_ACRYLIC, priority=1)
+        pipe.set_surface(SurfType.FIELD_COLOR, material_type=EFeebeeMaterialType.REFRACTIVE, material=MaterialPresets.PLASTIC_ACRYLIC, priority=1)
         scene.add_rtmesh(pipe)
-        water.set_surface(SurfType.FIELD_COLOR, material_type=MaterialType.REFRACTIVE, material=MaterialPresets.WATER, priority=0)
+        water.set_surface(SurfType.FIELD_COLOR, material_type=EFeebeeMaterialType.REFRACTIVE, material=MaterialPresets.WATER, priority=0)
         scene.add_rtmesh(water)
 
     # 4. Create mock displacement for the object
@@ -428,7 +434,7 @@ def rmb_test(test_case: TestCaseApp, aa_samples: int = 1, fallback:bool = False,
     else:
         object.import_uvs(Path.with_name(object_path, f"{pet_name}_TRI3_uvs.csv"))
     object_texture = ImageTools.load_image_greyscale(dic_pattern_5mpx_path())
-    object.set_surface(SurfType.TEXTURE, surface_fill=object_texture, material_type=MaterialType.DIFFUSE)
+    object.set_surface(SurfType.TEXTURE, surface_fill=object_texture, material_type=EFeebeeMaterialType.DIFFUSE)
     # Scale the UVs to get 3.5 px speckles in the rendered images
     uv_scale = speckle_scaling(image_width, image_height, 2464, 2056, 5, 3.5) # Returns [delta_u, delta_v] array
     object.uvs = object.uvs * uv_scale
@@ -454,11 +460,11 @@ def rmb_test(test_case: TestCaseApp, aa_samples: int = 1, fallback:bool = False,
         image_width = image_width - 2 * horizontal_crop_px
     scene.add_camera(cam)
     if frame_idx is None:
-        render_scene(image_height, image_width, scene, anti_alias, target_path, RenderType.DYNAMIC, texture_sampler = TextureSampler.CATMULL_ROM, shading_type = ShadingType.FLAT, image_format = output_format, omp_thread_count = None)
+        render_scene(image_height, image_width, scene, FeebeeConfig(antialiasing_samples=anti_alias, output_dir=target_path, texture_sampler=EFeebeeTextureSampler.CATMULL_ROM, shading=EFeebeeShading.FLAT), RenderType.DYNAMIC, image_format=output_format, omp_thread_count=None)
     else:
         target_path = test_dir(BASE_TEST_DIR, base_data_dir + f"/frame_{frame_idx}")
         if frame_idx <= 9:
-            render_scene(image_height, image_width, scene, anti_alias, target_path, RenderType.STATIC, frames_to_render=frame_idx, texture_sampler = TextureSampler.CATMULL_ROM, shading_type = ShadingType.FLAT, image_format = output_format, omp_thread_count = None)
+            render_scene(image_height, image_width, scene, FeebeeConfig(antialiasing_samples=anti_alias, output_dir=target_path, texture_sampler=EFeebeeTextureSampler.CATMULL_ROM, shading=EFeebeeShading.FLAT), RenderType.STATIC, frames_to_render=frame_idx, image_format=output_format, omp_thread_count=None)
         else:
             raise ValueError(f"Wrong frame index: {frame_idx}")
     """

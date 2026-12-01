@@ -37,16 +37,18 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from pyvale.raytracer.rtcamera import Camera
-from pyvale.raytracer.rtmain import (
-    RenderType,
-    ShadingType,
-    TextureSampler,
-    render_scene,
+from pyvale.render import (
+    EFeebeeMaterialType,
+    EFeebeeShading,
+    EFeebeeTextureSampler,
+    FeebeeConfig,
+    image_grayscale,
+    image_load,
 )
+from pyvale.raytracer.rtcamera import Camera
+from pyvale.raytracer.rtmain import RenderType, render_scene
 from pyvale.raytracer.rtmesh import *
 from pyvale.raytracer.rtscene import Scene
-from pyvale.render import image_grayscale, image_load
 
 import pyvale.sensorsim as sens
 
@@ -140,7 +142,7 @@ def build_scene(mesh: RTMesh,
         mesh.set_surface(
             surface_type=SurfType.FIELD_COLOR,
             surface_fill=np.ones(3) * 1.0,
-            material_type=MaterialType.UNLIT,
+            material_type=EFeebeeMaterialType.UNLIT,
         )
     elif shader_name == "tex":
         if texture is None:
@@ -148,7 +150,7 @@ def build_scene(mesh: RTMesh,
         mesh.set_surface(
             surface_type=SurfType.TEXTURE,
             surface_fill=texture,
-            material_type=MaterialType.UNLIT,
+            material_type=EFeebeeMaterialType.UNLIT,
         )
     else:
         raise ValueError(f"Unsupported shader name: {shader_name}")
@@ -156,7 +158,6 @@ def build_scene(mesh: RTMesh,
     scene = Scene()
     scene.add_camera(camera)
     scene.add_rtmesh(mesh)
-    scene.set_background(np.ones(3) * 0.0)
     return scene
 
 
@@ -172,16 +173,20 @@ def render_at_subsamples(scene: Scene,
     kept. The renderer is pinned to ``omp_threads`` OpenMP threads. Returns the
     final path and the render wall-clock time in seconds.
     """
+    config = FeebeeConfig(
+        antialiasing_samples=subsamples,
+        output_dir=out_dir,
+        texture_sampler=EFeebeeTextureSampler.CATMULL_ROM,
+        shading=EFeebeeShading.FLAT,
+        background_colour=np.zeros(3),
+    )
     start = time.perf_counter()
     render_scene(
         pixels_num[1],
         pixels_num[0],
         scene,
-        subsamples,
-        out_dir,
+        config,
         RenderType.STATIC,
-        texture_sampler=TextureSampler.CATMULL_ROM,
-        shading_type=ShadingType.FLAT,
         omp_thread_count=omp_threads,
     )
     elapsed = time.perf_counter() - start

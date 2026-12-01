@@ -28,14 +28,20 @@ from scipy.spatial.transform import Rotation
 
 import pyvale.data as dataset
 from pyvale.data import EElemTest
-from pyvale.render import image_grayscale, image_load
+from pyvale.render import (
+    EFeebeeMaterialType,
+    EFeebeeShading,
+    EFeebeeTextureSampler,
+    FeebeeConfig,
+    image_grayscale,
+    image_load,
+)
 from pyvale.raytracer.rtblender import BlenderUnwrapper
 from pyvale.raytracer.rtcamera import Camera
 from pyvale.raytracer.rtmain import render_scene
 from pyvale.raytracer.rtmesh import (
     Anchor,
     Axis,
-    MaterialType,
     SurfType,
     create_rigid_linear_translation,
     simdata_to_rtmesh,
@@ -47,8 +53,6 @@ from pyvale.raytracer.rtoutputformat import (
     ImageFormat,
     OutputFormat,
     RenderType,
-    ShadingType,
-    TextureSampler,
 )
 from pyvale.raytracer.rtscene import Scene
 
@@ -121,7 +125,7 @@ for mesh in (plate_mesh, moving_cube):
     mesh.set_surface(
         surface_type=SurfType.TEXTURE,
         surface_fill=speckle_img,
-        material_type=MaterialType.DIFFUSE,
+        material_type=EFeebeeMaterialType.DIFFUSE,
     )
 
 scene.add_rtmesh([plate_mesh, moving_cube])
@@ -133,15 +137,18 @@ image_format = ImageFormat(
     grayscale=True,
 )
 
+config = FeebeeConfig(
+    antialiasing_samples=4,
+    output_dir=out_dir,
+    texture_sampler=EFeebeeTextureSampler.BSPLINE,
+    shading=EFeebeeShading.BLENDED,
+)
 render_scene(
     image_height=image_height,
     image_width=image_width,
     scene=scene,
-    antialiasing_samples=4,
-    out_directory_path=out_dir,
+    config=config,
     render_type=RenderType.DYNAMIC,
     frames_to_render=n_frames,
-    texture_sampler=TextureSampler.BSPLINE,
-    shading_type=ShadingType.BLENDED,
     image_format=image_format,
 )

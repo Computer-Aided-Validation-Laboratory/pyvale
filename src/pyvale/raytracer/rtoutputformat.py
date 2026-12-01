@@ -17,23 +17,6 @@ class RenderType(Enum):
     STATIC = 0
     DYNAMIC = 1
 
-# Enum to specify the texture sampler type
-# Must match the enum in rtcolorsampling.h on the C++ side
-class TextureSampler(IntEnum):
-    NEAREST_NEIGHBOUR = 0
-    LANCZOS_2 = 1
-    LANCZOS_3 = 2
-    CATMULL_ROM = 3
-    MITCHELL_NETRAVALI = 4
-    BSPLINE = 5
-    QUINTIC_SPLINE = 6
-
-# Enum to specify which normals are used for shading
-class ShadingType(IntEnum):
-    FLAT = 0 # Shade with geometric normals for all elements
-    BLENDED = 1 # Use angle-avg node normals for TRI3 and QUAD4, Jacobians for curved elements
-    ANGLE_AVG_BLENDED = 2 # Angle-avg node normals for all elements
-
 # ================================================================================
 # OUTPUT FORMAT
 # ================================================================================

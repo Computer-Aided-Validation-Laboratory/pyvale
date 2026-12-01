@@ -12,7 +12,7 @@ We deliberately mirror, as closely as the Blender API allows:
 
 Notes on shading
 ----------------
-Pyvale ray tracer's ShadingType.FLAT uses the geometric normals found during ray-triangle
+Pyvale ray tracer's EFeebeeShading.FLAT uses the geometric normals found during ray-triangle
 intersection (one constant normal per triangle), and that was used in convergece_rt.
 Blender's shader engines always interpolate the mesh's stored vertex normals across a
 face, so there is no direct switch to always use the geometic normals.
@@ -29,6 +29,7 @@ import bpy
 import numpy as np
 import timeit
 
+from pyvale.render import EFeebeeMaterialType, EFeebeeShading, FeebeeMaterial
 from pyvale.raytracer.rtblender import BlenderUnwrapper
 from pyvale.raytracer.rtmesh import RTMesh, pyvista_faces_to_connectivity
 
@@ -306,7 +307,7 @@ def shade_rtmesh_flat(blender_obj: bpy.types.Object,
     """
     Set the shading mode on blender_obj.
 
-    smooth=False is the Blender equivalent of the ray tracer's ShadingType.FLAT,
+    smooth=False is the Blender equivalent of the ray tracer's EFeebeeShading.FLAT,
     which shades with the *geometric* triangle normal. For a TRI3 the Blender face
     normal equals the geometric normal, so flat shading reproduces the ray tracer's
     behaviour.
@@ -363,17 +364,17 @@ def setup_ambient_world(strength: float = 1.0,
 
 
 def create_blender_material(name: str,
-    rt_material: Material,
-    mat_type: MaterialType,
+    rt_material: FeebeeMaterial,
+    mat_type: EFeebeeMaterialType,
     texture_path: str | None = None,
     uv_map_name: str = "UVMap") -> bpy.types.Material:
     """
-    Build a Blender material that mirrors a pyvale :class:`Material` / surface.
+    Build a Blender material that mirrors a pyvale :class:`FeebeeMaterial` / surface.
 
     UNLIT
         Uses an Emission shader so the surface ignores lighting entirely (its
         appearance is its texture/colour); this is the analogue of the ray tracer's
-        MaterialType.UNLIT. When a texture is supplied it is loaded as
+        EFeebeeMaterialType.UNLIT. When a texture is supplied it is loaded as
         Non-Color data (no gamma curve) for faithful tracking and sampled using the
         UV map from :class:`BlenderUnwrapper`.
     DIFFUSE
@@ -381,15 +382,15 @@ def create_blender_material(name: str,
 
     REFRACTIVE
         Principled BSDF, smooth, full transmission, IOR taken from the preset's
-        refractive index (Material.RI).
+        refractive index (FeebeeMaterial.refractive_index).
 
     Parameters
     ----------
     name : str
         Name for the new material datablock.
-    rt_material : Material
+    rt_material : FeebeeMaterial
         Source material (provides color and, for dielectrics, RI).
-    mat_type : MaterialType
+    mat_type : EFeebeeMaterialType
         Shading category (UNLIT / DIFFUSE / REFRACTIVE).
     texture_path : str | None
         Optional path to a greyscale texture image (used for UNLIT surfaces).
@@ -409,9 +410,9 @@ def create_blender_material(name: str,
     node_output.location = (400, 0)
 
     base_color = (
-        float(rt_material.color[0]),
-        float(rt_material.color[1]),
-        float(rt_material.color[2]),
+        float(rt_material.colour[0]),
+        float(rt_material.colour[1]),
+        float(rt_material.colour[2]),
         1.0,
     )
 
@@ -464,8 +465,8 @@ def create_blender_material(name: str,
             # Not textured - keep the flat tint colour
             node_bsdf.inputs["Roughness"].default_value = 0.0
             node_bsdf.inputs["Transmission Weight"].default_value = 1.0
-            if rt_material.RI is not None:
-                node_bsdf.inputs["IOR"].default_value = float(rt_material.RI)
+            if rt_material.refractive_index is not None:
+                node_bsdf.inputs["IOR"].default_value = float(rt_material.refractive_index)
 
         elif mat_type.name == "DIFFUSE":
             node_bsdf.inputs["Roughness"].default_value = 1.0  # Lambertian
@@ -701,10 +702,10 @@ def conv_test_blender(test_case: TestCase,
         roi_path_access = f"thesis-data/roi_1024_{test_case.value}.csv" 
         roi_path = full_path(roi_path_access)
 
-    mat_type = MaterialType.UNLIT # Beam material (default)
+    mat_type = EFeebeeMaterialType.UNLIT # Beam material (default)
     if test_case == TestCase.AIR_UNLIT:
         print(f"--------------------------------\nTESTED CASE: AIR UNLIT\n--------------------------------")
-        mat_type = MaterialType.UNLIT
+        mat_type = EFeebeeMaterialType.UNLIT
         if starting_subsamples is None:
             starting_subsamples = 1
     else:
@@ -713,31 +714,31 @@ def conv_test_blender(test_case: TestCase,
             raise ValueError("Please base your starting subsample count on the UNLIT case, otherwise this will run for ages.")
         if test_case == TestCase.AIR_DIFFUSE:
             print(f"--------------------------------\nTESTED CASE: AIR DIFFUSE\n--------------------------------")
-            mat_type = MaterialType.DIFFUSE
+            mat_type = EFeebeeMaterialType.DIFFUSE
         # For these cases we just accept that we do full shading
         elif test_case == TestCase.TANK:
             print(f"--------------------------------\nTESTED CASE: EMPTY TANK\n--------------------------------")
-            mat_type = MaterialType.DIFFUSE
+            mat_type = EFeebeeMaterialType.DIFFUSE
             # Set tank data
             tank_obj = convert_rtmesh_to_blender(tank, name="Tank")
             # Equivalent of RT's "set_surface"
             tank_mat = create_blender_material(
                 "TankAcrylic",
                 MaterialPresets.PLASTIC_ACRYLIC,
-                MaterialType.REFRACTIVE)
+                EFeebeeMaterialType.REFRACTIVE)
             assign_material(tank_obj, tank_mat)
         elif test_case == TestCase.WATER:
             print(f"--------------------------------\nTESTED CASE: TANK WITH WATER\n--------------------------------")
-            mat_type = MaterialType.DIFFUSE
+            mat_type = EFeebeeMaterialType.DIFFUSE
             # Set tank (would have priority 0 in RT)
             tank_obj = convert_rtmesh_to_blender(tank, name="Tank")
-            tank_mat = create_blender_material("TankAcrylic", MaterialPresets.PLASTIC_ACRYLIC, MaterialType.REFRACTIVE)
+            tank_mat = create_blender_material("TankAcrylic", MaterialPresets.PLASTIC_ACRYLIC, EFeebeeMaterialType.REFRACTIVE)
             assign_material(tank_obj, tank_mat)
             # Set water (would have priority 1 in RT for nested dielectrics)
             water = any_mesh_to_rtmesh(water_path, world_position = WATER_POSITION)
             # Equivalent of RT's "set_surface"
             water_obj = convert_rtmesh_to_blender(water, name="Water")
-            water_mat = create_blender_material("Water", MaterialPresets.WATER, MaterialType.REFRACTIVE)
+            water_mat = create_blender_material("Water", MaterialPresets.WATER, EFeebeeMaterialType.REFRACTIVE)
             assign_material(water_obj, water_mat)
 
     output_dir_name = "convergence_blender/res_" + str(resolution.value) + "/" + test_case.value
@@ -767,8 +768,8 @@ def conv_test_blender(test_case: TestCase,
         uv_map_name=beam_uv_name)
     """
     beam_mat = create_blender_material("BeamSpeckle",
-        Material(color=np.array([1.0, 0.0, 0.0]), RI=None),
-        MaterialType.UNLIT,   # or DIFFUSE
+        FeebeeMaterial(colour=np.array([1.0, 0.0, 0.0]), refractive_index=None),
+        EFeebeeMaterialType.UNLIT,   # or DIFFUSE
         texture_path=None
     )
     """

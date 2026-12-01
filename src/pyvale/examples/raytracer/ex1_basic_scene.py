@@ -20,12 +20,12 @@ from pathlib import Path
 import numpy as np
 
 import pyvale.data as dataset
+from pyvale.render import EFeebeeMaterialType, EFeebeeShading, FeebeeConfig
 from pyvale.raytracer.rtcamera import Camera
 from pyvale.raytracer.rtmain import render_scene
 from pyvale.raytracer.rtmesh import (
     Anchor,
     Axis,
-    MaterialType,
     SurfType,
     simdata_to_rtmesh,
 )
@@ -35,7 +35,6 @@ from pyvale.raytracer.rtoutputformat import (
     ImageFormat,
     OutputFormat,
     RenderType,
-    ShadingType,
 )
 from pyvale.raytracer.rtscene import Scene
 
@@ -95,13 +94,13 @@ plate_mesh = simdata_to_rtmesh(
 # Setting the surface and rendering
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 # Every ``RTMesh`` must have its surface configured before it is added to the
-# scene. ``SurfType.FIELD_COLOR`` with ``MaterialType.UNLIT`` renders a flat
+# scene. ``SurfType.FIELD_COLOR`` with ``EFeebeeMaterialType.UNLIT`` renders a flat
 # solid colour without lighting or shadows. This is useful for quick geometry checks.
 
 plate_mesh.set_surface(
     surface_type=SurfType.FIELD_COLOR,
     surface_fill=np.array([0.25, 0.42, 0.62]),
-    material_type=MaterialType.UNLIT,
+    material_type=EFeebeeMaterialType.UNLIT,
 )
 scene.add_rtmesh(plate_mesh)
 
@@ -112,13 +111,16 @@ image_format = ImageFormat(
     grayscale=False,
 )
 
+config = FeebeeConfig(
+    antialiasing_samples=4,
+    output_dir=out_dir,
+    shading=EFeebeeShading.FLAT,
+)
 render_scene(
     image_height=image_height,
     image_width=image_width,
     scene=scene,
-    antialiasing_samples=4,
-    out_directory_path=out_dir,
+    config=config,
     render_type=RenderType.STATIC,
-    shading_type=ShadingType.FLAT,
     image_format=image_format,
 )

@@ -29,14 +29,20 @@ from scipy.spatial.transform import Rotation
 
 import pyvale.data as dataset
 from pyvale.data import EElemTest
-from pyvale.render import image_grayscale, image_load
+from pyvale.render import (
+    EFeebeeMaterialType,
+    EFeebeeShading,
+    EFeebeeTextureSampler,
+    FeebeeConfig,
+    image_grayscale,
+    image_load,
+)
 from pyvale.raytracer.rtblender import BlenderUnwrapper
 from pyvale.raytracer.rtcamera import Camera
 from pyvale.raytracer.rtmain import render_scene
 from pyvale.raytracer.rtmesh import (
     Anchor,
     Axis,
-    MaterialType,
     SurfType,
     simdata_to_rtmesh,
 )
@@ -46,8 +52,6 @@ from pyvale.raytracer.rtoutputformat import (
     ImageFormat,
     OutputFormat,
     RenderType,
-    ShadingType,
-    TextureSampler,
 )
 from pyvale.raytracer.rtscene import Scene
 
@@ -105,7 +109,7 @@ unwrapper.smart_unwrap()
 plate_mesh.set_surface(
     SurfType.TEXTURE,
     surface_fill=speckle_img,
-    material_type=MaterialType.DIFFUSE,
+    material_type=EFeebeeMaterialType.DIFFUSE,
 )
 stereo_scene.add_rtmesh(plate_mesh)
 
@@ -116,15 +120,18 @@ tiff_8bit_mono = ImageFormat(
     grayscale=True,
 )
 
+stereo_config = FeebeeConfig(
+    antialiasing_samples=16,
+    output_dir=stereo_dir,
+    texture_sampler=EFeebeeTextureSampler.BSPLINE,
+    shading=EFeebeeShading.BLENDED,
+)
 render_scene(
     image_height=image_height,
     image_width=image_width,
     scene=stereo_scene,
-    antialiasing_samples=16,
-    out_directory_path=stereo_dir,
+    config=stereo_config,
     render_type=RenderType.STATIC,
-    texture_sampler=TextureSampler.BSPLINE,
-    shading_type=ShadingType.BLENDED,
     image_format=tiff_8bit_mono,
 )
 
@@ -168,7 +175,7 @@ near_cube = simdata_to_rtmesh(
 near_cube.set_surface(
     SurfType.FIELD_COLOR,
     surface_fill=np.array([0.25, 0.65, 0.85]),
-    material_type=MaterialType.DIFFUSE,
+    material_type=EFeebeeMaterialType.DIFFUSE,
 )
 
 far_cube = simdata_to_rtmesh(
@@ -182,7 +189,7 @@ far_cube = simdata_to_rtmesh(
 far_cube.set_surface(
     SurfType.FIELD_COLOR,
     surface_fill=np.array([0.85, 0.45, 0.25]),
-    material_type=MaterialType.DIFFUSE,
+    material_type=EFeebeeMaterialType.DIFFUSE,
 )
 
 dof_scene.add_rtmesh([near_cube, far_cube])
@@ -194,13 +201,16 @@ bmp_rgb = ImageFormat(
     grayscale=False,
 )
 
+dof_config = FeebeeConfig(
+    antialiasing_samples=16,
+    output_dir=dof_dir,
+    shading=EFeebeeShading.BLENDED,
+)
 render_scene(
     image_height=image_height,
     image_width=image_width,
     scene=dof_scene,
-    antialiasing_samples=16,
-    out_directory_path=dof_dir,
+    config=dof_config,
     render_type=RenderType.STATIC,
-    shading_type=ShadingType.BLENDED,
     image_format=bmp_rgb,
 )

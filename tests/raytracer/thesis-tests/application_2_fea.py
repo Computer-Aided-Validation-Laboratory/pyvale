@@ -15,6 +15,12 @@ import matplotlib.ticker as ticker
 
 from pyvale.sensorsim.imagetools import ImageTools
 import os
+from pyvale.render import (
+    EFeebeeMaterialType,
+    EFeebeeShading,
+    EFeebeeTextureSampler,
+    FeebeeConfig,
+)
 from pyvale.raytracer.rtmesh import *
 from pyvale.raytracer.rtmeshvisuals import *
 from pyvale.raytracer.rtcamera import *
@@ -275,19 +281,19 @@ def plate_test(test_case: TestCaseApp, aa_subsamples: int = 1, render: bool = Fa
         print(f"--------------------------------\nTESTED CASE: AIR DIFFUSE\n--------------------------------")
     elif test_case == TestCaseApp.PIPE:
         print(f"--------------------------------\nTESTED CASE: EMPTY PIPE\n--------------------------------")
-        pipe.set_surface(SurfType.FIELD_COLOR, material_type=MaterialType.REFRACTIVE, material=MaterialPresets.PLASTIC_ACRYLIC)
+        pipe.set_surface(SurfType.FIELD_COLOR, material_type=EFeebeeMaterialType.REFRACTIVE, material=MaterialPresets.PLASTIC_ACRYLIC)
         scene.add_rtmesh(pipe)
     elif test_case == TestCaseApp.WATER:
         print(f"--------------------------------\nTESTED CASE: PIPE WITH WATER\n----------------------------")
-        pipe.set_surface(SurfType.FIELD_COLOR, material_type=MaterialType.REFRACTIVE, material=MaterialPresets.PLASTIC_ACRYLIC, priority=1)
+        pipe.set_surface(SurfType.FIELD_COLOR, material_type=EFeebeeMaterialType.REFRACTIVE, material=MaterialPresets.PLASTIC_ACRYLIC, priority=1)
         scene.add_rtmesh(pipe)
-        water.set_surface(SurfType.FIELD_COLOR, material_type=MaterialType.REFRACTIVE, material=MaterialPresets.WATER, priority=0)
+        water.set_surface(SurfType.FIELD_COLOR, material_type=EFeebeeMaterialType.REFRACTIVE, material=MaterialPresets.WATER, priority=0)
         scene.add_rtmesh(water)
 
     # 4.Texture and speckle pattern information for the plate
     # The loaded texture is 2464 x 2056 px (5MPx), 8-bit .tiff; speckles sampled by 5 pixels
     # Rescale the texture since we're using 1024 x 1024 px res, so speckle size will be too small
-    object.set_surface(SurfType.TEXTURE, surface_fill=object_texture, material_type=MaterialType.DIFFUSE)
+    object.set_surface(SurfType.TEXTURE, surface_fill=object_texture, material_type=EFeebeeMaterialType.DIFFUSE)
     #uv_scale = speckle_scaling(image_width, image_height, 2464, 2056, 5, 5) # Aim to have 5 px speckles again
     uv_scale = speckle_scaling(image_width, image_height, 2464, 2056, 5, 5) # Aim to have 5 px speckles again
     object.uvs *= uv_scale
@@ -341,11 +347,11 @@ def plate_test(test_case: TestCaseApp, aa_subsamples: int = 1, render: bool = Fa
             # Adjust rendered image size (but none of the scene dimensions) to chop a few px off to save on render time, while getting the same exact output for ROI
             image_width = image_width_phs6 - 2 * crop_horizontal
             image_height = image_width_phs6 - 2 * crop_vertical
-        render_scene(image_height, image_width, scene, anti_alias, target_path, RenderType.STATIC, texture_sampler = TextureSampler.CATMULL_ROM, shading_type = ShadingType.FLAT, image_format = output_format, omp_thread_count = None)
+        render_scene(image_height, image_width, scene, FeebeeConfig(antialiasing_samples=anti_alias, output_dir=target_path, texture_sampler=EFeebeeTextureSampler.CATMULL_ROM, shading=EFeebeeShading.FLAT), RenderType.STATIC, image_format=output_format, omp_thread_count=None)
         new_filename = "rtimage_frame0.bmp"
         os.rename(target_path.joinpath(fresh_filename), target_path.joinpath(new_filename))
         # Render deformed image
-        render_scene(image_height, image_width, scene_deformed, anti_alias, target_path, RenderType.STATIC, frames_to_render=displaced_frame_idx, texture_sampler = TextureSampler.CATMULL_ROM, shading_type = ShadingType.FLAT, image_format = output_format, omp_thread_count = None)
+        render_scene(image_height, image_width, scene_deformed, FeebeeConfig(antialiasing_samples=anti_alias, output_dir=target_path, texture_sampler=EFeebeeTextureSampler.CATMULL_ROM, shading=EFeebeeShading.FLAT), RenderType.STATIC, frames_to_render=displaced_frame_idx, image_format=output_format, omp_thread_count=None)
         new_filename = f"rtimage_frame{displaced_frame_idx}.bmp"
         os.rename(target_path.joinpath(fresh_filename), target_path.joinpath(new_filename))
         

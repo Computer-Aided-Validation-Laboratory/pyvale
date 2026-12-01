@@ -1569,35 +1569,35 @@ def plot_results_tex_comparison(save: bool = False, show: bool = False, time: bo
     test_case = TestCase.AIR_UNLIT
     resolution = Resolution.HIGH
 
-    tex_list = [TextureSampler.NEAREST_NEIGHBOUR, TextureSampler.LANCZOS_2, TextureSampler.LANCZOS_3, TextureSampler.CATMULL_ROM, TextureSampler.MITCHELL_NETRAVALI,
-                TextureSampler.BSPLINE, TextureSampler.QUINTIC_SPLINE]
+    tex_list = [EFeebeeTextureSampler.NEAREST_NEIGHBOUR, EFeebeeTextureSampler.LANCZOS_2, EFeebeeTextureSampler.LANCZOS_3, EFeebeeTextureSampler.CATMULL_ROM, EFeebeeTextureSampler.MITCHELL_NETRAVALI,
+                EFeebeeTextureSampler.BSPLINE, EFeebeeTextureSampler.QUINTIC_SPLINE]
 
     base_data_dir = (f"tex_rt/8bit/res_{resolution.value}/{test_case.value}/")
 
-    tex_code_map = {TextureSampler.NEAREST_NEIGHBOUR: "nearest_neighbour",
-        TextureSampler.LANCZOS_2: "lanczos_2",
-        TextureSampler.LANCZOS_3: "lanczos_3",
-        TextureSampler.CATMULL_ROM: "catmull_rom",
-        TextureSampler.MITCHELL_NETRAVALI: "mitchell_netravali",
-        TextureSampler.BSPLINE: "bspline",
-        TextureSampler.QUINTIC_SPLINE: "quintic_spline"}
+    tex_code_map = {EFeebeeTextureSampler.NEAREST_NEIGHBOUR: "nearest_neighbour",
+        EFeebeeTextureSampler.LANCZOS_2: "lanczos_2",
+        EFeebeeTextureSampler.LANCZOS_3: "lanczos_3",
+        EFeebeeTextureSampler.CATMULL_ROM: "catmull_rom",
+        EFeebeeTextureSampler.MITCHELL_NETRAVALI: "mitchell_netravali",
+        EFeebeeTextureSampler.BSPLINE: "bspline",
+        EFeebeeTextureSampler.QUINTIC_SPLINE: "quintic_spline"}
     
-    tex_label_map = {TextureSampler.NEAREST_NEIGHBOUR: "Nearest neighbour",
-        TextureSampler.LANCZOS_2: "Lanczos 2",
-        TextureSampler.LANCZOS_3: "Lanczos 3",
-        TextureSampler.CATMULL_ROM: "Catmull-Rom",
-        TextureSampler.MITCHELL_NETRAVALI: "Mitchell-Netravali",
-        TextureSampler.BSPLINE: "B-spline",
-        TextureSampler.QUINTIC_SPLINE: "Quintic spline"}
+    tex_label_map = {EFeebeeTextureSampler.NEAREST_NEIGHBOUR: "Nearest neighbour",
+        EFeebeeTextureSampler.LANCZOS_2: "Lanczos 2",
+        EFeebeeTextureSampler.LANCZOS_3: "Lanczos 3",
+        EFeebeeTextureSampler.CATMULL_ROM: "Catmull-Rom",
+        EFeebeeTextureSampler.MITCHELL_NETRAVALI: "Mitchell-Netravali",
+        EFeebeeTextureSampler.BSPLINE: "B-spline",
+        EFeebeeTextureSampler.QUINTIC_SPLINE: "Quintic spline"}
     
     pastel_colors = {
-    TextureSampler.NEAREST_NEIGHBOUR: "#fbb4ae", # soft pink
-    TextureSampler.LANCZOS_2:         "#b3cde3", # pastel blue
-    TextureSampler.LANCZOS_3:         "#b9e1d8", # mint
-    TextureSampler.CATMULL_ROM:       "#826f99", # purple
-    TextureSampler.MITCHELL_NETRAVALI:"#fed9a6", # peach
-    TextureSampler.BSPLINE:           "#ead6c2", # golden
-    TextureSampler.QUINTIC_SPLINE:    "#c99fb6", # cool pink
+    EFeebeeTextureSampler.NEAREST_NEIGHBOUR: "#fbb4ae", # soft pink
+    EFeebeeTextureSampler.LANCZOS_2:         "#b3cde3", # pastel blue
+    EFeebeeTextureSampler.LANCZOS_3:         "#b9e1d8", # mint
+    EFeebeeTextureSampler.CATMULL_ROM:       "#826f99", # purple
+    EFeebeeTextureSampler.MITCHELL_NETRAVALI:"#fed9a6", # peach
+    EFeebeeTextureSampler.BSPLINE:           "#ead6c2", # golden
+    EFeebeeTextureSampler.QUINTIC_SPLINE:    "#c99fb6", # cool pink
     }
 
     data_output_dir = test_dir(BASE_TEST_DIR, base_data_dir)
@@ -1618,8 +1618,8 @@ def plot_results_tex_comparison(save: bool = False, show: bool = False, time: bo
             elem_data = np.loadtxt(data_path_file, delimiter=",", skiprows=1, unpack=True)
 
             # Special-case trims because these ran for one extra turn for some reason
-            if element == Elements.QUAD4 or texture_interp == TextureSampler.NEAREST_NEIGHBOUR:
-                if element == Elements.QUAD4 and texture_interp == TextureSampler.NEAREST_NEIGHBOUR:
+            if element == Elements.QUAD4 or texture_interp == EFeebeeTextureSampler.NEAREST_NEIGHBOUR:
+                if element == Elements.QUAD4 and texture_interp == EFeebeeTextureSampler.NEAREST_NEIGHBOUR:
                     elem_data = elem_data[:, :-2]
                 else:
                     elem_data = elem_data[:, :-1]

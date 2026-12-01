@@ -37,13 +37,14 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from pyvale.raytracer.rtcamera import Camera
-from pyvale.raytracer.rtmain import (
-    RenderType,
-    ShadingType,
-    TextureSampler,
-    render_scene,
+from pyvale.render import (
+    EFeebeeMaterialType,
+    EFeebeeShading,
+    EFeebeeTextureSampler,
+    FeebeeConfig,
 )
+from pyvale.raytracer.rtcamera import Camera
+from pyvale.raytracer.rtmain import RenderType, render_scene
 from pyvale.raytracer.rtmesh import *
 from pyvale.raytracer.rtscene import Scene
 
@@ -148,23 +149,26 @@ def render(camera: Camera,
         mesh.set_surface(
             surface_type=SurfType.FIELD_COLOR,
             surface_fill=np.ones(3) * value,
-            material_type=MaterialType.UNLIT,
+            material_type=EFeebeeMaterialType.UNLIT,
         )
 
     scene = Scene()
     scene.add_camera(camera)
     scene.add_rtmesh([mesh for mesh, _ in meshes])
-    scene.set_background(np.ones(3) * BACKGROUND)
 
+    config = FeebeeConfig(
+        antialiasing_samples=AA_SAMPLES,
+        output_dir=out_dir,
+        texture_sampler=EFeebeeTextureSampler.CATMULL_ROM,
+        shading=EFeebeeShading.FLAT,
+        background_colour=np.ones(3) * BACKGROUND,
+    )
     render_scene(
         pixels_num[1],
         pixels_num[0],
         scene,
-        AA_SAMPLES,
-        out_dir,
+        config,
         RenderType.STATIC,
-        texture_sampler=TextureSampler.CATMULL_ROM,
-        shading_type=ShadingType.FLAT,
     )
 
     fresh_path = out_dir / "rtimage_0_cam0.bmp"

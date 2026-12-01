@@ -14,6 +14,13 @@ from mpl_toolkits.axes_grid1 import make_axes_locatable
 
 from pyvale.sensorsim.imagetools import ImageTools
 import os
+from pyvale.render import (
+    EFeebeeMaterialType,
+    EFeebeeShading,
+    EFeebeeTextureSampler,
+    FeebeeConfig,
+    FeebeeMaterial,
+)
 from pyvale.raytracer.rtmesh import *
 from pyvale.raytracer.rtmeshvisuals import *
 from pyvale.raytracer.rtcamera import *
@@ -139,7 +146,7 @@ SCALE_PX_MM = 20.24 # px/mm scaling factor for this particular test; 20.24 px/mm
 #SCALE_PX_MM = 19.6 # what I need to set this to to get identical beam widths in pixels BUT then the displacements are much worse than real
 # From experimental tests
 OUTPUT_FORMAT = ImageFormat(output_format=OutputFormat.IMG_TIFF_8BIT, bit_depth = BitDepth.BIT_8, channel_count = ChannelCount.MONO, grayscale=True)
-ri_matching_fluid = Material(np.zeros(3), 1.49) # Optimistically assuming it hasn't turned yellow yet
+ri_matching_fluid = FeebeeMaterial(colour=np.zeros(3), refractive_index=1.49) # Optimistically assuming it hasn't turned yellow yet
     
 # ================================================================================
 # Histograms from ROI on experimental data
@@ -862,30 +869,30 @@ def render_exp_images(test: RTTest, aa_samples: int = 1, min_refr_depth: int | N
         #pipe.translate(PIPE_SHIFT_DRY)
         pipe.add_temporal_displacement(pipe_temporal_displacements)
         pipe.set_surface(SurfType.FIELD_COLOR, material = MaterialPresets.PLASTIC_ACRYLIC,
-                         material_type = MaterialType.REFRACTIVE, mesh_type = MeshType.SOLID)
+                         material_type = EFeebeeMaterialType.REFRACTIVE, mesh_type = MeshType.SOLID)
         scene.add_rtmesh(pipe)
     elif test == RTTests.AIR_TANK_DYN: # Tank static
         print(f"--------------------------------\nTESTED CASE: AIR TANK MOVING\n--------------------------------")
         tank.add_temporal_displacement(tank_temporal_displacements)
         tank.set_surface(SurfType.FIELD_COLOR, material = MaterialPresets.PLASTIC_ACRYLIC,
-                         material_type = MaterialType.REFRACTIVE, mesh_type = MeshType.SOLID)
+                         material_type = EFeebeeMaterialType.REFRACTIVE, mesh_type = MeshType.SOLID)
         scene.add_rtmesh(tank)
     elif test == RTTests.AIR_PIPE_STAT: # Pipe static
         print(f"--------------------------------\nTESTED CASE: AIR PIPE STATIC\n--------------------------------")
         pipe.translate(pipe_right_shift)
         pipe.set_surface(SurfType.FIELD_COLOR, material = MaterialPresets.PLASTIC_ACRYLIC,
-                         material_type = MaterialType.REFRACTIVE, mesh_type = MeshType.SOLID)
+                         material_type = EFeebeeMaterialType.REFRACTIVE, mesh_type = MeshType.SOLID)
         scene.add_rtmesh(pipe)
     elif test == RTTests.AIR_TANK_STAT:
         print(f"--------------------------------\nTESTED CASE: AIR TANK STATIC\n--------------------------------")
         tank.set_surface(SurfType.FIELD_COLOR, material = MaterialPresets.PLASTIC_ACRYLIC,
-                         material_type = MaterialType.REFRACTIVE, mesh_type = MeshType.SOLID)
+                         material_type = EFeebeeMaterialType.REFRACTIVE, mesh_type = MeshType.SOLID)
         scene.add_rtmesh(tank)
     elif test == RTTests.FLUID_PIPE_DYN: # Pipe moves with beam
         print(f"--------------------------------\nTESTED CASE: FLUID PIPE MOVING\n--------------------------------")
         pipe.add_temporal_displacement(pipe_temporal_displacements)
         pipe.set_surface(SurfType.FIELD_COLOR, material = MaterialPresets.PLASTIC_ACRYLIC,
-                         material_type = MaterialType.REFRACTIVE, mesh_type = MeshType.SOLID, priority = 1)
+                         material_type = EFeebeeMaterialType.REFRACTIVE, mesh_type = MeshType.SOLID, priority = 1)
         scene.add_rtmesh(pipe)
          # Add water fill to the pipe only
         water_pipe = any_mesh_to_rtmesh(water_pipe_path)
@@ -894,7 +901,7 @@ def render_exp_images(test: RTTest, aa_samples: int = 1, min_refr_depth: int | N
         water_pipe_temporal_displacements = create_rigid_linear_translation(water_pipe.node_count, frame_count, total_displacement, Axis.X)
         water_pipe.add_temporal_displacement(water_pipe_temporal_displacements)
         water_pipe.set_surface(SurfType.FIELD_COLOR, material = MaterialPresets.WATER,
-                          material_type = MaterialType.REFRACTIVE,
+                          material_type = EFeebeeMaterialType.REFRACTIVE,
                           mesh_type = MeshType.SOLID,
                           priority = 0) # Pipe is open-ended => Water needs to have higher priority
         scene.add_rtmesh(water_pipe)
@@ -902,7 +909,7 @@ def render_exp_images(test: RTTest, aa_samples: int = 1, min_refr_depth: int | N
         print(f"--------------------------------\nTESTED CASE: AIR TANK MOVING\n--------------------------------")
         tank.add_temporal_displacement(tank_temporal_displacements)
         tank.set_surface(SurfType.FIELD_COLOR, material = MaterialPresets.PLASTIC_ACRYLIC,
-                         material_type = MaterialType.REFRACTIVE, mesh_type = MeshType.SOLID)
+                         material_type = EFeebeeMaterialType.REFRACTIVE, mesh_type = MeshType.SOLID)
         scene.add_rtmesh(tank)
         water_tank = any_mesh_to_rtmesh(water_tank_path)
         water_tank.translate(z_translation)
@@ -910,7 +917,7 @@ def render_exp_images(test: RTTest, aa_samples: int = 1, min_refr_depth: int | N
         water_tank_temporal_displacements = create_rigid_linear_translation(water_tank.node_count, frame_count, total_displacement, Axis.X)
         water_tank.add_temporal_displacement(water_tank_temporal_displacements)
         water_tank.set_surface(SurfType.FIELD_COLOR, material = MaterialPresets.WATER,
-                          material_type = MaterialType.REFRACTIVE,
+                          material_type = EFeebeeMaterialType.REFRACTIVE,
                           mesh_type = MeshType.SOLID,
                           priority = 0) # Pipe is open-ended => Water needs to have higher priority
         scene.add_rtmesh(water_tank)
@@ -918,27 +925,27 @@ def render_exp_images(test: RTTest, aa_samples: int = 1, min_refr_depth: int | N
         print(f"--------------------------------\nTESTED CASE: FLUID PIPE STATIC\n--------------------------------")
         pipe.translate(pipe_right_shift)
         pipe.set_surface(SurfType.FIELD_COLOR, material = MaterialPresets.PLASTIC_ACRYLIC,
-                         material_type = MaterialType.REFRACTIVE, mesh_type = MeshType.SOLID, priority = 1)
+                         material_type = EFeebeeMaterialType.REFRACTIVE, mesh_type = MeshType.SOLID, priority = 1)
         scene.add_rtmesh(pipe)
         water_pipe = any_mesh_to_rtmesh(water_pipe_path)
         water_pipe.translate(z_translation)
         water_pipe.translate(pipe_right_shift)
         water_pipe.translate(water_shift)
         water_pipe.set_surface(SurfType.FIELD_COLOR, material = MaterialPresets.WATER,
-                          material_type = MaterialType.REFRACTIVE,
+                          material_type = EFeebeeMaterialType.REFRACTIVE,
                           mesh_type = MeshType.SOLID,
                           priority = 0) # Pipe is open-ended => Water needs to have higher priority
         scene.add_rtmesh(water_pipe)
     elif test == RTTests.FLUID_TANK_STAT:
         print(f"--------------------------------\nTESTED CASE: FLUID TANK STATIC\n--------------------------------")
         tank.set_surface(SurfType.FIELD_COLOR, material = MaterialPresets.PLASTIC_ACRYLIC,
-                         material_type = MaterialType.REFRACTIVE, mesh_type = MeshType.SOLID, priority=1)
+                         material_type = EFeebeeMaterialType.REFRACTIVE, mesh_type = MeshType.SOLID, priority=1)
         scene.add_rtmesh(tank)
         water_tank = any_mesh_to_rtmesh(water_tank_path)
         water_tank.translate(z_translation)
         water_tank.translate(water_shift)
         water_tank.set_surface(SurfType.FIELD_COLOR, material = MaterialPresets.WATER,
-                          material_type = MaterialType.REFRACTIVE,
+                          material_type = EFeebeeMaterialType.REFRACTIVE,
                           mesh_type = MeshType.SOLID,
                           priority = 0) # Pipe is open-ended => Water needs to have higher priority
         scene.add_rtmesh(water_tank)
@@ -951,9 +958,9 @@ def render_exp_images(test: RTTest, aa_samples: int = 1, min_refr_depth: int | N
         #pipe.translate(PIPE_SHIFT_DRY)
         #pipe.add_temporal_displacement(pipe_temporal_displacements)
         pipe.set_surface(SurfType.FIELD_COLOR, material = MaterialPresets.PLASTIC_ACRYLIC,
-                         material_type = MaterialType.REFRACTIVE, mesh_type = MeshType.SOLID)
+                         material_type = EFeebeeMaterialType.REFRACTIVE, mesh_type = MeshType.SOLID)
         tank.set_surface(SurfType.FIELD_COLOR, material = MaterialPresets.PLASTIC_ACRYLIC,
-                                material_type = MaterialType.REFRACTIVE, mesh_type = MeshType.SOLID)
+                                material_type = EFeebeeMaterialType.REFRACTIVE, mesh_type = MeshType.SOLID)
         scene.add_rtmesh([pipe, tank])
     elif test == RTTests.FLUID_PIPE:
         print(f"--------------------------------\nTESTED CASE: FLUID_PIPE\n--------------------------------")
@@ -961,10 +968,10 @@ def render_exp_images(test: RTTest, aa_samples: int = 1, min_refr_depth: int | N
         #pipe.translate(PIPE_SHIFT_DRY)
         pipe.add_temporal_displacement(pipe_temporal_displacements)
         pipe.set_surface(SurfType.FIELD_COLOR, material = MaterialPresets.PLASTIC_ACRYLIC,
-                         material_type = MaterialType.REFRACTIVE, mesh_type = MeshType.SOLID,
+                         material_type = EFeebeeMaterialType.REFRACTIVE, mesh_type = MeshType.SOLID,
                          priority = 1)
         tank.set_surface(SurfType.FIELD_COLOR, material = MaterialPresets.PLASTIC_ACRYLIC,
-                                material_type = MaterialType.REFRACTIVE, mesh_type = MeshType.SOLID,
+                                material_type = EFeebeeMaterialType.REFRACTIVE, mesh_type = MeshType.SOLID,
                                 priority = 0)
         # Add water fill to the pipe only
         #water_pipe = any_mesh_to_rtmesh(water_pipe_path, world_position = WATER_POSITION)
@@ -974,7 +981,7 @@ def render_exp_images(test: RTTest, aa_samples: int = 1, min_refr_depth: int | N
         water_pipe_temporal_displacements = create_rigid_linear_translation(water_pipe.node_count, frame_count, total_displacement, Axis.X)
         water_pipe.add_temporal_displacement(water_pipe_temporal_displacements)
         water_pipe.set_surface(SurfType.FIELD_COLOR, material = ri_matching_fluid,
-                          material_type = MaterialType.REFRACTIVE,
+                          material_type = EFeebeeMaterialType.REFRACTIVE,
                           mesh_type = MeshType.SOLID,
                           priority = 0) # Pipe is open-ended => Water needs to have higher priority
         scene.add_rtmesh([pipe, tank, water_pipe])
@@ -987,10 +994,10 @@ def render_exp_images(test: RTTest, aa_samples: int = 1, min_refr_depth: int | N
         #pipe.translate(PIPE_SHIFT_FLUID)
         pipe.add_temporal_displacement(pipe_temporal_displacements)
         pipe.set_surface(SurfType.FIELD_COLOR, material = MaterialPresets.PLASTIC_ACRYLIC,
-                         material_type = MaterialType.REFRACTIVE, mesh_type = MeshType.SOLID,
+                         material_type = EFeebeeMaterialType.REFRACTIVE, mesh_type = MeshType.SOLID,
                          priority = 1)
         tank.set_surface(SurfType.FIELD_COLOR, material = MaterialPresets.PLASTIC_ACRYLIC,
-                        material_type = MaterialType.REFRACTIVE, mesh_type = MeshType.SOLID,
+                        material_type = EFeebeeMaterialType.REFRACTIVE, mesh_type = MeshType.SOLID,
                         priority = 3)
         # Add water fills
         #water_pipe = any_mesh_to_rtmesh(water_pipe_path, world_position = WATER_POSITION)
@@ -1000,7 +1007,7 @@ def render_exp_images(test: RTTest, aa_samples: int = 1, min_refr_depth: int | N
         water_pipe_temporal_displacements = create_rigid_linear_translation(water_pipe.node_count, frame_count, total_displacement, Axis.X)
         water_pipe.add_temporal_displacement(water_pipe_temporal_displacements)
         water_pipe.set_surface(SurfType.FIELD_COLOR, material = ri_matching_fluid,
-                          material_type = MaterialType.REFRACTIVE,
+                          material_type = EFeebeeMaterialType.REFRACTIVE,
                           mesh_type = MeshType.SOLID,
                           priority = 0) # Pipe is open-ended => Water needs to have higher priority
         #water_tank = any_mesh_to_rtmesh(water_tank_path, world_position = WATER_POSITION)
@@ -1009,7 +1016,7 @@ def render_exp_images(test: RTTest, aa_samples: int = 1, min_refr_depth: int | N
         water_tank_temporal_displacements = create_rigid_linear_translation(water_tank.node_count, frame_count, total_displacement, Axis.X)
         water_tank.add_temporal_displacement(water_tank_temporal_displacements)
         water_tank.set_surface(SurfType.FIELD_COLOR, material = ri_matching_fluid,
-                          material_type = MaterialType.REFRACTIVE,
+                          material_type = EFeebeeMaterialType.REFRACTIVE,
                           mesh_type = MeshType.SOLID,
                           priority = 2) # Pipe is open-ended => Water needs to have higher priority
         scene.add_rtmesh([pipe, tank, water_pipe, water_tank])
@@ -1052,7 +1059,7 @@ def render_exp_images(test: RTTest, aa_samples: int = 1, min_refr_depth: int | N
     # The loaded texture is 2464 x 2056 px (5MPx), 8-bit .tiff; speckles sampled by 5 pixels
     # Adjust it to our resolution of 1 MPx and the experimental speckle sizes by scaling the UVs
     beam.import_uvs(sample_uv_path(sample_path, sample_element)) # Load pre-processed UVs
-    beam.set_surface(SurfType.TEXTURE, beam_texture, MaterialType.DIFFUSE)
+    beam.set_surface(SurfType.TEXTURE, beam_texture, EFeebeeMaterialType.DIFFUSE)
     # Scale the UVs to get 3.5 px speckles in the rendered images
     uv_scale = speckle_scaling(image_width, image_height, 2464, 2056, 5, 3) # Returns [delta_u, delta_v] array
     beam.uvs = beam.uvs * uv_scale
@@ -1103,15 +1110,15 @@ def render_exp_images(test: RTTest, aa_samples: int = 1, min_refr_depth: int | N
     # Render both images at once or one at a time (option mostly for fluid cases that might take ages otherwise)
     
     if frame_idx is None:
-        render_scene(image_height, image_width, scene, aa_samples, target_path, RenderType.DYNAMIC, texture_sampler = TextureSampler.CATMULL_ROM, shading_type = ShadingType.FLAT, image_format = output_format, omp_thread_count = None, min_refractive_depth=min_refr_depth)
+        render_scene(image_height, image_width, scene, FeebeeConfig(antialiasing_samples=aa_samples, output_dir=target_path, texture_sampler=EFeebeeTextureSampler.CATMULL_ROM, shading=EFeebeeShading.FLAT, min_refractive_depth=min_refr_depth), RenderType.DYNAMIC, image_format=output_format, omp_thread_count=None)
     else:
         fresh_filename = "rtimage_0_cam0.tiff"
         if frame_idx == 0:
         # Render frame 0 (undeformed)nan
             import timeit
-            time = timeit.timeit(lambda:render_scene(image_height, image_width, scene, aa_samples, target_path, RenderType.STATIC, frames_to_render = 0, texture_sampler = TextureSampler.CATMULL_ROM, shading_type = ShadingType.FLAT, image_format = output_format, omp_thread_count = None, min_refractive_depth=min_refr_depth), number=1)
+            time = timeit.timeit(lambda:render_scene(image_height, image_width, scene, FeebeeConfig(antialiasing_samples=aa_samples, output_dir=target_path, texture_sampler=EFeebeeTextureSampler.CATMULL_ROM, shading=EFeebeeShading.FLAT, min_refractive_depth=min_refr_depth), RenderType.STATIC, frames_to_render=0, image_format=output_format, omp_thread_count=None), number=1)
             print(f"Time taken:{time} s")
-            #render_scene(image_height, image_width, scene, aa_samples, target_path, RenderType.STATIC, frames_to_render = 0, texture_sampler = TextureSampler.CATMULL_ROM, shading_type = ShadingType.FLAT, image_format = output_format, omp_thread_count = None, min_refractive_depth=min_refr_depth)
+            #render_scene(image_height, image_width, scene, FeebeeConfig(antialiasing_samples=aa_samples, output_dir=target_path, texture_sampler=EFeebeeTextureSampler.CATMULL_ROM, shading=EFeebeeShading.FLAT, min_refractive_depth=min_refr_depth), RenderType.STATIC, frames_to_render=0, image_format=output_format, omp_thread_count=None)
         elif frame_idx == 1:
         # Render frame 1 (deformed)
             temp_filename = None
@@ -1119,7 +1126,7 @@ def render_exp_images(test: RTTest, aa_samples: int = 1, min_refr_depth: int | N
                 print(f"{fresh_filename} already exists. Temporarily overwriting.")
                 temp_filename = "rtimage_0.tiff"
                 os.rename(target_path.joinpath(fresh_filename), target_path.joinpath(temp_filename)) # Set a new temporary filename if it does
-            render_scene(image_height, image_width, scene, aa_samples, target_path, RenderType.STATIC, frames_to_render = 1, texture_sampler = TextureSampler.CATMULL_ROM, shading_type = ShadingType.FLAT, image_format = output_format, omp_thread_count = None, min_refractive_depth=min_refr_depth)
+            render_scene(image_height, image_width, scene, FeebeeConfig(antialiasing_samples=aa_samples, output_dir=target_path, texture_sampler=EFeebeeTextureSampler.CATMULL_ROM, shading=EFeebeeShading.FLAT, min_refractive_depth=min_refr_depth), RenderType.STATIC, frames_to_render=1, image_format=output_format, omp_thread_count=None)
             new_filename = f"rtimage_1_cam0.tiff"
             os.rename(target_path.joinpath(fresh_filename), target_path.joinpath(new_filename)) # Rename the rendered frame to indicate it is frame 1, i.e., displaced
             if temp_filename is not None:

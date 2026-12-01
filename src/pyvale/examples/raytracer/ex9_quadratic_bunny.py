@@ -29,15 +29,20 @@ import numpy as np
 from scipy.spatial.transform import Rotation
 
 import pyvale.data as dataset
-from pyvale.render import image_grayscale, image_load
+from pyvale.render import (
+    EFeebeeMaterialType,
+    EFeebeeShading,
+    EFeebeeTextureSampler,
+    FeebeeConfig,
+    image_grayscale,
+    image_load,
+)
 from pyvale.raytracer.rtblender import BlenderUnwrapper
 from pyvale.raytracer.rtcamera import Camera
 from pyvale.raytracer.rtmain import render_scene
 from pyvale.raytracer.rtmesh import (
     Anchor,
     Axis,
-    MaterialType,
-    MeshType,
     SurfType,
     any_mesh_to_rtmesh,
 )
@@ -47,8 +52,6 @@ from pyvale.raytracer.rtoutputformat import (
     ImageFormat,
     OutputFormat,
     RenderType,
-    ShadingType,
-    TextureSampler,
 )
 from pyvale.raytracer.rtpresets import MaterialPresets
 from pyvale.raytracer.rtscene import Scene
@@ -149,11 +152,10 @@ unwrapper.smart_unwrap()
 speckle_bunny.set_surface(
     surface_type=SurfType.TEXTURE,
     surface_fill=speckle_img,
-    material_type=MaterialType.DIFFUSE,
+    material_type=EFeebeeMaterialType.DIFFUSE,
 )
 
 speckle_scene = Scene()
-speckle_scene.set_background(np.array([0.70, 0.72, 0.75]))
 speckle_scene.add_camera(
     Camera(
         image_width=image_width,
@@ -172,15 +174,19 @@ mono_bmp = ImageFormat(
     grayscale=True,
 )
 
+speckle_config = FeebeeConfig(
+    antialiasing_samples=12,
+    output_dir=speckle_dir,
+    texture_sampler=EFeebeeTextureSampler.BSPLINE,
+    shading=EFeebeeShading.BLENDED,
+    background_colour=np.array([0.70, 0.72, 0.75]),
+)
 render_scene(
     image_height=image_height,
     image_width=image_width,
     scene=speckle_scene,
-    antialiasing_samples=12,
-    out_directory_path=speckle_dir,
+    config=speckle_config,
     render_type=RenderType.STATIC,
-    texture_sampler=TextureSampler.BSPLINE,
-    shading_type=ShadingType.BLENDED,
     image_format=mono_bmp,
 )
 
@@ -194,8 +200,6 @@ render_scene(
 # pink bunnies with solid colours.
 
 flight_scene = Scene()
-flight_scene.set_refractive_index(1.0003)
-flight_scene.set_background(np.array([0.48, 0.52, 0.60]))
 
 camera_z = 0.2
 vertical_fov = 36.0
@@ -252,39 +256,38 @@ for position, height, yaw, roll, material_name in bunnies:
         bunny.set_surface(
             surface_type=SurfType.TEXTURE,
             surface_fill=speckle_img,
-            material_type=MaterialType.UNLIT,
+            material_type=EFeebeeMaterialType.UNLIT,
         )
     elif material_name == "copper":
         bunny.set_surface(
             surface_type=SurfType.FIELD_COLOR,
-            material_type=MaterialType.SPECULAR,
+            material_type=EFeebeeMaterialType.SPECULAR,
             material=MaterialPresets.COPPER,
         )
     elif material_name == "honey":
         bunny.set_surface(
             surface_type=SurfType.FIELD_COLOR,
-            material_type=MaterialType.REFRACTIVE,
+            material_type=EFeebeeMaterialType.REFRACTIVE,
             material=MaterialPresets.HONEY_LIQUID,
-            mesh_type=MeshType.SOLID,
             reference_thickness=0.5,
         )
     elif material_name == "cyan":
         bunny.set_surface(
             surface_type=SurfType.FIELD_COLOR,
             surface_fill=np.array([0.20, 0.85, 0.95]),
-            material_type=MaterialType.UNLIT,
+            material_type=EFeebeeMaterialType.UNLIT,
         )
     elif material_name == "tungsten":
         bunny.set_surface(
             surface_type=SurfType.FIELD_COLOR,
-            material_type=MaterialType.SPECULAR,
+            material_type=EFeebeeMaterialType.SPECULAR,
             material=MaterialPresets.TUNGSTEN,
         )
     elif material_name == "pink":
         bunny.set_surface(
             surface_type=SurfType.FIELD_COLOR,
             surface_fill=np.array([0.895, 0.44, 0.755]),
-            material_type=MaterialType.UNLIT,
+            material_type=EFeebeeMaterialType.UNLIT,
         )
     else:
         raise ValueError(f"Unknown bunny material {material_name!r}.")
@@ -298,14 +301,18 @@ rgb_bmp = ImageFormat(
     grayscale=False,
 )
 
+flight_config = FeebeeConfig(
+    antialiasing_samples=16,
+    output_dir=flight_dir,
+    texture_sampler=EFeebeeTextureSampler.BSPLINE,
+    shading=EFeebeeShading.BLENDED,
+    background_colour=np.array([0.48, 0.52, 0.60]),
+)
 render_scene(
     image_height=image_height,
     image_width=image_width,
     scene=flight_scene,
-    antialiasing_samples=16,
-    out_directory_path=flight_dir,
+    config=flight_config,
     render_type=RenderType.STATIC,
-    texture_sampler=TextureSampler.BSPLINE,
-    shading_type=ShadingType.BLENDED,
     image_format=rgb_bmp,
 )

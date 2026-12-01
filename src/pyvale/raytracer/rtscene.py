@@ -6,9 +6,11 @@
 
 from dataclasses import dataclass, field
 import numpy as np
+from pyvale.raytracer.rtfeebee import material_type_to_int
 from pyvale.raytracer.rtmesh import RTMesh, ElementNodeCount, SurfType
 from pyvale.raytracer.rtcamera import Camera
 from pyvale.raytracer.rtoutputformat import RenderType
+from pyvale.render.feebee import FeebeeColourShader, FeebeeTextureShader
 
 # ================================================================================
 # SCENE
@@ -94,17 +96,19 @@ class Scene:
         node_coords_expanded_over_time, node_normals_expanded_over_time = rtmesh.get_expanded_coords()
         self.coords_expanded.append(node_coords_expanded_over_time)
         self.normals_expanded.append(node_normals_expanded_over_time)
-        if rtmesh.surface_type == SurfType.FIELD_COLOR:
-            self.face_colors.append(rtmesh.face_colors_over_time)
+        if isinstance(rtmesh.shader, FeebeeColourShader):
+            self.face_colors.append(rtmesh.shader.colours)
             self.textures.append(np.zeros(shape=(1,1))) # Append a small array of zeros, only so we have matching indices but this data should never be accessed. Hacky solution, to be resolved better
             self.uvs.append(np.zeros(shape=(1,1))) # Append a small array of zeros, only so we have matching indices but this data should never be accessed. Hacky solution
-        elif rtmesh.surface_type == SurfType.TEXTURE:
+        elif isinstance(rtmesh.shader, FeebeeTextureShader):
             #self.uvs.append(rtmesh.uvs_over_time) # if using uvs_over_time
-            self.uvs.append(rtmesh.uvs)
-            self._add_texture(rtmesh.texture)
+            self.uvs.append(rtmesh.shader.uvs)
+            self._add_texture(rtmesh.shader.texture)
             self.face_colors.append(np.zeros(shape=(1,1))) # Append a small array of zeros, only so we have matching indices but this data should never be accessed. Hacky solution, to be resolved better
+        else:
+            raise ValueError("RTMesh has no Feebee surface shader. Call set_surface() first.")
         self.surface_types.append(rtmesh.surface_type) # Will be used for determining coloring
-        self.materials.append(rtmesh.material_type.as_int)
+        self.materials.append(material_type_to_int(rtmesh.material_type))
         self.nodes_per_element.append(rtmesh.nodes_per_element) # Will help assign appropriate functions in ray_tracer
         self.element_count.append(rtmesh.element_count) # Will be used in C interface
         if rtmesh.timestep_count > self.timestep_count:  # Keep the highest timestep count (should be the same for all meshes, but you never know)

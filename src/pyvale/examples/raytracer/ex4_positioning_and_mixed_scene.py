@@ -20,14 +20,20 @@ from scipy.spatial.transform import Rotation
 
 import pyvale.data as dataset
 from pyvale.data import EElemTest
-from pyvale.render import image_grayscale, image_load
+from pyvale.render import (
+    EFeebeeMaterialType,
+    EFeebeeShading,
+    EFeebeeTextureSampler,
+    FeebeeConfig,
+    image_grayscale,
+    image_load,
+)
 from pyvale.raytracer.rtblender import BlenderUnwrapper
 from pyvale.raytracer.rtcamera import Camera
 from pyvale.raytracer.rtmain import render_scene
 from pyvale.raytracer.rtmesh import (
     Anchor,
     Axis,
-    MaterialType,
     SurfType,
     simdata_to_rtmesh,
     snap_to,
@@ -38,8 +44,6 @@ from pyvale.raytracer.rtoutputformat import (
     ImageFormat,
     OutputFormat,
     RenderType,
-    ShadingType,
-    TextureSampler,
 )
 from pyvale.raytracer.rtscene import Scene
 
@@ -53,7 +57,6 @@ out_dir = (
 out_dir.mkdir(parents=True, exist_ok=True)
 
 scene = Scene()
-scene.set_background(np.array([0.85, 0.88, 0.92]))
 
 image_width = 640
 image_height = 360
@@ -135,12 +138,12 @@ unwrapper = BlenderUnwrapper()
 floor_mesh.set_surface(
     SurfType.FIELD_COLOR,
     surface_fill=np.array([0.78, 0.78, 0.78]),
-    material_type=MaterialType.DIFFUSE,
+    material_type=EFeebeeMaterialType.DIFFUSE,
 )
 small_cube.set_surface(
     SurfType.FIELD_COLOR,
     surface_fill=np.array([0.25, 0.68, 0.25]),
-    material_type=MaterialType.DIFFUSE,
+    material_type=EFeebeeMaterialType.DIFFUSE,
 )
 
 for textured_mesh in (block_mesh, plate_mesh):
@@ -149,7 +152,7 @@ for textured_mesh in (block_mesh, plate_mesh):
     textured_mesh.set_surface(
         SurfType.TEXTURE,
         surface_fill=speckle_img,
-        material_type=MaterialType.DIFFUSE,
+        material_type=EFeebeeMaterialType.DIFFUSE,
     )
 
 scene.add_rtmesh([floor_mesh, block_mesh, small_cube, plate_mesh])
@@ -165,14 +168,18 @@ image_format = ImageFormat(
     grayscale=False,
 )
 
+config = FeebeeConfig(
+    antialiasing_samples=8,
+    output_dir=out_dir,
+    texture_sampler=EFeebeeTextureSampler.BSPLINE,
+    shading=EFeebeeShading.BLENDED,
+    background_colour=np.array([0.85, 0.88, 0.92]),
+)
 render_scene(
     image_height=image_height,
     image_width=image_width,
     scene=scene,
-    antialiasing_samples=8,
-    out_directory_path=out_dir,
+    config=config,
     render_type=RenderType.STATIC,
-    texture_sampler=TextureSampler.BSPLINE,
-    shading_type=ShadingType.BLENDED,
     image_format=image_format,
 )

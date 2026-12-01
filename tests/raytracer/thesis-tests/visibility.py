@@ -3,6 +3,7 @@ import os
 import cv2
 
 from global_utils import *
+from pyvale.render import FeebeeConfig
 from pyvale.raytracer.rtmesh import *
 from pyvale.raytracer.rtmeshvisuals import *
 from pyvale.raytracer.rtcamera import *
@@ -91,21 +92,20 @@ def visibility_test():
         bunny_back.set_surface(surface_fill=np.array([0.5, 0.5, 0.5]))
         # Set scene and add camera
         scene = Scene()
-        scene.set_background(np.array([0.0, 0.0, 0.0])) # Black background
         scene.add_camera(cam)
         # Generate naming for output so it's clear + we avoid overwriting
         pair_label = str(front_elem.label) + str(back_elem.label) # e.g., TRI3TRI6
 
         # 3.1. Image of just the front mesh
         scene.add_rtmesh(bunny_front)
-        render_scene(image_height, image_width, scene, 1, target_dir, RenderType.STATIC, image_format=output_format)
+        render_scene(image_height, image_width, scene, FeebeeConfig(antialiasing_samples=1, output_dir=target_dir, background_colour=np.zeros(3)), RenderType.STATIC, image_format=output_format)
         single_filename = "front_" + pair_label + ".tiff"
         # Rename so we don't overwrite it
         os.rename(target_dir.joinpath(fresh_filename), target_dir.joinpath(single_filename))
 
         # 3.2. Both bunnies
         scene.add_rtmesh(bunny_back)
-        render_scene(image_height, image_width, scene, 1, target_dir, RenderType.STATIC, image_format=output_format)
+        render_scene(image_height, image_width, scene, FeebeeConfig(antialiasing_samples=1, output_dir=target_dir, background_colour=np.zeros(3)), RenderType.STATIC, image_format=output_format)
         new_filename = "pair_" + pair_label + ".tiff"
         os.rename(target_dir.joinpath(fresh_filename), target_dir.joinpath(new_filename))
 

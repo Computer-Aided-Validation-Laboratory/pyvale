@@ -3,6 +3,7 @@ from os import name
 import numpy as np
 from pathlib import Path
 
+from pyvale.render import EFeebeeMaterialType, FeebeeConfig
 from pyvale.raytracer.rtblender import *
 from pyvale.raytracer.rtcamera import Camera
 from pyvale.raytracer.rtscene import *
@@ -534,12 +535,16 @@ def verif_case2_test() -> None:
     
         test_rtmesh.set_surface(surface_type = SurfType.FIELD_COLOR,
                                 surface_fill = np.ones(3) * 1.0, # White
-                                material_type = MaterialType.UNLIT)
+                                material_type = EFeebeeMaterialType.UNLIT)
         scene.add_rtmesh(test_rtmesh)
-        scene.set_background(np.ones(3) * 0.0) # Black
 
-        # render_scene(image_height, image_width, scene, number_of_samples, test_dir, RenderType.STATIC, frames_to_render = 10)
-        render_scene(image_height, image_width, scene, number_of_samples, out_dir, RenderType.DYNAMIC)
+        config = FeebeeConfig(
+            antialiasing_samples=number_of_samples,
+            output_dir=out_dir,
+            background_colour=np.zeros(3),
+        )
+        # render_scene(image_height, image_width, scene, config, RenderType.STATIC, frames_to_render = 10)
+        render_scene(image_height, image_width, scene, config, RenderType.DYNAMIC)
 
         for frame_idx in range(test_rtmesh.timestep_count):
             img_path = out_dir / Path(f"rtimage_{frame_idx}_cam0.bmp")

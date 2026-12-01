@@ -10,9 +10,9 @@ UV unwrapping, speckle texturing, and texture samplers
 
 This example shows how to apply a greyscale speckle pattern to linear and
 higher-order meshes using ``BlenderUnwrapper`` and how to choose between the 
-built-in texture interpolation filters (``TextureSampler``).
+built-in texture interpolation filters (``EFeebeeTextureSampler``).
 
-Available ``TextureSampler`` options:
+Available ``EFeebeeTextureSampler`` options:
     ``NEAREST_NEIGHBOUR``, ``LANCZOS_2``, ``LANCZOS_3``, ``CATMULL_ROM``,
     ``MITCHELL_NETRAVALI``, ``BSPLINE``, and ``QUINTIC_SPLINE``.
 """
@@ -23,14 +23,20 @@ from scipy.spatial.transform import Rotation
 
 import pyvale.data as dataset
 from pyvale.data import EElemTest
-from pyvale.render import image_grayscale, image_load
+from pyvale.render import (
+    EFeebeeMaterialType,
+    EFeebeeShading,
+    EFeebeeTextureSampler,
+    FeebeeConfig,
+    image_grayscale,
+    image_load,
+)
 from pyvale.raytracer.rtblender import BlenderUnwrapper
 from pyvale.raytracer.rtcamera import Camera
 from pyvale.raytracer.rtmain import render_scene
 from pyvale.raytracer.rtmesh import (
     Anchor,
     Axis,
-    MaterialType,
     SurfType,
     simdata_to_rtmesh,
 )
@@ -40,8 +46,6 @@ from pyvale.raytracer.rtoutputformat import (
     ImageFormat,
     OutputFormat,
     RenderType,
-    ShadingType,
-    TextureSampler,
 )
 from pyvale.raytracer.rtscene import Scene
 
@@ -107,7 +111,7 @@ unwrapper.smart_unwrap()
 plate_mesh.set_surface(
     surface_type=SurfType.TEXTURE,
     surface_fill=speckle_img,
-    material_type=MaterialType.DIFFUSE,
+    material_type=EFeebeeMaterialType.DIFFUSE,
 )
 
 unwrapper.add_rtmesh(cube_mesh)
@@ -115,7 +119,7 @@ unwrapper.smart_unwrap()
 cube_mesh.set_surface(
     surface_type=SurfType.TEXTURE,
     surface_fill=speckle_img,
-    material_type=MaterialType.DIFFUSE,
+    material_type=EFeebeeMaterialType.DIFFUSE,
 )
 
 scene.add_rtmesh([plate_mesh, cube_mesh])
@@ -123,7 +127,7 @@ scene.add_rtmesh([plate_mesh, cube_mesh])
 # %%
 # Rendering with high-order texture interpolation
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-# ``TextureSampler.BSPLINE`` provides smooth sub-pixel interpolation suitable
+# ``EFeebeeTextureSampler.BSPLINE`` provides smooth sub-pixel interpolation suitable
 # for synthetic DIC image generation.
 
 image_format = ImageFormat(
@@ -133,14 +137,17 @@ image_format = ImageFormat(
     grayscale=True,
 )
 
+config = FeebeeConfig(
+    antialiasing_samples=8,
+    output_dir=out_dir,
+    texture_sampler=EFeebeeTextureSampler.BSPLINE,
+    shading=EFeebeeShading.BLENDED,
+)
 render_scene(
     image_height=image_height,
     image_width=image_width,
     scene=scene,
-    antialiasing_samples=8,
-    out_directory_path=out_dir,
+    config=config,
     render_type=RenderType.STATIC,
-    texture_sampler=TextureSampler.BSPLINE,
-    shading_type=ShadingType.BLENDED,
     image_format=image_format,
 )

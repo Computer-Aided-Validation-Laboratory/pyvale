@@ -8,6 +8,12 @@ import timeit
 
 from pyvale.sensorsim.imagetools import ImageTools
 
+from pyvale.render import (
+    EFeebeeMaterialType,
+    EFeebeeShading,
+    EFeebeeTextureSampler,
+    FeebeeConfig,
+)
 from pyvale.raytracer.rtmesh import *
 from pyvale.raytracer.rtmeshvisuals import *
 from pyvale.raytracer.rtcamera import *
@@ -63,22 +69,22 @@ def conv_test_rt(test_case: TestCase,
         roi_path = full_path(roi_path_access)
 
     # 2. Settings based on the selected case
-    mat_type = MaterialType.UNLIT # Beam material
+    mat_type = EFeebeeMaterialType.UNLIT # Beam material
     if test_case == TestCase.AIR_UNLIT:
         print(f"--------------------------------\nTESTED CASE: AIR UNLIT\n--------------------------------")
-        mat_type = MaterialType.UNLIT
+        mat_type = EFeebeeMaterialType.UNLIT
     else:
 
         if test_case == TestCase.AIR_DIFFUSE:
             print(f"--------------------------------\nTESTED CASE: AIR DIFFUSE\n--------------------------------")
-            mat_type = MaterialType.DIFFUSE
+            mat_type = EFeebeeMaterialType.DIFFUSE
         # For these cases we just accept that we do full shading
         elif test_case == TestCase.TANK:
             print(f"--------------------------------\nTESTED CASE: EMPTY TANK\n--------------------------------")
-            mat_type = MaterialType.DIFFUSE
+            mat_type = EFeebeeMaterialType.DIFFUSE
         elif test_case == TestCase.WATER:
             print(f"--------------------------------\nTESTED CASE: TANK WITH WATER\n--------------------------------")
-            mat_type = MaterialType.DIFFUSE
+            mat_type = EFeebeeMaterialType.DIFFUSE
     output_dir_name = "convergence_rt/res_" + str(resolution.value) + "/" + test_case.value
 
     # 3. Set camera data
@@ -118,13 +124,13 @@ def conv_test_rt(test_case: TestCase,
         if test_case == TestCase.TANK: # Tank with air
             tank.set_surface(SurfType.FIELD_COLOR,
                          material = MaterialPresets.PLASTIC_ACRYLIC,
-                         material_type = MaterialType.REFRACTIVE,
+                         material_type = EFeebeeMaterialType.REFRACTIVE,
                          mesh_type = MeshType.SOLID)
             scene.add_rtmesh(tank)
         elif test_case == TestCase.WATER: # Tank with water
             tank.set_surface(SurfType.FIELD_COLOR,
                          material = MaterialPresets.PLASTIC_ACRYLIC,
-                         material_type = MaterialType.REFRACTIVE,
+                         material_type = EFeebeeMaterialType.REFRACTIVE,
                          mesh_type = MeshType.SOLID,
                          priority = 0)
             scene.add_rtmesh(tank)
@@ -133,7 +139,7 @@ def conv_test_rt(test_case: TestCase,
             water = any_mesh_to_rtmesh(water_path, world_position = WATER_POSITION)
             water.set_surface(SurfType.FIELD_COLOR,
                           material = MaterialPresets.WATER,
-                          material_type = MaterialType.REFRACTIVE,
+                          material_type = EFeebeeMaterialType.REFRACTIVE,
                           mesh_type = MeshType.SOLID,
                           priority = 1)
             scene.add_rtmesh(water)
@@ -153,7 +159,7 @@ def conv_test_rt(test_case: TestCase,
         time_mode = "a" if time_log_exists else "w" # Append if time log already exists
         subsamples = starting_subsamples # Anti-aliasing samples
         if single_image:
-            time = timeit.timeit(lambda: render_scene(image_height, image_width, scene, subsamples, target, RenderType.STATIC, texture_sampler = TextureSampler.CATMULL_ROM, shading_type = ShadingType.FLAT, image_format = output_format_phs6, omp_thread_count = thread_count), number=1)
+            time = timeit.timeit(lambda: render_scene(image_height, image_width, scene, FeebeeConfig(antialiasing_samples=subsamples, output_dir=target, texture_sampler=EFeebeeTextureSampler.CATMULL_ROM, shading=EFeebeeShading.FLAT), RenderType.STATIC, image_format=output_format_phs6, omp_thread_count=thread_count), number=1)
             with open(time_csv_path, mode=time_mode, newline="", encoding="utf-8") as timefile:
                 time_writer = csv.DictWriter(timefile, fieldnames=["subsamples","time (s)"])
                 if not time_log_exists:
@@ -176,8 +182,8 @@ def conv_test_rt(test_case: TestCase,
                 csvfile.flush()
                 os.fsync(csvfile.fileno())
                 # Create the first image as our baseline
-                time = timeit.timeit(lambda: render_scene(image_height, image_width, scene, subsamples, target, RenderType.STATIC, texture_sampler = TextureSampler.CATMULL_ROM, shading_type = ShadingType.FLAT, image_format = output_format_phs6, omp_thread_count = thread_count), number=1)
-                #render_scene(image_height, image_width, scene, subsamples, target, RenderType.STATIC, texture_sampler = TextureSampler.CATMULL_ROM, shading_type = ShadingType.FLAT, image_format = output_format_phs6, omp_thread_count = thread_count)
+                time = timeit.timeit(lambda: render_scene(image_height, image_width, scene, FeebeeConfig(antialiasing_samples=subsamples, output_dir=target, texture_sampler=EFeebeeTextureSampler.CATMULL_ROM, shading=EFeebeeShading.FLAT), RenderType.STATIC, image_format=output_format_phs6, omp_thread_count=thread_count), number=1)
+                #render_scene(image_height, image_width, scene, FeebeeConfig(antialiasing_samples=subsamples, output_dir=target, texture_sampler=EFeebeeTextureSampler.CATMULL_ROM, shading=EFeebeeShading.FLAT), RenderType.STATIC, image_format=output_format_phs6, omp_thread_count=thread_count)
                 # Create the updated filename and change file name
                 new_filename = "rtimage_" + "subsamples_" + str(subsamples) + ".tiff"
                 os.rename(target.joinpath(fresh_filename), target.joinpath(new_filename))
@@ -193,7 +199,7 @@ def conv_test_rt(test_case: TestCase,
                     prev_filename = new_filename
                     subsamples *=2
                     iteration_number += 1
-                    time = timeit.timeit(lambda: render_scene(image_height, image_width, scene, subsamples, target, RenderType.STATIC, texture_sampler = TextureSampler.CATMULL_ROM, shading_type = ShadingType.FLAT, image_format = output_format_phs6, omp_thread_count = thread_count), number=1)
+                    time = timeit.timeit(lambda: render_scene(image_height, image_width, scene, FeebeeConfig(antialiasing_samples=subsamples, output_dir=target, texture_sampler=EFeebeeTextureSampler.CATMULL_ROM, shading=EFeebeeShading.FLAT), RenderType.STATIC, image_format=output_format_phs6, omp_thread_count=thread_count), number=1)
                     # Rename this file
                     new_filename = "rtimage_" + "subsamples_" + str(subsamples) + ".tiff"
                     os.rename(target / fresh_filename, target / new_filename)

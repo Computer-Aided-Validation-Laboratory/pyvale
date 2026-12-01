@@ -17,7 +17,6 @@ from pathlib import Path
 from scipy.spatial.transform import Rotation
 from enum import StrEnum, IntEnum
 from dataclasses import dataclass, field
-from enum import Enum
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 from collections import defaultdict
@@ -32,8 +31,13 @@ from pyvale.sensorsim.fieldconverter import (
     simdata_to_pyvista_interp,
 )
 from pyvale.raytracer.rtcamera import Camera
-from pyvale.raytracer.rtpresets import Material
 from pyvale.raytracer.rtuvalign import get_transformed_uvs, UVAlignmentInteractor
+from pyvale.render.feebee import (
+    EFeebeeMaterialType,
+    FeebeeColourShader,
+    FeebeeMaterial,
+    FeebeeTextureShader,
+)
 
 # ================================================================================
 # CONSTANTS AND ENUMS
@@ -99,24 +103,6 @@ class SurfType(IntEnum): # IntEnum so it can be passed to C++ nicely
     """
     FIELD_COLOR = 0,
     TEXTURE = 1
-
-class MaterialType(str, Enum):
-    #NOT_DEFINED = "NOT_DEFINED" # Nothing stopping the ray, i.e. empty space
-    DIFFUSE = "DIFFUSE"
-    SPECULAR = "SPECULAR"
-    REFRACTIVE = "REFRACTIVE"
-    UNLIT = "UNLIT" # Just surface color, ignoring all lighting calculations, i.e. no shadows, no shading, no reflections
-
-    @property
-    def as_int(self) -> int:
-        mapping = {
-            #MaterialType.NOT_DEFINED: 0,
-            MaterialType.DIFFUSE: 1,
-            MaterialType.SPECULAR: 2,
-            MaterialType.REFRACTIVE: 3,
-            MaterialType.UNLIT: 4
-        }
-        return mapping[self]
 
 # Number of nodes per element
 class ElementNodeCount(IntEnum):
@@ -238,7 +224,8 @@ class RTMesh:
     uvs: np.ndarray = field(default=None)
     seams: list = field(default_factory=list)
     texture: np.ndarray = field(default=None)
-    material_type: MaterialType = field(default=None)
+    material_type: EFeebeeMaterialType = field(default=None)
+    shader: FeebeeColourShader | FeebeeTextureShader | None = field(default=None)
     refractive_index: float = field(default=1.0003) # Refractive index of the material comprising the mesh; defaults to 1.003 for air, i.e., no refraction
     priority: int = field(default=0) # Mesh priority to determine refraction in nested volumes. 0 is the default, value not used for non-refractive cases
     mesh_type: MeshType = field(default=MeshType.SOLID) # Type of mesh determining the refractive behaviour
@@ -671,14 +658,14 @@ class RTMesh:
                 self.thickness = thickness
 
     def set_surface(self, surface_type: SurfType = SurfType.FIELD_COLOR,
-                    surface_fill: np.ndarray = None,
-                    material_type: MaterialType = MaterialType.UNLIT,
+                    surface_fill: np.ndarray | None = None,
+                    material_type: EFeebeeMaterialType = EFeebeeMaterialType.UNLIT,
                     priority: int = 0,
-                    refractive_index: float = 1.0003,
+                    refractive_index: float | None = None,
                     mesh_type: MeshType = MeshType.SOLID,
                     thickness: float | None = None,
                     reference_thickness: float | None = None, 
-                    material: Material | None = None) -> None:
+                    material: FeebeeMaterial | None = None) -> None:
         """
         Sets the surface type and fill for the mesh.
         
@@ -698,8 +685,8 @@ class RTMesh:
                 - If shape is (timestep_count, element_count, 3), it is interpreted as an RGB color for each element at each timestep.
             - For TEXTURE:
                 - The surface_fill should be a 2D array representing the texture image. The UV coordinates must be set for the mesh to apply the texture correctly.
-        material_type: MaterialType
-            The material type to apply to the mesh. Defaults to UNLIT for no shading effects.
+        material_type: EFeebeeMaterialType
+            The material transport model to apply to the mesh. Defaults to UNLIT for no shading effects.
         priority: int
             The priority of the mesh. Used only if the material_type is set to refractive. The higher the priority, the more internal the mesh is, so e.g., for for a glass of water with ice cubes in it, you'd want to set glass = 0, water = 1, ice cubes = 2.
             Defaults to 0.
@@ -713,8 +700,8 @@ class RTMesh:
             Optional. Used only for refractive materials. Defines how thick the slab of a medium should be to see exactly the colour passed in surface_fil to determine the absorption via Beer-Lambert's law. Defaults to None, and then we assign:
             - For MeshType.SHELL: reference_thickness = thickness
             - For MeshType.SOLID: reference_thickness = bounding box diagonal
-        material: Material | None
-            Optional. Material class containing the data about colour and RI. Defaults to None.
+        material: FeebeeMaterial | None
+            Optional. Feebee material containing the colour and refractive index. Defaults to None.
             
         Raises:
         -------
@@ -732,6 +719,7 @@ class RTMesh:
             self.texture = None
             self.uvs = None
             self.material_type = None
+            self.shader = None
             self.refractive_index = 1.0003
             self.priority = 0
             self.mesh_type = MeshType.SOLID
@@ -740,6 +728,7 @@ class RTMesh:
         self.surface_type = surface_type
         self.material_type = material_type
         self.mesh_type = mesh_type
+        self.shader = None
         
         # Priority
         if priority >= 0:
@@ -749,15 +738,38 @@ class RTMesh:
         
         self._set_thickness(thickness, mesh_type)
 
-        # If using a material preset
+        # Feebee materials own the colour and refractive index used by this surface
         if material is not None:
-            refractive_index = material.RI
-            surface_fill = material.color
-                
+            if material.refractive_index is not None:
+                refractive_index = material.refractive_index
+            surface_fill = material.colour
+            if material.is_shell:
+                mesh_type = MeshType.SHELL
+                self.mesh_type = mesh_type
+                self._set_thickness(material.thickness, mesh_type)
+            if material.priority < 0:
+                raise ValueError("Priority should be greater or equal to 0.")
+            priority = material.priority
+            self.priority = priority
+
+        if refractive_index is None:
+            refractive_index = 1.0003
+        
+        shader_material = material
+        if shader_material is None:
+            shader_material = FeebeeMaterial(
+                material_type=material_type,
+                refractive_index=refractive_index,
+                priority=priority,
+                is_shell=mesh_type == MeshType.SHELL,
+                thickness=self.thickness,
+            )
+
         # Solid colors
         if surface_type == SurfType.FIELD_COLOR:
-            #if material_type == MaterialType.REFRACTIVE:
+            #if material_type == EFeebeeMaterialType.REFRACTIVE:
             #    print("Tinting for refractive materials is currently not supported, so the colour data will be ignored.")
+            face_colours: np.ndarray | None = None
             if surface_fill is None:
                 print("No colour data passed. Pre-filling automatically with grey.")
             else:
@@ -768,7 +780,7 @@ class RTMesh:
                     print("Passed colour data contains values exceeding 1.0. It is assumed that it was given as regular RBG values in range [0, 255], so they will be clamped.")
                     surface_fill = np.clip(surface_fill/255, 0.0, 1.0)
                 # For refractive materials, we want to turn tint into absorption based on the Beer-Lambert law to get tinting and set all other quantities that we need
-                if material_type == MaterialType.REFRACTIVE:
+                if material_type == EFeebeeMaterialType.REFRACTIVE:
                     self._set_refractive_index(refractive_index)
                     reference_thickness = self._set_reference_thickness(reference_thickness, mesh_type) # Validate and update value if needed
                     if reference_thickness is None:
@@ -778,34 +790,42 @@ class RTMesh:
                 # Process data based on the shape
                 if surface_fill.shape == (RGB_VALS,): 
                     # Populate with passed solid color, e.g., [0.5, 0.2, 0.45]
-                    self.face_colors_over_time = np.ones((self.timestep_count, self.element_count, RGB_VALS)) * surface_fill
-                    return
+                    face_colours = np.ones((self.timestep_count, self.element_count, RGB_VALS)) * surface_fill
                 elif surface_fill.shape == (self.element_count, RGB_VALS):
                     # One avg. RGB colour value per element, given only for one timestep
-                    self.face_colors_over_time =  np.broadcast_to(surface_fill[np.newaxis, ...], (self.timestep_count, self.element_count, RGB_VALS))
-                    return
+                    face_colours = np.broadcast_to(surface_fill[np.newaxis, ...], (self.timestep_count, self.element_count, RGB_VALS))
                 elif surface_fill.shape == (self.timestep_count, self.element_count, RGB_VALS):
                     # One avg. RGB colour value per element, given for each timestep
-                    self.face_colors_over_time = surface_fill
-                    return
+                    face_colours = surface_fill
                 else:
                     print("Surface fill must be of shape (3,) or (element_count, 3) or (timestep_count, element_count, 3).\nPre-filling automatically with grey.")
             # Create face colors over time of appropriate size and pre-populate with grey (this ignores absorption)
-            self.face_colors_over_time = np.ones((self.timestep_count, self.element_count, RGB_VALS), dtype=np.float64) * 0.5
+            if face_colours is None:
+                face_colours = np.ones((self.timestep_count, self.element_count, RGB_VALS), dtype=np.float64) * 0.5
+            self.face_colors_over_time = np.ascontiguousarray(face_colours, dtype=np.float64)
+            self.shader = FeebeeColourShader(
+                colours=self.face_colors_over_time,
+                material=shader_material,
+            )
         # Texture
         elif surface_type == SurfType.TEXTURE:
             # Might move this logic elsewhere, so we could use the mesh texture in BlenderUnwrapper without passing it as an argument?
             if self.uvs is None:
                 raise ValueError("UV coordinates are required to append texture.")
-            if surface_fill.ndim != 2:
+            if surface_fill is None or surface_fill.ndim != 2:
                 raise ValueError("Wrong number of dimensions. The array containing the texture should be two-dimensional.")
-            if material_type == MaterialType.REFRACTIVE:
+            if material_type == EFeebeeMaterialType.REFRACTIVE:
                 raise TypeError("Textures with refractive materials are currently not supported.") # They might be in the future if we use transparency etc.
             # Convert UVs to the format similar to node_coords_expanded: (element_count, nodes_per_element, 2)
             # NOTE: UVS should **NOT** change across the frames, so we do not need that. If you need to use it, uncomment relevant lines in rtscene.py and copy_data_to_blas_tex in rtbvh.cpp
             #self.uvs_over_time = np.broadcast_to(self.uvs[np.newaxis, ...], (self.timestep_count, self.element_count, self.nodes_per_element, 2))
             # TO DO: Add check for shape of texture array
             self.texture = surface_fill
+            self.shader = FeebeeTextureShader(
+                uvs=self.uvs,
+                texture=self.texture,
+                material=shader_material,
+            )
 
     def set_custom_uvs(self, uv_coords: np.ndarray = None,
                        tri_face_mapping: np.ndarray = None,
@@ -858,6 +878,8 @@ class RTMesh:
                 raise ValueError(f"UV coordinates must be of shape (element_count, nodes_per_element, 2). Got {uv_coords.shape}. If you triangulated your mesh independently, you need to map the uvs back to the original surface mesh.")
             self.uvs = np.ascontiguousarray(uv_coords, dtype=np.float64)
         print(f"Successfully set custom UVs. UVs shape: {self.uvs.shape} for {self.element_count}×{self.nodes_per_element} elements.")
+        if isinstance(self.shader, FeebeeTextureShader):
+            self.shader.uvs = self.uvs
 
     def export_uvs(self, filepath: Path, expanded: bool = True) -> None:
         """
@@ -1325,6 +1347,8 @@ class RTMesh:
         plt.interactive()
         plt.close()
         self.uvs = self.uv_new.reshape(self.uvs.shape) # Save new UVs
+        if isinstance(self.shader, FeebeeTextureShader):
+            self.shader.uvs = self.uvs
 
 # ================================================================================
 # POSITIONING HELPERS

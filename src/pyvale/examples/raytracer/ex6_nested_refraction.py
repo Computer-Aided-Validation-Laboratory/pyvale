@@ -29,15 +29,20 @@ from scipy.spatial.transform import Rotation
 
 import pyvale.data as dataset
 from pyvale.data import EElemTest
-from pyvale.render import image_grayscale, image_load
+from pyvale.render import (
+    EFeebeeMaterialType,
+    EFeebeeShading,
+    EFeebeeTextureSampler,
+    FeebeeConfig,
+    image_grayscale,
+    image_load,
+)
 from pyvale.raytracer.rtblender import BlenderUnwrapper
 from pyvale.raytracer.rtcamera import Camera
 from pyvale.raytracer.rtmain import render_scene
 from pyvale.raytracer.rtmesh import (
     Anchor,
     Axis,
-    MaterialType,
-    MeshType,
     SurfType,
     simdata_to_rtmesh,
 )
@@ -47,8 +52,6 @@ from pyvale.raytracer.rtoutputformat import (
     ImageFormat,
     OutputFormat,
     RenderType,
-    ShadingType,
-    TextureSampler,
 )
 from pyvale.raytracer.rtpresets import MaterialPresets
 from pyvale.raytracer.rtscene import Scene
@@ -61,7 +64,6 @@ out_dir = Path.cwd() / "pyvale-output" / "raytracer" / "ex6_nested_refraction"
 out_dir.mkdir(parents=True, exist_ok=True)
 
 scene = Scene()
-scene.set_refractive_index(MaterialPresets.AIR.RI)
 
 image_width = 640
 image_height = 480
@@ -96,9 +98,8 @@ outer_glass = simdata_to_rtmesh(
 )
 outer_glass.set_surface(
     surface_type=SurfType.FIELD_COLOR,
-    material_type=MaterialType.REFRACTIVE,
+    material_type=EFeebeeMaterialType.REFRACTIVE,
     material=MaterialPresets.GLASS_SODA_LIME,
-    mesh_type=MeshType.SOLID,
     priority=0,
     reference_thickness=0.05,
 )
@@ -113,9 +114,8 @@ inner_water = simdata_to_rtmesh(
 )
 inner_water.set_surface(
     surface_type=SurfType.FIELD_COLOR,
-    material_type=MaterialType.REFRACTIVE,
+    material_type=EFeebeeMaterialType.REFRACTIVE,
     material=MaterialPresets.WATER,
-    mesh_type=MeshType.SOLID,
     priority=1,
     reference_thickness=0.38,
 )
@@ -139,7 +139,7 @@ unwrapper.smart_unwrap()
 plate_mesh.set_surface(
     surface_type=SurfType.TEXTURE,
     surface_fill=speckle_img,
-    material_type=MaterialType.DIFFUSE,
+    material_type=EFeebeeMaterialType.DIFFUSE,
 )
 
 scene.add_rtmesh([outer_glass, inner_water, plate_mesh])
@@ -158,14 +158,18 @@ image_format = ImageFormat(
     grayscale=False,
 )
 
+config = FeebeeConfig(
+    antialiasing_samples=16,
+    output_dir=out_dir,
+    scene_refractive_index=MaterialPresets.AIR.refractive_index,
+    texture_sampler=EFeebeeTextureSampler.BSPLINE,
+    shading=EFeebeeShading.BLENDED,
+)
 render_scene(
     image_height=image_height,
     image_width=image_width,
     scene=scene,
-    antialiasing_samples=16,
-    out_directory_path=out_dir,
+    config=config,
     render_type=RenderType.STATIC,
-    texture_sampler=TextureSampler.BSPLINE,
-    shading_type=ShadingType.BLENDED,
     image_format=image_format,
 )
