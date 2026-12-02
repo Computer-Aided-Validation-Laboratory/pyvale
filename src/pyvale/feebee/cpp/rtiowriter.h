@@ -9,6 +9,7 @@
 
 
 // STD header files 
+#include <cstddef>
 #include <string>
 #include <vector>
 #include <filesystem>
@@ -360,9 +361,16 @@ namespace outputwriter{
         const uint16_t bits_per_sample = static_cast<uint16_t>(selected_bit_depth);
 
         // Set parameters that depend on whether this is MONO or RGB channel
-        uint16_t samples_per_pixel, photometric_interpretation;
-        uint32_t bits_per_sample_count, strip_byte_counts;
+        constexpr uint16_t samples_per_pixel = channel_count == ChannelCount::MONO ? 1 : 3;
+        uint16_t photometric_interpretation;
+        uint32_t bits_per_sample_count;
         uint32_t bits_per_sample_offset, xresolution_offset, yresolution_offset, strip_offsets;
+
+        // Uncompressed TIFF scanlines each start on a byte boundary.
+        const std::size_t row_bits =
+            static_cast<std::size_t>(image_width) * samples_per_pixel * bits_per_sample;
+        const std::size_t row_bytes = (row_bits + 7u) / 8u;
+        const std::size_t packed_byte_count = row_bytes * image_height;
 
         constexpr uint16_t ifd_entry_count = 13;
         constexpr uint32_t tiff_header_size = 8;
@@ -373,15 +381,8 @@ namespace outputwriter{
         constexpr uint32_t base_extra_data_offset = tiff_header_size + ifd_size;
 
         if constexpr (channel_count == ChannelCount::MONO) {
-            samples_per_pixel = 1; // 1 channel
             photometric_interpretation = 1; // BlackIsZero
             bits_per_sample_count = 1;
-
-            const uint32_t pixel_count =
-                static_cast<uint32_t>(image_width) *
-                static_cast<uint32_t>(image_height);
-            const uint32_t total_bits = pixel_count * static_cast<uint32_t>(bits_per_sample);
-            strip_byte_counts = (total_bits + 7u) / 8u; // ceil(total_bits / 8)
 
             // For MONO, BitsPerSample fits directly in the tag value field, so we do NOT store it out-of-line
             bits_per_sample_offset = bits_per_sample; // Stored inline in tag, not used as an offset
@@ -390,16 +391,8 @@ namespace outputwriter{
             strip_offsets = yresolution_offset + 8; // after YResolution RATIONAL
         }
         else if constexpr (channel_count == ChannelCount::RGB) {
-            samples_per_pixel = 3;
             photometric_interpretation = 2; // RGB
             bits_per_sample_count = 3;
-
-            const uint32_t pixel_count =
-                static_cast<uint32_t>(image_width) *
-                static_cast<uint32_t>(image_height);
-            const uint32_t total_bits =
-                pixel_count * static_cast<uint32_t>(samples_per_pixel) * static_cast<uint32_t>(bits_per_sample);
-            strip_byte_counts = (total_bits + 7u) / 8u; // ceil(total_bits / 8)
 
             // RGB BitsPerSample has 3 SHORT values written out-of-line
             bits_per_sample_offset = base_extra_data_offset; // 6 bytes
@@ -435,7 +428,7 @@ namespace outputwriter{
         write_tag(image_file, 0x0111, 4, 1, strip_offsets); // StripOffsets
         write_tag(image_file, 0x0115, 3, 1, samples_per_pixel); // SamplesPerPixel
         write_tag(image_file, 0x0116, 4, 1, image_height); // RowsPerStrip
-        write_tag(image_file, 0x0117, 4, 1, strip_byte_counts); // StripByteCounts
+        write_tag(image_file, 0x0117, 4, 1, static_cast<uint32_t>(packed_byte_count)); // StripByteCounts
         write_tag(image_file, 0x011A, 5, 1, xresolution_offset); // XResolution
         write_tag(image_file, 0x011B, 5, 1, yresolution_offset); // YResolution
         write_tag(image_file, 0x011C, 3, 1, 1); // PlanarConfiguration = Chunky
@@ -461,102 +454,28 @@ namespace outputwriter{
         write_32bit(image_file, 72);
         write_32bit(image_file, 1);
 
-        // Pixel data
-        if constexpr (channel_count == ChannelCount::MONO) {
-            // Assumes pixel_buffer is still RGB-shaped with identical grayscale values (it is) and we write only the first channel
-            // IMPORTANT: For BIT_8 / BIT_10 / BIT_12, TIFF expects the samples to be packed according to BitsPerSample
-            // Writing raw uint16_t values here would produce a formally inconsistent TIFF and many viewers will show it as black
-            const uint32_t pixel_count =
-                static_cast<uint32_t>(image_width) *
-                static_cast<uint32_t>(image_height);
-            const uint32_t total_bits = pixel_count * static_cast<uint32_t>(bits_per_sample);
-            const uint32_t packed_byte_count = (total_bits + 7u) / 8u;
-
-            std::vector<uint8_t> packed_data(packed_byte_count, 0u);
-
-            uint32_t bit_position = 0u;
-
-            for (int y = 0; y < image_height; ++y) {
-                for (int x = 0; x < image_width; ++x) {
-                    const int i = (y * image_width + x) * 3;
-
-                    // Pixel buffer stores logical sample codes already in the selected range:
-                    // BIT_8  => [0, 255]
-                    // BIT_10 => [0, 1023]
-                    // BIT_12 => [0, 4095]
-                    // BIT_16 => [0, 65535]
-                    uint16_t sample = pixel_buffer[i];
-
-                    // Mask off any accidental higher bits
-                    if (bits_per_sample < 16) {
-                        sample &= static_cast<uint16_t>((1u << bits_per_sample) - 1u);
-                    }
-
-                    // Pack the sample MSB-first into the output byte stream
-                    for (uint16_t b = 0; b < bits_per_sample; ++b) {
-                        const uint32_t out_byte = bit_position / 8u;
-                        const uint32_t out_bit = bit_position % 8u;
-
-                        const uint16_t bit = (sample >> (bits_per_sample - 1u - b)) & 1u;
-                        packed_data[out_byte] |= static_cast<uint8_t>(bit << (7u - out_bit));
-
+        // The input buffer always has three samples per pixel, also for grayscale.
+        std::vector<uint8_t> packed_data(packed_byte_count, 0u);
+        for (int row = 0; row < image_height; ++row) {
+            std::size_t bit_position = static_cast<std::size_t>(row) * row_bytes * 8u;
+            for (int column = 0; column < image_width; ++column) {
+                const std::size_t pixel_index =
+                    (static_cast<std::size_t>(row) * image_width + column) * 3u;
+                for (uint16_t channel = 0; channel < samples_per_pixel; ++channel) {
+                    const uint16_t sample = pixel_buffer[pixel_index + channel];
+                    for (int bit_index = bits_per_sample - 1; bit_index >= 0; --bit_index) {
+                        const uint16_t bit = (sample >> bit_index) & 1u;
+                        const std::size_t out_byte = bit_position / 8u;
+                        const std::size_t out_bit = 7u - bit_position % 8u;
+                        packed_data[out_byte] |= static_cast<uint8_t>(bit << out_bit);
                         ++bit_position;
                     }
                 }
             }
-
-            image_file.write(
-                reinterpret_cast<const char*>(packed_data.data()),
-                static_cast<std::streamsize>(packed_data.size()));
         }
-        else if constexpr (channel_count == ChannelCount::RGB) {
-            // RGB is stored as chunky/interleaved samples: [R G B R G B R G B...]
-            // Each sample is packed using the selected BitsPerSample with no scaling
-            const uint32_t pixel_count =
-                static_cast<uint32_t>(image_width) *
-                static_cast<uint32_t>(image_height);
-            const uint32_t total_bits =
-                pixel_count * 3u * static_cast<uint32_t>(bits_per_sample);
-            const uint32_t packed_byte_count = (total_bits + 7u) / 8u;
-
-            std::vector<uint8_t> packed_data(packed_byte_count, 0u);
-
-            uint32_t bit_position = 0u;
-
-            for (int y = 0; y < image_height; ++y) {
-                for (int x = 0; x < image_width; ++x) {
-                    const int i = (y * image_width + x) * 3;
-
-                    uint16_t r = pixel_buffer[i];
-                    uint16_t g = pixel_buffer[i + 1];
-                    uint16_t b = pixel_buffer[i + 2];
-
-                    // Mask off any accidental higher bits
-                    if (bits_per_sample < 16) {
-                        const uint16_t mask = static_cast<uint16_t>((1u << bits_per_sample) - 1u);
-                        r &= mask;
-                        g &= mask;
-                        b &= mask;
-                    }
-
-                    const uint16_t samples[3] = {r, g, b};
-
-                    // Pack R, then G, then B for each pixel (Chunky / interleaved layout) 
-                    for (int c = 0; c < 3; ++c) {
-                        for (uint16_t bit_idx = 0; bit_idx < bits_per_sample; ++bit_idx) {
-                            const uint32_t out_byte = bit_position / 8u;
-                            const uint32_t out_bit = bit_position % 8u;
-
-                            const uint16_t bit = (samples[c] >> (bits_per_sample - 1u - bit_idx)) & 1u;
-                            packed_data[out_byte] |= static_cast<uint8_t>(bit << (7u - out_bit));
-                            ++bit_position;
-                        }
-                    }
-                }
-            }
-            image_file.write(reinterpret_cast<const char*>(packed_data.data()),
-                static_cast<std::streamsize>(packed_data.size()));
-        }
+        image_file.write(
+            reinterpret_cast<const char*>(packed_data.data()),
+            static_cast<std::streamsize>(packed_data.size()));
 
         image_file.close();
         std::cout << "\r Done. \n";

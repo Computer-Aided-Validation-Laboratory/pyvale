@@ -3,9 +3,7 @@
 # License: MIT
 # Copyright (C) 2026 The Computer Aided Validation Team
 # ==============================================================================
-"""End-to-end tests of Feebee's Python API and compiled renderer.
-
-Failed test: Feebee does not byte-align odd-width rows in packed 12-bit TIFFs. TODO"""
+"""End-to-end tests of Feebee's Python API and compiled renderer."""
 
 from pathlib import Path
 
@@ -99,11 +97,6 @@ def test_feebee_writes_rgb_images(
     np.testing.assert_array_equal(pixels[0, 0], (0, 0, 0))
 
 
-@pytest.mark.xfail(
-    raises=OSError,
-    strict=True,
-    reason="Feebee does not byte-align odd-width rows in packed 12-bit TIFFs.",
-)
 def test_feebee_writes_odd_width_12_bit_tiff(tmp_path: Path) -> None:
     """Check that an odd-width monochrome TIFF preserves 12-bit samples."""
     scene = make_triangle_scene((0.0,), (0.0,))
