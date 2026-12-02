@@ -1,0 +1,8 @@
+Benchmark case 2: quadratic vs sub-tessellated linear
+  camera grid = 96, targeted/cell = 4, reps = 3
+  subdiv ladder = 1 2 4 8
+Geometry sphere: camera rays 9216, targeted rays 11200
+  camera view (320x320): 42452/102400 pixels hit -> bench/bench2/bench2_camera_view_sphere.ppm
+Geometry cylinder: camera rays 9216, targeted rays 2620
+  camera view (320x320): 61336/102400 pixels hit -> bench/bench2/bench2_camera_view_cylinder.ppm
+Complete! Wrote outputs to bench/bench2

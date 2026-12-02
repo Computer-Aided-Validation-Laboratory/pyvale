@@ -1,0 +1,30 @@
+\begin{table}[htbp]
+\centering
+\caption{Calibration for benchmark case 3. The stereo calibration uses thirteen rendered target poses through the same optical path as the measurement. ``Reproj.'' is the mean Camera 0 reprojection residual. ``$z$ ptp'' is the peak-to-peak variation of the stereo-triangulated plate depth. ``Lat.\ refr.'' is the maximum horizontal difference between the refracted and nominal straight-ray back-projections over the plate width. $N$ is the number of DIC subsets.}
+\label{tab:bench3_calibration}
+\begin{tabular}{lrrrrrrrr}
+\hline
+Case & Cal. & \makecell{$f_{x,0}$\\ {[}px{]}} & \makecell{$c_{x,0}$\\ {[}px{]}} & \makecell{Baseline\\ {[}mm{]}} & \makecell{Reproj.\\ {[}px{]}} & \makecell{$z$ ptp\\ {[}mm{]}} & \makecell{Lat.\ refr.\\ {[}mm{]}} & $N$ \\
+\hline
+Air (diffuse) & pass & 2489.8 & 511.7 & 8.502 & 0.024 & 0.012 & 0.000 & 20003 \\
+Pipe (acrylic) & pass & 1995.6 & 522.5 & 7.108 & 0.273 & 0.856 & 0.154 & 20182 \\
+Water + pipe & fail & 4663.9 & -2418.7 & 24.313 & 1.090 & 5.093 & 4.034 & 28152 \\
+\hline
+\end{tabular}%
+\end{table}
+\begin{table}[htbp]
+\centering
+\caption{Pointwise stereo-DIC displacement errors in benchmark case 3. Errors are the \gls{rms} of $\mathrm{DIC}-\mathrm{FEA}$ at the same undeformed material point. ``Refracted'' maps each reference subset through the analytical air/acrylic/water optical path; ``nominal'' uses the uncorrected straight-ray pinhole back-projection. The two mappings coincide in air. The final column is the magnitude error with $1$\,px $=39.06$\,$\mu$m at the plate. $N$ is the number of matched subsets.}
+\label{tab:bench3_stereo_dic}
+\begin{tabular}{llrrrrrr}
+\hline
+Case & Mapping & $N$ & \makecell{RMSE\\$u$ [$\mu$m]} & \makecell{RMSE\\$v$ [$\mu$m]} & \makecell{RMSE\\$w$ [$\mu$m]} & \makecell{RMSE\\$|\mathbf{d}|$ [$\mu$m]} & \makecell{RMSE\\$|\mathbf{d}|$ [mpx]} \\
+\hline
+Air (diffuse) & refracted & 20003 & 0.0646 & 0.0553 & 0.4787 & 0.0818 & 2.09 \\
+Pipe (acrylic) & refracted & 20182 & 0.0988 & 0.1014 & 0.5425 & 0.1194 & 3.06 \\
+Pipe (acrylic) & nominal & 20182 & 0.0979 & 0.1411 & 0.5423 & 0.1612 & 4.13 \\
+Water + pipe & refracted & 28120 & 1.0118 & 0.3573 & 1.6291 & 0.4453 & 11.40 \\
+Water + pipe & nominal & 20364 & 1.0090 & 0.4352 & 1.1861 & 0.4653 & 11.91 \\
+\hline
+\end{tabular}%
+\end{table}

@@ -1,0 +1,17 @@
+\begin{table}[htbp]
+\centering
+\caption{Cost--accuracy comparison in benchmark case 2. For each geometry the quadratic arm is compared with the best linear sub-tessellation available on the ladder. ``Quad \gls{rms} err'' is the radial \gls{rms} error at the hit for the quadratic Newton solve and ``Quad nrm err'' the \gls{rms} surface-normal error in degrees. ``Lin err / quad'' and ``Lin nrm / quad'' are the ratios of the linear model's \gls{rms} errors to the quadratic arm's, so a value above one means the linear model did not reach the quadratic accuracy even at the finest sub-tessellation. ``Prim ratio'' is linear-to-quadratic primitive count and ``Speed ratio'' is quadratic-to-linear throughput where values above one favour the quadratic arm. Throughput is single threaded.}
+\label{tab:bench2_pareto}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llrrrrrrrrrrr}
+\hline
+Geometry & Arm & \makecell{Quad\\RMS err} & \makecell{Quad\\nrm\\err} & \makecell{Quad\\prims} & \makecell{Quad\\rays/s} & \makecell{Lin\\$k$} & \makecell{Linear\\prims} & \makecell{Linear\\rays/s} & \makecell{Prim\\ratio} & \makecell{Speed\\ratio} & \makecell{Lin err\\/ quad} & \makecell{Lin nrm\\/ quad} \\
+\hline
+\texttt{sphere} & \texttt{TRI6} & 2.41e-06 & 1.15e-02 & 1120 & 3506 & 8 & 71680 & 4003 & 64$\times$ & 0.88$\times$ & 12$\times$ & 31$\times$ \\
+\texttt{sphere} & \texttt{QUAD9} & 8.50e-07 & 3.72e-03 & 602 & 5117 & 8 & 71680 & 4003 & 119$\times$ & 1.28$\times$ & 35$\times$ & 96$\times$ \\
+\texttt{cylinder} & \texttt{TRI6} & 3.27e-06 & 1.12e-02 & 262 & 15156 & 8 & 23680 & 13418 & 90$\times$ & 1.13$\times$ & 14$\times$ & 53$\times$ \\
+\texttt{cylinder} & \texttt{QUAD9} & 1.89e-06 & 7.36e-03 & 185 & 16568 & 8 & 23680 & 13418 & 128$\times$ & 1.23$\times$ & 24$\times$ & 81$\times$ \\
+\hline
+\end{tabular}%
+}
+\end{table}

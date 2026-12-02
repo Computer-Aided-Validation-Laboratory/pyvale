@@ -1,0 +1,18 @@
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\textwidth]{fig_bench2_pareto.png}
+\caption{Radial RMS error for benchmark case 2. (a,b) Radial RMS error at the hit against single-threaded ray per second throughput, one curve per arm, for the sphere and the cylinder. The linear curve is labelled by the sub-tessellation factor $k$. (c,d) The same data against primitive count. Ray bundles are frozen and shared across every arm.}
+\label{fig:bench2_pareto}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\textwidth]{fig_bench2_normal.png}
+\caption{Surface-normal error for benchmark case 2. The vertical axis is the RMS angle in degrees between the normal returned at the hit and the analytic surface normal.}
+\label{fig:bench2_normal}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.7\textwidth]{fig_bench2_camera.png}
+\caption{The camera used in benchmark case 2 and the view it sees. Top row: the frozen pinhole camera at $(0,0,2.5)$ aimed at the geometry, with the four corner rays that bound the $96\times96$ camera bundle (the grey rectangle is the screen plane). Bottom row: the same camera rendered by tracing its rays through the fine quadratic mesh with the Newton solver (\texttt{tri6} for the sphere, \texttt{quad9} for the cylinder). Position, orientation and field of view are exactly those of the timed camera bundle, only the sampling density is higher for the displayed image. The cylinder sits high in its frame because the camera is level with its lower cap and tilts upwards to aim at the centroid.}
+\label{fig:bench2_camera}
+\end{figure}
