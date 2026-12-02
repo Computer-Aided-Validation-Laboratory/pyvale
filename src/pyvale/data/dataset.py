@@ -74,7 +74,7 @@ _DATA = pooch.create(
     path=pooch.os_cache("pyvale"),
     base_url=(
         "https://raw.githubusercontent.com/"
-        "Computer-Aided-Validation-Laboratory/pyvale-data/main/Data/"
+        "Computer-Aided-Validation-Laboratory/pyvale-data/feebee/Data/" # Temporarily changed main to feebee.
     ),
     version=None,
     registry={},
@@ -244,7 +244,8 @@ def bunny_msh_path() -> Path:
     Path
         Path to the packaged Gmsh 2 mesh.
     """
-    return Path(files("pyvale.data").joinpath("bunny.msh"))
+    # return Path(files("pyvale.data").joinpath("bunny_curved.msh"))
+    return _data_path("feebee", "bunny_curved.msh")
 
 
 def thermal_2d_path() -> Path:
