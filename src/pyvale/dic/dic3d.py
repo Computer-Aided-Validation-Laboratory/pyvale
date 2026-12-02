@@ -165,6 +165,8 @@ def calculate_3d(reference: list[np.ndarray] | list[str] | list[Path],
     epi_distance_threshold : int, optional
         Perpendicular tolerance around the epipolar line in pixels for the stereo FFT search. The FFT
         search height is ``2 * epi_distance_threshold + subset_size`` (default: 2).
+        The final undistorted epipolar error must also be within this limit
+        for triangulation.
     method : str, optional
         The core algorithmic method used to perform the DIC.
 

@@ -236,7 +236,7 @@ void engine_impl(const py::array_t<bool>& img_roi_arr,
                                stereo_geom.K0,
                                stereo_geom.K1,
                                stereo_geom.R,
-                               conf.ss_size,
+                               conf.epi_distance_threshold,
                                true);
 
         // The temporal part of this output is the supplied reference image
@@ -422,7 +422,7 @@ void engine_impl(const py::array_t<bool>& img_roi_arr,
                                         stereo_geom.K0,
                                         stereo_geom.K1,
                                         stereo_geom.R,
-                                        conf.ss_size,
+                                        conf.epi_distance_threshold,
                                         false);
                 }
                 break;
@@ -525,7 +525,7 @@ void engine_impl(const py::array_t<bool>& img_roi_arr,
                                         stereo_geom.K0,
                                         stereo_geom.K1,
                                         stereo_geom.R,
-                                        conf.ss_size,
+                                        conf.epi_distance_threshold,
                                         false);
                 }
                 break;

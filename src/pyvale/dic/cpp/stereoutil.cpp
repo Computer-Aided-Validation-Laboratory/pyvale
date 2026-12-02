@@ -45,7 +45,7 @@ namespace stereo {
                         const Eigen::Matrix3d &K0,
                         const Eigen::Matrix3d &K1,
                         const Eigen::Matrix3d &R, 
-                        const int ss_size,
+                        const int max_epipolar_error_px,
                         const bool first_frame){
 
         Eigen::Vector3d t(calib.translation[0],calib.translation[1],calib.translation[2]);
@@ -88,6 +88,12 @@ namespace stereo {
             stereo_def.epi_dist_px[ss] = line_norm > 0.0
                 ? std::abs(line.dot(right_px / right_px(2))) / line_norm
                 : NAN;
+            const double epipolar_error_px = stereo_def.epi_dist_px[ss];
+            if (!std::isfinite(epipolar_error_px) ||
+                epipolar_error_px > max_epipolar_error_px) {
+                stereo_def.valid_match[ss] = false;
+                continue;
+            }
 
             // Build DLT system
             Eigen::Matrix4d A;

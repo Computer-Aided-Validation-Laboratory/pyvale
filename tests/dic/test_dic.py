@@ -707,6 +707,58 @@ def test_2d_hydro_rg_znssd_quad(
 # STEREO
 # ------------------------------------------------------------------------------
 
+@pytest.mark.parametrize("reference_error_px", [0, 3])
+def test_3d_rejects_final_epipolar_error(
+    dic_temp_dir: Path, reference_error_px: int,
+) -> None:
+    image = np.random.default_rng(43).integers(0, 256, (128, 128), dtype=np.uint8)
+    right_reference = np.roll(image, (reference_error_px, -5), axis=(0, 1))
+    left_deformed = np.roll(image, 1, axis=1)
+    right_deformed = np.roll(left_deformed, (3 - reference_error_px, -5), axis=(0, 1))
+    camera = calib.CamIntrinsics(300., 300., 0., 64., 64., np.zeros(5))
+    calibration = calib.Calib(camera, camera, np.array([-20., 0., 0.]), np.zeros(3))
+    roi = dic.RegionOfInterest(image)
+    roi.rect_boundary(left=24, right=24, bottom=24, top=24)
+
+    result = dic.calculate_3d(
+        reference=[image, right_reference],
+        deformed=[left_deformed[None, ...], right_deformed[None, ...]],
+        roi_mask=roi.mask,
+        calibration=calibration,
+        seed=[64, 64],
+        subset_size=21,
+        subset_step=10,
+        max_displacement=8,
+        epi_search_distance=12,
+        epi_distance_threshold=2,
+        image_filter_kernel=1,
+        method="SINGLEWINDOW_RG",
+        output_results=False,
+        output_basepath=dic_temp_dir,
+        num_threads=1,
+        print_level=0,
+    )
+
+    stereo = result.stereo
+    assert stereo is not None and stereo.epi_dist_px is not None
+    rejected_frame = 0 if reference_error_px else 1
+    rejected = stereo.epi_dist_px[rejected_frame] > 2
+    assert np.any(rejected)
+    np.testing.assert_allclose(stereo.epi_dist_px[rejected_frame, rejected], 3, atol=0.1)
+    assert stereo.converged is not None and np.all(stereo.converged[rejected_frame, rejected])
+    for field in (stereo.x_mm, stereo.y_mm, stereo.z_mm, stereo.u_mm, stereo.v_mm, stereo.w_mm):
+        assert np.all(np.isnan(field[rejected_frame, rejected]))
+
+    if reference_error_px:
+        accepted_geometry = np.isfinite(stereo.epi_dist_px[1]) & (stereo.epi_dist_px[1] <= 2)
+        without_reference = rejected & accepted_geometry
+        assert np.any(without_reference)
+        for field in (stereo.u_mm, stereo.v_mm, stereo.w_mm):
+            assert np.all(np.isnan(field[1, without_reference]))
+    else:
+        assert np.any(np.isfinite(stereo.x_mm[0]))
+
+
 def test_3d_rg_znssd_affine(dic_temp_dir: Path, optimizer: str) -> None:
     dic.calculate_3d(
         reference=[ref0, ref1],
