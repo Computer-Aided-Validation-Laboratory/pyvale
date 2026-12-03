@@ -4,6 +4,8 @@
 // Copyright (C) 2025 The Computer Aided Validation Team
 // ================================================================================
 
+#include <numbers>
+
 // ray tracer header files
 #include "rtelemconstants.h"
 #include "rtmathutils.h"
@@ -49,7 +51,7 @@ namespace texsampler{
         else if (abs_x >= window_width) {
             return 0.0;
         }
-        const double pi_x = M_PI * x;
+        const double pi_x = std::numbers::pi * x;
         const double pi_x_window = pi_x / static_cast<double>(window_width);
         return (std::sin(pi_x) / pi_x) * (std::sin(pi_x_window) / pi_x_window);
     }
@@ -65,7 +67,7 @@ namespace texsampler{
         else if (abs_x >= window_width) {
             return 0.0;
         }
-        const double pi_x = M_PI * x;
+        const double pi_x = std::numbers::pi * x;
         const double pi_x_window = pi_x / static_cast<double>(window_width);
         return (std::sin(pi_x) / pi_x) * (std::sin(pi_x_window) / pi_x_window);
     }

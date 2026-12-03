@@ -7,8 +7,8 @@
 // STD header files
 #include <fstream>
 #include <iostream>
-#define _USE_MATH_DEFINES
 #include <cmath>
+#include <numbers>
 
 // raytracer header files
 #include "rtrender.h"
@@ -549,7 +549,7 @@ EiVector3d return_ray_color_new(const Ray& ray,
 
         EiVector3d v = w.cross(u);
 
-        double r1 = 2 * M_PI * ((double)rand() / RAND_MAX);
+        double r1 = 2 * std::numbers::pi * ((double)rand() / RAND_MAX);
         double r2 = (double)rand() / RAND_MAX;
         double r2s = sqrt(r2);
 

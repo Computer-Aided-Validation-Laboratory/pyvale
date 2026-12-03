@@ -8,8 +8,8 @@
 #define RTMATHUTILS_H
 
 // STD header files
-#define _USE_MATH_DEFINES
 #include <cmath>
+#include <numbers>
 #include <random>
 #include <array>
 
@@ -24,7 +24,7 @@
  * @return (double) Passed value converted to radians.
  */
 inline double degreesToRadians(const double angle_deg) {
-    return angle_deg * M_PI / 180;
+    return angle_deg * std::numbers::pi / 180;
 }
 
 // ================================================================================
@@ -109,10 +109,10 @@ inline std::array<double, 2> concentric_disk_sample(double a, double b) {
     double r, theta;
     if (std::abs(a) > std::abs(b)) {
         r = a;
-        theta = (M_PI / 4.0) * (b / a);
+        theta = (std::numbers::pi / 4.0) * (b / a);
     } else {
         r = b;
-        theta = (M_PI / 2.0) - (M_PI / 4.0) * (a / b);
+        theta = (std::numbers::pi / 2.0) - (std::numbers::pi / 4.0) * (a / b);
     }
     return { r * std::cos(theta), r * std::sin(theta) };
 }

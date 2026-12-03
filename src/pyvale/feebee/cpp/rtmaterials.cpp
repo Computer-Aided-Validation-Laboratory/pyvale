@@ -7,8 +7,8 @@
 // STD header files
 #include <fstream>
 #include <iostream>
-#define _USE_MATH_DEFINES
 #include <cmath>
+#include <numbers>
 
 // raytracer header files
 #include "rtrender.h"
@@ -56,10 +56,10 @@ void ray_diffuse(const RayState& current_state,
     // [SOBOL] Pull the two scatter dimensions reserved for this bounce depth
     // Using the same depth for both ensures a well-distributed 2D projection
     const std::array<double,2> s = current_state.sampler.bounce_scatter(current_state.depth);
-    double r1 = 2 * M_PI * s[0];
+    double r1 = 2 * std::numbers::pi * s[0];
     double r2 = s[1];
     // [MT19937 - LEGACY]
-    // double r1 = 2 * M_PI * (random_double());
+    // double r1 = 2 * std::numbers::pi * (random_double());
     // double r2 = random_double();
     double r2s = sqrt(r2);
     
