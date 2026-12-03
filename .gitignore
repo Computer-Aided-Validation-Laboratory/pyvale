@@ -105,6 +105,8 @@ src/pyvale/cython/rastercyth.html
 /.*/
 uv.lock
 
+!.zenodo.json
+
 #-------------------------------------------------------------------------------
 # Python Standard Ignore
 

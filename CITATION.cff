@@ -1,0 +1,70 @@
+cff-version: 1.2.0
+message: If you use this software, please cite the archived version used in your research.
+title: 'PyVale: An open source framework for experimental design and simulation validation'
+type: software
+authors:
+- family-names: Fletcher
+  given-names: Lloyd
+  affiliation: United Kingdom Atomic Energy Authority
+- family-names: Hirst
+  given-names: Joel
+  affiliation: United Kingdom Atomic Energy Authority
+  orcid: https://orcid.org/0000-0001-6041-0106
+- family-names: Sibson
+  given-names: Lorna
+  affiliation: United Kingdom Atomic Energy Authority
+- family-names: Sampson
+  given-names: Megan
+  affiliation: United Kingdom Atomic Energy Authority
+- family-names: Bielajewa
+  given-names: Wiera
+  affiliation: United Kingdom Atomic Energy Authority
+- family-names: Dawson
+  given-names: Chris
+  affiliation: United Kingdom Atomic Energy Authority
+- family-names: Darcy
+  given-names: Michael
+  affiliation: Swansea University
+- family-names: Hamill
+  given-names: Rob
+  affiliation: United Kingdom Atomic Energy Authority
+- family-names: Atkinson
+  given-names: Michael
+  affiliation: United Kingdom Atomic Energy Authority
+- family-names: Tayeb
+  given-names: Adel
+  affiliation: United Kingdom Atomic Energy Authority
+- family-names: Marsh
+  given-names: Alex
+  affiliation: United Kingdom Atomic Energy Authority
+- family-names: Spencer
+  given-names: Rory
+  affiliation: United Kingdom Atomic Energy Authority
+abstract: PyVale is an open source computational framework for experimental design, measurement simulation,
+  experimental data analysis, uncertainty quantification and simulation validation. PyVale integrates
+  virtual sensor simulation, scientific camera simulation, digital image correlation, material parameter
+  identification and statistical validation metrics. It enables researchers and engineers to design experiments
+  using numerical simulations, quantify measurement uncertainties, analyse experimental measurements and
+  assess the predictive capability of computational models. Developed to address experimental challenges
+  in fusion engineering, PyVale is intended for general application across experimental mechanics and
+  engineering science.
+license: MIT
+repository-code: https://github.com/Computer-Aided-Validation-Laboratory/pyvale
+keywords:
+- experimental design
+- simulation validation
+- uncertainty quantification
+- experimental mechanics
+- measurement science
+- sensor simulation
+- sensor placement optimisation
+- digital image correlation
+- scientific camera simulation
+- virtual fields method
+- parameter identification
+- finite element method
+- fusion engineering
+- computer aided validation
+- Python
+- C++
+url: https://computer-aided-validation-laboratory.github.io/pyvale/
