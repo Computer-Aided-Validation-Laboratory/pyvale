@@ -9,6 +9,7 @@
 
 // STD header files 
 #include <array>
+#include <cstddef>
 #include <string>
 #include <vector>
 #include <filesystem>
@@ -181,7 +182,7 @@ namespace renderer{
         std::atomic<int> current_progress = 0;
 
         #pragma omp parallel for shared(stop_request) schedule(dynamic) 
-        for (size_t j = 0; j < image_height; j++) {
+        for (int j = 0; j < image_height; j++) {
             for (size_t i = 0; i < image_width; i++) {
                 EiVector3d pixel_color = EiVector3d::Zero();
                 // [SOBOL] One scramble value per pixel decorrelates the Sobol sequence between pixels (scrambled / randomized Sobol)

@@ -8,10 +8,10 @@
 #define RTMATHUTILS_H
 
 // STD header files
+#define _USE_MATH_DEFINES
 #include <cmath>
 #include <random>
 #include <array>
-#define _USE_MATH_DEFINES
 
 // raytracer header files
 #include "rteigentypes.h"
