@@ -36,6 +36,8 @@ dependencies = [
   "gmsh>=4.15.2",
   "rabbit-fem>=2026.11.0",
   "pymoo>=0.6.2",
+  "meshio>=5.3.5",
+  "vedo>=2025.5.4"
 ]
 
 [project.optional-dependencies]
