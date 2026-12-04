@@ -144,7 +144,11 @@ _FEEBEE_EXAMPLES = (
     ),
     pytest.param(
         "render3d/ex3i_feebee_quadratic_bunny.py",
-        ("speckled_bunny/rtimage_0_cam0.bmp", "flying_bunnies/rtimage_0_cam0.bmp"),
+        (
+            "speckled_bunny_automatic/rtimage_0_cam0.bmp",
+            "speckled_bunny/rtimage_0_cam0.bmp",
+            "flying_bunnies/rtimage_0_cam0.bmp",
+        ),
         marks=_FEEBEE_BLENDER_MARKS,
     ),
 )

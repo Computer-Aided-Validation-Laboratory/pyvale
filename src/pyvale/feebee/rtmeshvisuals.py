@@ -682,9 +682,11 @@ class SeamSelector:
             if len(self.selected_node_indices) < 2:
                 print("Not enough seam points selected")
                 return
+            # Each stored segment omits its starting vertex to avoid duplicating
+            # shared endpoints. Include the first vertex of the whole path.
             # Convert list of lists to a single list of node IDs
             # Need to think of a better way to do this instead of having nested loops, but while keeping the abiliy to undo selections...
-            one_seam = list()
+            one_seam = [self.selected_node_indices[0]]
             for seam in self.temp_seams:
                 for node_id in seam:
                     one_seam.append(node_id)

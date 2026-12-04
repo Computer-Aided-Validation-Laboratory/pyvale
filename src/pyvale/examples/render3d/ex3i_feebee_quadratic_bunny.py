@@ -14,14 +14,15 @@ Stanford bunny.
 Its boundary is made entirely of quadratic ``TRI6`` elements. The example
 extracts that boundary to a VTK file in the output directory before rendering.
 
-1. **Speckled bunny**: one upright bunny is UV-unwrapped with
-   ``BlenderUnwrapper``, textured with the speckle pattern bundled in
-   ``pyvale.data``, and shaded as a diffuse surface.
+1. **Speckled bunny**: compare Blender's automatic UV projection with a
+   minimum-stretch unwrap using manually selected seams on TRI6 element edges.
 2. **Flying bunnies**: six upright bunnies at various depths, rotations
    and sizes, showcasing a speckled surface, specular copper and tungsten,
    refractive honey, and unlit cyan and pink bunnies.
 """
 
+from dataclasses import replace
+from itertools import pairwise
 from pathlib import Path
 
 import meshio
@@ -39,11 +40,12 @@ from pyvale.render import (
     image_grayscale,
     image_load,
 )
-from pyvale.feebee.rtblender import BlenderUnwrapper
+from pyvale.feebee.rtblender import BlenderUnwrapper, UnwrapAlgo
 from pyvale.feebee.rtcamera import Camera
 from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
+    RTMesh,
     SurfType,
     any_mesh_to_rtmesh,
 )
@@ -75,11 +77,13 @@ if not bunny_gmsh_path.is_file():
 
 base_out = Path.cwd() / "pyvale-output" / "render3d" / "ex3i_feebee_quadratic_bunny"
 speckle_dir = base_out / "speckled_bunny"
+automatic_dir = base_out / "speckled_bunny_automatic"
 flight_dir = base_out / "flying_bunnies"
 base_out.mkdir(parents=True, exist_ok=True)
 speckle_dir.mkdir(parents=True, exist_ok=True)
 flight_dir.mkdir(parents=True, exist_ok=True)
 SHOW_SCENE_VISUALISER = False  # Set to True to preview the 3D scenes interactively
+SELECT_SEAMS_INTERACTIVELY = False  # Set to True to draw your own UV seams
 
 
 def extract_quadratic_surface_vtk(gmsh_path: Path, vtk_path: Path) -> Path:
@@ -133,27 +137,59 @@ def load_upright_bunny(position,
 # %%
 # Part 1: one speckle-textured quadratic bunny
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-# The mesh has no UVs of its own, so Blender's smart projection generates
-# them before the speckle pattern
-# is attached.
+# Blender unwraps a linear subdivision of the quadratic surface. Smart
+# projection can cut across the interior of a TRI6 element, even though the
+# renderer needs one continuous UV mapping per element. The manual seams below
+# follow complete TRI6 edges, including the midside nodes, so all four
+# subtriangles of each element stay together in the UV layout.
+
+# These paths use corner IDs from the extracted bunny surface.
+# Together they separate the underside, the two sides of the body, and the
+# upper ear region. Each path may share its endpoints with adjacent paths.
+SEAM_CORNER_PATHS = (
+    # Two halves of the rim around the flat underside.
+    (14, 13, 26, 25, 24, 27, 12, 11, 5, 6, 7, 8, 9, 10, 23, 22, 36, 35,
+     34, 33, 32, 28, 29, 30, 31, 37),
+    (14, 637, 635, 0, 1, 2, 3, 4, 21, 16, 17, 18, 19, 20, 37),
+    # Rear and front cuts from the underside to the ear region.
+    (14, 559, 558, 285, 286, 287, 289, 713, 722, 721, 355, 742, 751, 750,
+     723, 364, 704, 130, 129, 185, 184, 238, 139, 498, 499, 685),
+    (37, 698, 79, 323, 740, 731, 103, 358, 154, 359, 161, 92, 182, 187,
+     382, 671, 71, 72, 328, 88, 97),
+    # Around the crown and between the ear charts.
+    (97, 98, 99, 107, 112, 108, 113, 114, 348, 349, 350, 418, 415, 767,
+     769, 774, 568, 569, 570, 571, 565, 392, 386, 395, 379, 143, 144, 159,
+     158, 501, 500, 685),
+    (97, 690, 672, 676, 677, 245, 687, 694, 692, 682, 691, 480, 257, 258,
+     679, 685),
+    (97, 686, 169, 681, 178, 388, 427, 190, 196, 446, 445, 216, 217, 261,
+     575, 685),
+)
+
+
+def select_bunny_seams(bunny: RTMesh) -> list[list[int]]:
+    """Expand each corner path through the midside nodes for Blender."""
+    midside_nodes: dict[tuple[int, int], int] = {}
+    for element_nodes in bunny.connectivity:
+        corner_a, corner_b, corner_c, mid_ab, mid_bc, mid_ca = map(int, element_nodes)
+        midside_nodes[min(corner_a, corner_b), max(corner_a, corner_b)] = mid_ab
+        midside_nodes[min(corner_b, corner_c), max(corner_b, corner_c)] = mid_bc
+        midside_nodes[min(corner_c, corner_a), max(corner_c, corner_a)] = mid_ca
+
+    # Seam vertex IDs refer to Blender's triangulated surface. Invert the
+    # mapping from triangulated vertex IDs to the original surface node IDs.
+    surface_vertex_ids = np.argsort(bunny.tri_node_mapping)
+    paths: list[list[int]] = []
+    for corner_path in SEAM_CORNER_PATHS:
+        path = [corner_path[0]]
+        for start, end in pairwise(corner_path):
+            path.extend((midside_nodes[min(start, end), max(start, end)], end))
+        paths.append(surface_vertex_ids[path].tolist())
+    return paths
 
 image_width = 640
 image_height = 400
 speckle_img = image_grayscale(image_load(dataset.dic_pattern_5mpx_path()))
-
-speckle_bunny = load_upright_bunny(
-    position=np.array([0.0, 0.0, -1.5]),
-    height=0.60,
-)
-
-unwrapper = BlenderUnwrapper()
-unwrapper.add_rtmesh(speckle_bunny)
-unwrapper.smart_unwrap()
-speckle_bunny.set_surface(
-    surface_type=SurfType.TEXTURE,
-    surface_fill=speckle_img,
-    material_type=EFeebeeMaterialType.DIFFUSE,
-)
 
 speckle_camera = Camera(
     image_width=image_width,
@@ -162,11 +198,6 @@ speckle_camera = Camera(
     point_camera_target=np.array([0.0, 0.0, -1.0]),
     angle_vertical_view=30.0,
 )
-if SHOW_SCENE_VISUALISER:
-    from pyvale.feebee.rtmeshvisuals import SceneVisualiser
-
-    SceneVisualiser([speckle_bunny], speckle_camera)
-
 mono_bmp = ImageFormat(
     output_format=OutputFormat.IMG_BMP_8BIT,
     bit_depth=BitDepth.BIT_8,
@@ -181,11 +212,49 @@ speckle_config = FeebeeConfig(
     shading=EFeebeeShading.BLENDED,
     background_colour=np.array([0.70, 0.72, 0.75]),
 )
-speckle_scene = Scene3D(meshes=[speckle_bunny], cameras=[speckle_camera])
-speckle_renderer = Feebee(
-    speckle_config, image_format=mono_bmp, frame_index=0,
-)
-speckle_renderer.render(speckle_scene)
+
+# To try your own seams selection, enable ``SELECT_SEAMS_INTERACTIVELY``. Press ``e`` in
+# the selector, click vertices along a seam, press ``s`` to save each path,
+# then press ``q`` to apply the paths and render. For TRI6 meshes, trace each
+# edge through its midside node to keep the cut on the element boundary.
+
+unwrapper = BlenderUnwrapper()
+for use_manual_seams, output_dir in ((False, automatic_dir), (True, speckle_dir)):
+    speckle_bunny = load_upright_bunny(
+        position=np.array([0.0, 0.0, -1.5]),
+        height=0.60,
+    )
+    if use_manual_seams:
+        if SELECT_SEAMS_INTERACTIVELY:
+            from pyvale.feebee.rtmeshvisuals import SeamSelector
+
+            SeamSelector(speckle_bunny, speckle_camera).run()
+        if not speckle_bunny.seams:
+            speckle_bunny.seams = select_bunny_seams(speckle_bunny)
+        unwrapper.add_rtmesh(speckle_bunny)
+        unwrapper.unwrap(algorithm=UnwrapAlgo.SLIM, iterations=75)
+        manual_uvs = speckle_bunny.uvs
+    else:
+        unwrapper.add_rtmesh(speckle_bunny)
+        unwrapper.smart_unwrap()
+
+    speckle_bunny.set_surface(
+        surface_type=SurfType.TEXTURE,
+        surface_fill=speckle_img,
+        material_type=EFeebeeMaterialType.DIFFUSE,
+    )
+    if use_manual_seams and SHOW_SCENE_VISUALISER:
+        from pyvale.feebee.rtmeshvisuals import SceneVisualiser
+
+        SceneVisualiser([speckle_bunny], speckle_camera)
+
+    speckle_scene = Scene3D(meshes=[speckle_bunny], cameras=[speckle_camera])
+    speckle_renderer = Feebee(
+        replace(speckle_config, output_dir=output_dir),
+        image_format=mono_bmp,
+        frame_index=0,
+    )
+    speckle_renderer.render(speckle_scene)
 
 # %%
 # Part 2: six bunnies flying in space
@@ -194,7 +263,8 @@ speckle_renderer.render(speckle_scene)
 # positions, sizes, and rotations.
 # Together they show all four material models: an unlit speckled surface,
 # specular copper and tungsten, a refractive honey solid, and unlit cyan and
-# pink bunnies with solid colours.
+# pink bunnies with solid colours. The speckled copy reuses the manual UVs
+# from Part 1 because its TRI6 connectivity stays the same after placement.
 
 
 camera_z = 0.2
@@ -245,9 +315,7 @@ for position, height, yaw, roll, material_name in bunnies:
     )
 
     if material_name == "speckled":
-        texture_unwrapper = BlenderUnwrapper()
-        texture_unwrapper.add_rtmesh(bunny)
-        texture_unwrapper.smart_unwrap()
+        bunny.set_custom_uvs(manual_uvs)
         bunny.set_surface(
             surface_type=SurfType.TEXTURE,
             surface_fill=speckle_img,
@@ -315,11 +383,12 @@ flight_renderer = Feebee(
 flight_renderer.render(flight_scene)
 
 # %%
-# The speckled bunny and the flying bunnies are shown below.
+# The same bunny with automatic projection (left) and manually placed seams
+# with minimum-stretch unwrapping (right). The second figure shows the flying bunnies.
 #
 # .. image:: /_static/render3d_ex3i_feebee_quadratic_bunny_speckled.png
-#    :alt: Speckle-textured Stanford Bunny rendered with Feebee
-#    :width: 640px
+#    :alt: Automatic and manual UV unwraps on the same speckled bunny
+#    :width: 848px
 #    :align: center
 #
 # .. image:: /_static/render3d_ex3i_feebee_quadratic_bunny_flying.png
