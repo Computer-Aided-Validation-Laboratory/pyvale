@@ -149,3 +149,11 @@ renderer = Feebee(
     config, image_format=image_format, frame_count=n_frames,
 )
 renderer.render(scene)
+
+# %%
+# The first and last frames are shown side by side.
+#
+# .. image:: /_static/render3d_ex3g_feebee_dynamic_deformation.png
+#    :alt: First and last Feebee deformation frames
+#    :width: 900px
+#    :align: center

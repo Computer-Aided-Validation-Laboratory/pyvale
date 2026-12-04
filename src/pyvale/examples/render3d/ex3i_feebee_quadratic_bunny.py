@@ -313,3 +313,16 @@ flight_renderer = Feebee(
     flight_config, image_format=rgb_bmp, frame_index=0,
 )
 flight_renderer.render(flight_scene)
+
+# %%
+# The speckled bunny and the flying bunnies are shown below.
+#
+# .. image:: /_static/render3d_ex3i_feebee_quadratic_bunny_speckled.png
+#    :alt: Speckle-textured Stanford Bunny rendered with Feebee
+#    :width: 640px
+#    :align: center
+#
+# .. image:: /_static/render3d_ex3i_feebee_quadratic_bunny_flying.png
+#    :alt: Six flying quadratic bunnies rendered with Feebee
+#    :width: 640px
+#    :align: center

@@ -180,3 +180,11 @@ renderer = Feebee(
     config, image_format=image_format, frame_index=0,
 )
 renderer.render(scene)
+
+# %%
+# The assembled scene is shown below.
+#
+# .. image:: /_static/render3d_ex3d_feebee_positioning_and_mixed_scene.png
+#    :alt: Feebee scene with solid and textured meshes
+#    :width: 640px
+#    :align: center

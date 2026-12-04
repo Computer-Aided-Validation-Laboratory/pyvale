@@ -159,3 +159,11 @@ renderer = Feebee(
     config, image_format=image_format, frame_index=0,
 )
 renderer.render(scene)
+
+# %%
+# The rendered scene shows the supported surface element types together.
+#
+# .. image:: /_static/render3d_ex3b_feebee_element_types.png
+#    :alt: Feebee scene with triangular and quadrilateral surface elements
+#    :width: 640px
+#    :align: center

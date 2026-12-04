@@ -211,3 +211,11 @@ renderer = Feebee(
     config, image_format=image_format, frame_index=0,
 )
 renderer.render(scene)
+
+# %%
+# The rendered materials and blended shading are shown below.
+#
+# .. image:: /_static/render3d_ex3e_feebee_materials_and_shading.png
+#    :alt: Feebee scene showing diffuse, reflective, and refractive materials
+#    :width: 640px
+#    :align: center

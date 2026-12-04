@@ -149,3 +149,11 @@ renderer = Feebee(
     config, image_format=image_format, frame_index=0,
 )
 renderer.render(scene)
+
+# %%
+# The rendered speckle textures are shown below.
+#
+# .. image:: /_static/render3d_ex3c_feebee_texturing_and_samplers.png
+#    :alt: Feebee render of speckle pattern textures using B-spline sampling
+#    :width: 640px
+#    :align: center

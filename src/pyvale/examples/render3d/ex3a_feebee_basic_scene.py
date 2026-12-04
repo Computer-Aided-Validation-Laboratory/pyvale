@@ -128,3 +128,11 @@ result = renderer.render(scene)
 
 assert result.images is not None
 print(f"{result.images.shape=}")
+
+# %%
+# The first rendered frame is shown below.
+#
+# .. image:: /_static/render3d_ex3a_feebee_basic_scene.png
+#    :alt: Feebee render of a plate with a central hole
+#    :width: 640px
+#    :align: center

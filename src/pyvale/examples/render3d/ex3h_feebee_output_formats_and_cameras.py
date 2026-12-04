@@ -209,3 +209,16 @@ dof_renderer = Feebee(
     dof_config, image_format=bmp_rgb, frame_index=0,
 )
 dof_renderer.render(dof_scene)
+
+# %%
+# The stereo views are shown side by side, followed by the thin-lens render.
+#
+# .. image:: /_static/render3d_ex3h_feebee_output_formats_and_cameras_stereo.png
+#    :alt: Left and right Feebee stereo views
+#    :width: 900px
+#    :align: center
+#
+# .. image:: /_static/render3d_ex3h_feebee_output_formats_and_cameras_dof.png
+#    :alt: Feebee thin-lens render showing depth of field
+#    :width: 512px
+#    :align: center

@@ -170,3 +170,11 @@ renderer = Feebee(
     config, image_format=image_format, frame_index=0,
 )
 renderer.render(scene)
+
+# %%
+# The rendered specimen inside the nested refractive volumes is shown below.
+#
+# .. image:: /_static/render3d_ex3f_feebee_nested_refraction.png
+#    :alt: Feebee render of a speckle pattern textured specimen inside glass and water
+#    :width: 640px
+#    :align: center
