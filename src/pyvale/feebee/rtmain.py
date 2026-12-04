@@ -4,8 +4,16 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ================================================================================
 
-from pyvale.feebee.rtscene import *
-from pyvale.feebee.rtoutputformat import *
+import numpy as np
+
+from pyvale.feebee.rtscene import Scene
+from pyvale.feebee.rtoutputformat import (
+    BitDepth,
+    ChannelCount,
+    ImageFormat,
+    OutputFormat,
+    RenderType,
+)
 from pyvale.feebee.rtfeebee import (
     material_type_to_int,
     shading_to_int,
@@ -84,6 +92,8 @@ def set_depths(scene: Scene, max_depth: int | None, min_refractive_depth: int | 
         material_type_to_int(EFeebeeMaterialType.REFRACTIVE)
     )
     solid_count = scene.mesh_object_types.count(MeshType.SOLID) # Solids can have thick walls, so they will need more bounces
+    requested_max_depth = max_depth
+    requested_min_depth = min_refractive_depth
     if max_depth is not None and min_refractive_depth is not None: # Check user-defined values
         # Max depth
         if max_depth < 1 or min_refractive_depth < 0:
@@ -134,7 +144,17 @@ def set_depths(scene: Scene, max_depth: int | None, min_refractive_depth: int | 
                 min_refractive_depth = min_refr_depth_base
             print(f"Minimum refractive depth not set. Automatically set value to {min_refractive_depth}.")
             
-    # Checking this here also to make sure the automatic assigning didn't do anything incorrect
+    if requested_max_depth is not None:
+        max_depth = requested_max_depth
+    if requested_min_depth is not None:
+        min_refractive_depth = requested_min_depth
+        if requested_max_depth is None:
+            max_depth = max(max_depth, requested_min_depth)
+    else:
+        min_refractive_depth = min(
+            max_depth, 4 if min_refractive_depth is None else min_refractive_depth,
+        )
+
     if max_depth < min_refractive_depth:
         raise ValueError("Maximum depth cannot be less than the minimum refractive depth.")
     
@@ -151,7 +171,9 @@ def render_scene(image_height: int,
                  render_type: RenderType = RenderType.DYNAMIC,
                  frames_to_render: int | None = None,
                  image_format: ImageFormat | None = None,
-                 omp_thread_count: int | None = None) -> None:
+                 omp_thread_count: int | None = None,
+                 *,
+                 return_images: bool = False) -> np.ndarray | None:
     """
     Performs checks and dispatches the scene to the C++ rendering backend.
 
@@ -177,6 +199,9 @@ def render_scene(image_height: int,
     omp_thread_count: int | None
         Optional. Allows the user to set the number of cores used by OpenMP to parallelise the renderer.
 
+    return_images : bool
+        Return floating-point images and allow in-memory-only output.
+
     Raises:
     -------
     ValueError:
@@ -184,10 +209,14 @@ def render_scene(image_height: int,
 
     Returns:
     --------
-    None, but rendered images will be saved to the specified output directory.
+    np.ndarray or None
+        Requested images in (frame, camera, height, width, channel) order.
+        Files are saved when an output directory is provided.
     """
-    if config.output_dir is None:
+    if config.output_dir is None and not return_images:
         raise ValueError("FeebeeConfig.output_dir must be set before rendering.")
+    if image_height <= 0 or image_width <= 0:
+        raise ValueError("Feebee image dimensions must be positive.")
     if config.antialiasing_samples <= 0:
         raise ValueError("FeebeeConfig.antialiasing_samples must be positive.")
 
@@ -275,7 +304,16 @@ def render_scene(image_height: int,
         # Worst case: mixture of different surface and element types
     #    pass
 
-    print(f"The output will be written to: {config.output_dir}")
+    images = None
+    if return_images:
+        channels = 1 if grayscale else 3
+        images = np.empty(
+            (scene.timestep_count, len(scene.camera_center),
+             image_height, image_width, channels),
+            dtype=np.float64,
+        )
+    if config.output_dir is not None:
+        print(f"The output will be written to: {config.output_dir}")
     
     cpp_render_scene(image_height,
                      image_width,
@@ -306,4 +344,6 @@ def render_scene(image_height: int,
                      image_format.output_format,
                      image_format.bit_depth,
                      image_format.channel_count,
-                     omp_thread_count)
+                     omp_thread_count,
+                     images)
+    return images

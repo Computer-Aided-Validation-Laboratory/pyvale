@@ -13,6 +13,7 @@
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/vector.h>
 #include <nanobind/stl/filesystem.h>
+#include <nanobind/stl/optional.h>
 
 // C++ header files
 #include <Eigen/Dense>
@@ -44,7 +45,7 @@ namespace nb = nanobind;
 void render_scene(const int image_height,
     const int image_width,
     const int number_of_samples,
-    const std::filesystem::path output_directory,
+    const std::optional<std::filesystem::path>& output_directory,
     const int timestep_count,
     const std::vector<nb::DRef<EiVector3d>> camera_centers,
     const std::vector<nb::DRef<EiVector3d>> pixel_00_centers,
@@ -70,6 +71,7 @@ void render_scene(const int image_height,
     const int output_format,
     const int bit_depth,
     const int channel_count,
-    const int omp_thread_count);
+    const int omp_thread_count,
+    const std::optional<nb::ndarray<double, nb::c_contig, nb::ndim<5>, nb::device::cpu>>& images);
 
 #endif // RTMAIN_H

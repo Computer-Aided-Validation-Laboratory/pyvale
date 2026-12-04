@@ -198,9 +198,11 @@ def verify_scene_3d(
             )
 
         if mesh.displacements is not None:
-            expected = (mesh.displacements.shape[0], mesh.coords.shape[0], 3)
-
-            if mesh.displacements.shape != expected:
+            if (
+                mesh.displacements.ndim != 3
+                or mesh.coords.ndim != 2
+                or mesh.displacements.shape[1:] != (mesh.coords.shape[0], 3)
+            ):
                 issues.append(
                     ValidationIssue(
                         path + ".displacements",

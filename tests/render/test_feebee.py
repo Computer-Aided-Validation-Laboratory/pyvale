@@ -3,7 +3,7 @@
 # License: MIT
 # Copyright (C) 2026 Sceptical Rabbit (Lloyd Fletcher)
 # ============================================================================
-"""Contract tests for the Feebee renderer scaffold."""
+"""Contract tests for the Feebee renderer."""
 
 import numpy as np
 import pytest
@@ -34,16 +34,74 @@ def make_mesh(shader: object) -> render.Mesh3D:
     )
 
 
-def test_feebee_validates_scene_before_backend_dispatch() -> None:
-    """Valid input reaches the intentional unavailable-backend boundary."""
-    shader = render.FeebeeColourShader(np.ones((1, 1, 3)))
-    renderer = render.Feebee()
-
+def test_feebee_renders_validated_scene_to_memory() -> None:
+    """The public renderer returns a common, in-memory image stack."""
+    material = render.FeebeeMaterial(render.EFeebeeMaterialType.UNLIT)
+    shader = render.FeebeeColourShader(np.ones((1, 1, 3)), material)
     scene = render.Scene3D([make_mesh(shader)], [make_camera()])
-    renderer.verify_input(scene)
 
-    with pytest.raises(NotImplementedError, match="compiled rendering backend"):
-        renderer._render(scene)
+    config = render.FeebeeConfig(max_depth=1)
+    result = render.Feebee(config, omp_thread_count=1).render(scene)
+
+    assert result.images is not None
+    assert result.images.shape == (1, 1, 16, 16, 1)
+    assert result.images.dtype == np.float64
+    assert result.images[0, 0, 8, 8, 0] == pytest.approx(1.0)
+    assert result.output_paths == ()
+
+
+def test_feebee_renders_quadratic_textured_mesh() -> None:
+    """Convert nodal UVs and floating-point texture values for a TRI6 mesh."""
+    material = render.FeebeeMaterial(render.EFeebeeMaterialType.UNLIT)
+    corners = np.array(((-1.0, -1.0, 0.0), (1.0, -1.0, 0.0), (0.0, 1.0, 0.0)))
+    mids = (corners + corners[[1, 2, 0]]) * 0.5
+    coords = np.concatenate((corners, mids))
+    uvs = (coords[:, :2] + 1.0) * 0.5
+    shader = render.FeebeeTextureShader(uvs, np.full((4, 4), 0.25), material)
+    mesh = render.Mesh3D(render.EElemType.TRI6, coords, np.arange(6)[None, :], shader)
+    scene = render.Scene3D([mesh], [make_camera()])
+
+    result = render.Feebee(omp_thread_count=1).render(scene)
+
+    assert result.images is not None
+    assert result.images[0, 0, 8, 8, 0] == pytest.approx(0.25)
+
+
+def test_feebee_renders_colour_animation_without_geometry_motion() -> None:
+    """Replicate static geometry when face colours define the frame count."""
+    material = render.FeebeeMaterial(render.EFeebeeMaterialType.UNLIT)
+    colours = np.broadcast_to(np.array((0.25, 0.75))[:, None, None], (2, 1, 3))
+    mesh = make_mesh(render.FeebeeColourShader(colours, material))
+    scene = render.Scene3D([mesh], [make_camera()])
+
+    result = render.Feebee(omp_thread_count=1).render(scene)
+
+    assert result.images is not None
+    assert result.images.shape == (2, 1, 16, 16, 1)
+    np.testing.assert_allclose(result.images[:, 0, 8, 8, 0], (0.25, 0.75))
+
+
+def test_feebee_projects_rolled_thin_lens_camera() -> None:
+    """Respect non-square pixels and an offset principal point at the focus plane."""
+    camera = make_camera()
+    camera.rot_world = Rotation.from_euler("z", 90, degrees=True)
+    camera.pixels_size = np.array((0.1, 0.05))
+    camera.c0 = 6.5
+    camera.c1 = 7.5
+    camera.fstop = 2.0
+    material = render.FeebeeMaterial(render.EFeebeeMaterialType.UNLIT)
+    mesh = make_mesh(render.FeebeeColourShader(np.ones((1, 1, 3)), material))
+    mesh.coords *= (0.2, 0.3, 1.0)
+    mesh.coords += (0.4, 0.8, 0.0)
+
+    config = render.FeebeeConfig(background_colour=np.zeros(3))
+    result = render.Feebee(config, omp_thread_count=1).render(
+        render.Scene3D([mesh], [camera]),
+    )
+
+    assert result.images is not None
+    assert result.images[0, 0, 11, 10, 0] == pytest.approx(1.0)
+    assert result.images[0, 0, 7, 6, 0] == 0.0
 
 
 def test_feebee_aggregates_unsupported_scene_features() -> None:

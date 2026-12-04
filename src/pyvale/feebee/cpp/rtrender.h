@@ -77,7 +77,8 @@ namespace renderer{
         const int image_height,
         const int image_width,
         const int number_of_samples,
-        std::filesystem::path& output_filepath);
+        std::filesystem::path* output_filepath,
+        double* image);
 
     extern RenderingFunction render_image;
 
@@ -156,7 +157,8 @@ namespace renderer{
         const int image_height,
         const int image_width,
         const int number_of_samples,
-        std::filesystem::path& output_filepath) {
+        std::filesystem::path* output_filepath,
+        double* image) {
 
         // DEV NOTES:
         // Forgive me father for I have sinned, but that was the only neat solution I could find for this that is
@@ -167,7 +169,9 @@ namespace renderer{
         using BufferDType = std::conditional_t<buffer_type == BufferType::UINT_8, uint8_t, uint16_t>;
 
         std::vector<BufferDType> buffer;
-        buffer.resize(image_width * image_height * 3); // Preallocate memory for the image buffer
+        if (output_filepath != nullptr) {
+            buffer.resize(static_cast<std::size_t>(image_width) * image_height * 3);
+        }
 
         // Pull invariants out of the loops to avoid re-computing these
         const EiVector3d pixel_row_0 = matrix_pixel_spacing.row(0);
@@ -225,7 +229,8 @@ namespace renderer{
 
                 
             }
-                int px_idx = (i + j * image_width) * 3;
+                const std::size_t pixel_index = i + j * image_width;
+                const std::size_t px_idx = pixel_index * 3;
                 // Divide by the number of samples to get the mean colour
                 pixel_color = pixel_color * color_scaling;
                 // Clamp each channel to [0,1]
@@ -233,6 +238,10 @@ namespace renderer{
                 if constexpr (color == RenderColor::GRAYSCALE) {
                     // Convert to a single-channel grayscale
                     const double gray = 0.2126 * pixel_color[0] + 0.7152 * pixel_color[1] + 0.0722 * pixel_color[2];
+                    if (image != nullptr) {
+                        image[pixel_index] = gray;
+                    }
+                    if (output_filepath == nullptr) continue;
                     // Scale to bytes
                     BufferDType gray_byte; // uint8_t or uint16_t
                     if constexpr (buffer_type == BufferType::UINT_8){
@@ -247,6 +256,12 @@ namespace renderer{
                     buffer[px_idx + 2] = gray_byte;
                 }
                 else if constexpr (color == RenderColor::COLOR) {
+                    if (image != nullptr) {
+                        image[px_idx] = pixel_color.x();
+                        image[px_idx + 1] = pixel_color.y();
+                        image[px_idx + 2] = pixel_color.z();
+                    }
+                    if (output_filepath == nullptr) continue;
                     // Scale to bytes
                     if constexpr(buffer_type == BufferType::UINT_8){
                         pixel_color *= 255.999;
@@ -271,7 +286,9 @@ namespace renderer{
         int progress = current_progress;
         pbar.finish();
         // Write the buffer in whatever output format we want
-        outputwriter::save_image(buffer, image_height, image_width, output_filepath);
+        if (output_filepath != nullptr) {
+            outputwriter::save_image(buffer, image_height, image_width, *output_filepath);
+        }
     };
 
     /**

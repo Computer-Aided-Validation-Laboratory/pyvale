@@ -10,7 +10,6 @@ from pyvale.verif.renderconformance import (
     IMAGE_SIZE,
     RenderConformanceCase,
     conformance_cases,
-    feebee_scene,
     render_backend_case,
 )
 from pyvale.verif.renderverif import assert_render_allclose
@@ -19,6 +18,7 @@ from pyvale.verif.renderverif import assert_render_allclose
 GOLD_ROOT = Path(__file__).parent
 BACKENDS = (
     "blender",
+    "feebee",
     "riley",
 )
 
@@ -55,20 +55,3 @@ def test_render_backend_conformance_gold(
         rtol=0.0,
         atol=tolerance,
     )
-
-
-@pytest.mark.parametrize(
-    "case",
-    conformance_cases(),
-    ids=lambda case: case.name,
-)
-def test_feebee_conformance_scene_reaches_backend_boundary(
-    case: RenderConformanceCase,
-) -> None:
-    """Feebee accepts every case while its compiled backend is unavailable."""
-    renderer = render.Feebee()
-    scene = feebee_scene(case)
-
-    renderer.verify_input(scene)
-    with pytest.raises(NotImplementedError, match="compiled rendering backend"):
-        renderer._render(scene)

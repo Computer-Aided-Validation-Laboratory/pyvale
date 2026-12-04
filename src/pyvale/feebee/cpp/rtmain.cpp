@@ -10,6 +10,7 @@
 #include <nanobind/ndarray.h>
 #include <nanobind/stl/vector.h>
 #include <nanobind/stl/filesystem.h>
+#include <nanobind/stl/optional.h>
 
 // C++ header files
 #include <cmath>
@@ -17,7 +18,7 @@
 #include <iostream>
 #include <array>
 #include <vector>
-#include <signal.h>
+#include <csignal>
 //#include <chrono>
 #include <valgrind/callgrind.h>
 #include <Eigen/Dense>
@@ -37,7 +38,7 @@ namespace nb = nanobind;
 void render_scene(const int image_height,
     const int image_width,
     const int number_of_samples,
-    const std::filesystem::path output_directory,
+    const std::optional<std::filesystem::path>& output_directory,
     const int timestep_count,
     const std::vector<nb::DRef<EiVector3d>> camera_centers,
     const std::vector<nb::DRef<EiVector3d>> pixel_00_centers,
@@ -63,10 +64,31 @@ void render_scene(const int image_height,
     const int output_format,
     const int bit_depth,
     const int channel_count,
-    const int omp_thread_count) {
+    const int omp_thread_count,
+    const std::optional<nb::ndarray<double, nb::c_contig, nb::ndim<5>, nb::device::cpu>>& images) {
+
+    const std::size_t num_cameras = camera_centers.size();
+    const std::size_t memory_channels = grayscale_flag ? 1 : 3;
+    if (images && (images->shape(0) != static_cast<std::size_t>(timestep_count) ||
+        images->shape(1) != num_cameras ||
+        images->shape(2) != static_cast<std::size_t>(image_height) ||
+        images->shape(3) != static_cast<std::size_t>(image_width) ||
+        images->shape(4) != memory_channels)) {
+        throw nb::value_error("Incorrect Feebee output array shape.");
+    }
 
     // Register signal handler for Ctrl+C
-    signal(SIGINT, signalHandler);
+    stop_request = false;
+    const auto previous_handler = std::signal(SIGINT, signalHandler);
+    struct RestoreRuntimeSettings {
+        decltype(previous_handler) handler;
+        int threads;
+        ~RestoreRuntimeSettings() {
+            if (handler != SIG_ERR) std::signal(SIGINT, handler);
+            if (threads > 0) omp_set_num_threads(threads);
+        }
+    } restore_settings{
+        previous_handler, omp_thread_count > 0 ? omp_get_max_threads() : 0};
     
     // Set OMP cores if passed a valid value
     if (omp_thread_count > 0){
@@ -74,10 +96,8 @@ void render_scene(const int image_height,
     }
 
     //CALLGRIND_START_INSTRUMENTATION;
-    size_t num_cameras = camera_centers.size();
-    // Use std::filesystem so it always constructs the path properly for the running OS
-    std::filesystem::path output_filepath;
-    std::string filename; // Output image file
+    const std::size_t image_size =
+        static_cast<std::size_t>(image_height) * image_width * memory_channels;
     
     // Set the texture sampling kernel and 
     texsampler::set(TextureSampler(texture_sampler));
@@ -95,7 +115,7 @@ void render_scene(const int image_height,
     materials::set_scene_ri(scene_ri);
     materials::set_dielectric_rr_depth(min_refractive_depth);
 
-    for (int timestep = 0; timestep < timestep_count; ++timestep){
+    for (int timestep = 0; timestep < timestep_count && !stop_request; ++timestep){
         //std::chrono::time_point t1_build = std::chrono::high_resolution_clock::now();
         TLAS current_TLAS = build_acceleration_structures(scene_coords_expanded,
             scene_normals_expanded,
@@ -123,13 +143,20 @@ void render_scene(const int image_height,
                     ? CameraType::THIN_LENS
                     : CameraType::PINHOLE;
             renderer::set_rendering_function(grayscale_flag, BitDepth(bit_depth), OutputFormat(output_format), camera_type);
-            filename = "rtimage_" + std::to_string(timestep) + "_cam" + std::to_string(camera_idx); // Output images in format rtimage_1_cam1 etc.
-            output_filepath = output_directory; // Overwrite it here so we can have a "fresh" base for each image
-            output_filepath.append(filename);
+            std::filesystem::path output_filepath;
+            if (output_directory) {
+                const std::string filename =
+                    "rtimage_" + std::to_string(timestep) + "_cam" + std::to_string(camera_idx);
+                output_filepath = *output_directory / filename;
+            }
+            double* image = images
+                ? images->data() + (timestep * num_cameras + camera_idx) * image_size
+                : nullptr;
             std::cout << "Rendering frame " << (timestep+1) << "/" << timestep_count << std::endl;
-            //std::chrono::time_point t1_render = std::chrono::high_resolution_clock::now();
-            //CALLGRIND_START_INSTRUMENTATION;
-            renderer::render_image(camera_center,pixel_00_center, matrix_pixel_spacing, matrix_defocus_disc, current_TLAS, image_height, image_width, number_of_samples, output_filepath);
+            renderer::render_image(
+                camera_center, pixel_00_center, matrix_pixel_spacing, matrix_defocus_disc,
+                current_TLAS, image_height, image_width, number_of_samples,
+                output_directory ? &output_filepath : nullptr, image);
             if (stop_request) break;
             // Debug function that can be used instead of rendering a full image if we want to shoot and track a single ray
             //mock_ray_shoot(camera_center, pixel_00_center, matrix_pixel_spacing, matrix_defocus_disc, current_TLAS, image_height, image_width, number_of_samples, output_filepath);
@@ -143,5 +170,8 @@ void render_scene(const int image_height,
             //std::chrono::duration t_build = std::chrono::duration_cast<std::chrono::nanoseconds>(t2_build - t1_build);
             //std::cout << "TLAS & BLAS build time: " << t_build.count() << " ns \n";
     }
-    //CALLGRIND_STOP_INSTRUMENTATION;
+    if (stop_request && images) {
+        PyErr_SetNone(PyExc_KeyboardInterrupt);
+        throw nb::python_error();
+    }
 }

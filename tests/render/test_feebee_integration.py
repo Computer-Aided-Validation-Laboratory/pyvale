@@ -9,8 +9,11 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import riley
 from PIL import Image
+from scipy.spatial.transform import Rotation
 
+from pyvale import render
 from pyvale.feebee import Camera, RenderType, Scene, render_scene
 from pyvale.feebee.rtmesh import RTMesh
 from pyvale.feebee.rtoutputformat import (
@@ -154,3 +157,58 @@ def test_feebee_renders_each_frame_and_camera(tmp_path: Path) -> None:
             if frame == 1:
                 with Image.open(static_dir / f"rtimage_0_cam{camera}.bmp") as image:
                     np.testing.assert_array_equal(np.asarray(image), pixels)
+
+
+def test_common_feebee_matches_native_images_and_files(tmp_path: Path) -> None:
+    """Render identical moving geometry through the public and native APIs."""
+    offsets = (0.0, 0.75)
+    native_scene = make_triangle_scene(offsets, offsets)
+    triangle = native_scene.coords_expanded[0][:, 0]
+    material = render.FeebeeMaterial(render.EFeebeeMaterialType.UNLIT)
+    common_mesh = render.Mesh3D(
+        render.EElemType.TRI3,
+        triangle[0],
+        np.array(((0, 1, 2),)),
+        render.FeebeeColourShader(np.array([[[1.0, 0.5, 0.0]]]), material),
+        displacements=triangle - triangle[0],
+    )
+    pixel_pitch = 2 * np.tan(np.pi / 6) / IMAGE_HEIGHT
+    cameras = [
+        render.Camera(
+            pixels_num=np.array((IMAGE_WIDTH, IMAGE_HEIGHT)),
+            pixels_size=np.full(2, pixel_pitch),
+            pos_world=np.array((offset, 0.0, 1.0)),
+            roi_cent_world=np.array((offset, 0.0, 0.0)),
+            rot_world=Rotation.identity(),
+            focal_length=1.0,
+            render_format=riley.RenderFormat.rgb,
+        )
+        for offset in offsets
+    ]
+    native_output = tmp_path / "native"
+    native_output.mkdir()
+    expected = render_scene(
+        IMAGE_HEIGHT, IMAGE_WIDTH, native_scene,
+        FeebeeConfig(background_colour=np.zeros(3), output_dir=native_output),
+        image_format=RGB_BMP, omp_thread_count=1, return_images=True,
+    )
+    common_output = tmp_path / "common"
+    renderer = render.Feebee(
+        FeebeeConfig(background_colour=np.zeros(3), output_dir=common_output),
+        omp_thread_count=1,
+    )
+    common_scene = render.Scene3D([common_mesh], cameras)
+    result = renderer.render(common_scene)
+    assert result.images is not None
+    assert result.images.shape == (2, 2, IMAGE_HEIGHT, IMAGE_WIDTH, 3)
+    assert result.images.flags.c_contiguous
+    np.testing.assert_allclose(result.images, expected, rtol=0.0, atol=1.0e-15)
+    assert result.output_paths == tuple(
+        common_output / f"rtimage_{frame}_cam{camera}.bmp"
+        for frame in range(2)
+        for camera in range(2)
+    )
+    for output_path in result.output_paths:
+        native_file = native_output / output_path.name
+        assert output_path.read_bytes() == native_file.read_bytes()
+    np.testing.assert_array_equal(renderer.render(common_scene).images, result.images)

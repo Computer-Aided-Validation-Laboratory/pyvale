@@ -63,6 +63,7 @@ refs/
 !tests/dataio/txt_gold/*.npy
 !tests/render/gold_riley/*.npy
 !tests/render/gold_riley/**/*.npy
+!tests/render/gold_feebee/*.npy
 !tests/render/gold_blender/*.npy
 !tests/render/gold_blender/**/*.npy
 !tests/render/gold_blender/**/*.yaml
