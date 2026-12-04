@@ -221,6 +221,9 @@ def verify_scene_3d(
 
     for camera_index, camera in enumerate(cameras):
         path = f"cameras[{camera_index}]"
+        if not isinstance(camera, Camera):
+            issues.append(ValidationIssue(path, "TYPE", "Expected render.Camera."))
+            continue
 
         if camera.pixels_num.shape != (2,) or np.any(camera.pixels_num <= 0):
             issues.append(

@@ -5,6 +5,8 @@
 # ============================================================================
 """Feebee ray tracer scene definitions and renderer adapter."""
 
+from __future__ import annotations
+
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -27,7 +29,9 @@ from .verifyinput import raise_if_issues, verify_scene_3d
 
 if TYPE_CHECKING:
     from pyvale.feebee import Scene
+    from pyvale.feebee.rtcamera import Camera as NativeCamera
     from pyvale.feebee.rtmesh import RTMesh
+    from pyvale.feebee.rtoutputformat import ImageFormat
 
 
 class EFeebeeMaterialType(Enum):
@@ -212,8 +216,9 @@ class Feebee(IRenderer3D):
     """Prepare and render common PyVale scenes with Feebee ray tracer.
 
     Cameras in a batch share an image size and monochrome or RGB format.
-    Images are returned as float64 values. An output directory in
-    ``FeebeeConfig`` also enables BMP output.
+    Common and native Feebee meshes and cameras can share a scene. Images
+    are returned as float64 values. An output directory in
+    ``FeebeeConfig`` also enables saving rendered images.
 
     Parameters
     ----------
@@ -221,6 +226,12 @@ class Feebee(IRenderer3D):
         Scene-wide ray tracing and output options.
     omp_thread_count : int or None, optional
         OpenMP threads for this renderer. ``None`` uses the runtime default.
+    image_format : ImageFormat or None, optional
+        Native output format. By default, Feebee uses mono or RGB BMP.
+    frame_index : int or None, optional
+        Zero-based index of a single frame to render.
+    frame_count : int or None, optional
+        Number of initial frames to render. The default renders all frames.
     """
 
     capabilities = RenderCapabilities(
@@ -235,10 +246,16 @@ class Feebee(IRenderer3D):
         config: FeebeeConfig | None = None,
         *,
         omp_thread_count: int | None = None,
+        image_format: ImageFormat | None = None,
+        frame_index: int | None = None,
+        frame_count: int | None = None,
     ) -> None:
         """Create a Feebee renderer with global render options."""
         self.config = FeebeeConfig() if config is None else config
         self.omp_thread_count = omp_thread_count
+        self.image_format = image_format
+        self.frame_index = frame_index
+        self.frame_count = frame_count
 
     def verify_input(
         self,
@@ -257,6 +274,9 @@ class Feebee(IRenderer3D):
         RenderInputError
             If inputs are unsupported or invalid.
         """
+        from pyvale.feebee.rtmesh import RTMesh
+        from pyvale.feebee.rtoutputformat import ImageFormat
+
         if not isinstance(scene, Scene3D):
             raise TypeError("Feebee requires a Scene3D.")
 
@@ -266,8 +286,20 @@ class Feebee(IRenderer3D):
         cameras = tuple(
             camera for camera in scene.cameras if isinstance(camera, Camera)
         )
-        issues = list(verify_scene_3d(meshes, cameras, scene.lights))
+        issues = [
+            issue for issue in verify_scene_3d(meshes, cameras, scene.lights)
+            if issue.code != "EMPTY"
+        ]
+        for name, objects in (("meshes", scene.meshes), ("cameras", scene.cameras)):
+            if not objects:
+                issues.append(ValidationIssue(name, "EMPTY", f"Expected {name}."))
         issues.extend(_verify_cameras(scene))
+        if self.image_format is not None and not isinstance(
+            self.image_format, ImageFormat,
+        ):
+            issues.append(ValidationIssue(
+                "image_format", "TYPE", "Expected a Feebee ImageFormat.",
+            ))
         if self.omp_thread_count is not None and (
             not isinstance(self.omp_thread_count, int) or self.omp_thread_count <= 0
         ):
@@ -294,26 +326,33 @@ class Feebee(IRenderer3D):
                 ),
             )
 
-        frame_count: int | None = None
+        common_frame_count: int | None = None
+        available_frames = 0
         for mesh_index, mesh in enumerate(scene.meshes):
+            path = f"meshes[{mesh_index}]"
+            if isinstance(mesh, RTMesh):
+                issues.extend(_verify_native_mesh(mesh, path))
+                if isinstance(mesh.timestep_count, int):
+                    available_frames = max(available_frames, mesh.timestep_count)
+                continue
             if not isinstance(mesh, Mesh3D):
                 issues.append(
                     ValidationIssue(
                         f"scene.meshes[{mesh_index}]",
                         "TYPE",
-                        "Feebee requires common render.Mesh3D objects.",
+                        "Expected render.Mesh3D or a native Feebee RTMesh.",
                     )
                 )
                 continue
-            path = f"meshes[{mesh_index}]"
             issues.extend(_verify_mesh(mesh, path))
 
             mesh_frame_count = _mesh_frame_count(mesh)
+            available_frames = max(available_frames, mesh_frame_count)
             if mesh_frame_count <= 1:
                 continue
-            if frame_count is None:
-                frame_count = mesh_frame_count
-            elif frame_count != mesh_frame_count:
+            if common_frame_count is None:
+                common_frame_count = mesh_frame_count
+            elif common_frame_count != mesh_frame_count:
                 issues.append(
                     ValidationIssue(
                         path,
@@ -323,42 +362,81 @@ class Feebee(IRenderer3D):
                     ),
                 )
 
+        if self.frame_index is not None and self.frame_count is not None:
+            issues.append(ValidationIssue(
+                "frame_index", "VALUE", "Specify either frame_index or frame_count.",
+            ))
+        for name, value, lower, upper in (
+            ("frame_index", self.frame_index, 0, available_frames - 1),
+            ("frame_count", self.frame_count, 1, available_frames),
+        ):
+            if value is not None and (
+                not isinstance(value, int) or not lower <= value <= upper
+            ):
+                issues.append(ValidationIssue(
+                    name, "VALUE", f"Expected an integer in [{lower}, {upper}].",
+                ))
         raise_if_issues(tuple(issues))
 
     def _render(self, scene: Scene3D) -> RenderResult:
         """Render the validated scene and return its images and optional files."""
         from pyvale.feebee import Scene, render_scene
-        from pyvale.feebee.rtoutputformat import ChannelCount, ImageFormat, OutputFormat
+        from pyvale.feebee.rtcamera import Camera as NativeCamera
+        from pyvale.feebee.rtmesh import RTMesh
+        from pyvale.feebee.rtoutputformat import (
+            ChannelCount, ImageFormat, OutputFormat, RenderType,
+        )
 
         native_scene = Scene()
         for mesh in scene.meshes:
-            native_scene.add_rtmesh(_to_feebee_mesh(cast(Mesh3D, mesh)))
+            native_mesh = (
+                mesh if isinstance(mesh, RTMesh)
+                else _to_feebee_mesh(cast(Mesh3D, mesh))
+            )
+            native_scene.add_rtmesh(native_mesh)
         for camera in scene.cameras:
-            _add_feebee_camera(native_scene, cast(Camera, camera))
+            if isinstance(camera, NativeCamera):
+                native_scene.add_camera(camera)
+            else:
+                _add_feebee_camera(native_scene, cast(Camera, camera))
 
-        camera = cast(Camera, scene.cameras[0])
-        width, height = map(int, camera.pixels_num)
-        grayscale = camera.render_format == riley.RenderFormat.mono
-        image_format = ImageFormat(
-            output_format=(
-                OutputFormat.IMG_BMP_8BIT if grayscale else OutputFormat.IMG_BMP_24BIT
-            ),
-            channel_count=ChannelCount.MONO if grayscale else ChannelCount.RGB,
-            grayscale=grayscale,
-        )
+        first_camera = cast(Camera | NativeCamera, scene.cameras[0])
+        width, height = _camera_size(first_camera)
+        image_format = self.image_format
+        if image_format is None:
+            grayscale = all(
+                camera.render_format != riley.RenderFormat.rgb
+                for camera in scene.cameras if isinstance(camera, Camera)
+            )
+            image_format = ImageFormat(
+                output_format=(
+                    OutputFormat.IMG_BMP_8BIT
+                    if grayscale else OutputFormat.IMG_BMP_24BIT
+                ),
+                channel_count=ChannelCount.MONO if grayscale else ChannelCount.RGB,
+                grayscale=grayscale,
+            )
         output_dir = self.config.output_dir
         if output_dir is not None:
             output_dir.mkdir(parents=True, exist_ok=True)
+        render_type = (
+            RenderType.DYNAMIC if self.frame_index is None else RenderType.STATIC
+        )
         images = render_scene(
             height, width, native_scene, self.config,
+            render_type=render_type,
+            frames_to_render=(
+                self.frame_count if self.frame_index is None else self.frame_index
+            ),
             image_format=image_format,
             omp_thread_count=self.omp_thread_count,
             return_images=True,
         )
         output_paths = ()
         if output_dir is not None:
+            extension = image_format.file_extension()
             output_paths = tuple(
-                output_dir / f"rtimage_{frame}_cam{index}.bmp"
+                output_dir / f"rtimage_{frame}_cam{index}{extension}"
                 for frame in range(native_scene.timestep_count)
                 for index in range(len(scene.cameras))
             )
@@ -368,7 +446,7 @@ class Feebee(IRenderer3D):
         return RenderResult(images=images, output_paths=output_paths)
 
 
-def _add_feebee_camera(scene: "Scene", camera: Camera) -> None:
+def _add_feebee_camera(scene: Scene, camera: Camera) -> None:
     """Pack camera intrinsics and orientation in Feebee's world-space basis."""
     right, up, backward = camera.rot_world.as_matrix().T
     if camera.coord_sys == riley.CameraCoordSys.opencv:
@@ -394,7 +472,7 @@ def _add_feebee_camera(scene: "Scene", camera: Camera) -> None:
     scene.matrix_defocus_disc.append(defocus)
 
 
-def _to_feebee_mesh(mesh: Mesh3D) -> "RTMesh":
+def _to_feebee_mesh(mesh: Mesh3D) -> RTMesh:
     """Convert common geometry, per-frame data and surface properties."""
     from pyvale.feebee.rtmesh import ElementNodeCount, MeshType, RTMesh, SurfType
 
@@ -454,20 +532,47 @@ def _to_feebee_mesh(mesh: Mesh3D) -> "RTMesh":
 
 def _verify_cameras(scene: Scene3D) -> tuple[ValidationIssue, ...]:
     """Check camera features and dimensions supported by the native batch."""
+    from pyvale.feebee.rtcamera import Camera as NativeCamera
+
     issues: list[ValidationIssue] = []
-    first = scene.cameras[0] if scene.cameras else None
+    size: tuple[int, ...] | None = None
+    render_format: riley.RenderFormat | None = None
     for index, camera in enumerate(scene.cameras):
         path = f"cameras[{index}]"
-        if not isinstance(camera, Camera):
-            issues.append(ValidationIssue(path, "TYPE", "Expected render.Camera."))
-            continue
-        if isinstance(first, Camera) and (
-            not np.array_equal(camera.pixels_num, first.pixels_num)
-            or camera.render_format != first.render_format
-        ):
+        if not isinstance(camera, (Camera, NativeCamera)):
             issues.append(ValidationIssue(
-                path, "UNSUPPORTED",
-                "Feebee cameras must share a size and format.",
+                path, "TYPE", "Expected render.Camera or a native Feebee camera.",
+            ))
+            continue
+        camera_size = _camera_size(camera)
+        if size is None:
+            size = camera_size
+        if camera_size != size:
+            issues.append(ValidationIssue(
+                path, "UNSUPPORTED", "Feebee cameras must share an image size.",
+            ))
+        if isinstance(camera, NativeCamera):
+            for name, shape in (
+                ("camera_center", (3,)),
+                ("pixel_00_center", (3,)),
+                ("matrix_pixel_spacing", (2, 3)),
+                ("matrix_defocus_disc", (2, 3)),
+            ):
+                array = getattr(camera, name)
+                if array.shape != shape or not _is_finite_array(array):
+                    issues.append(ValidationIssue(
+                        f"{path}.{name}", "VALUE", f"Expected finite shape {shape}.",
+                    ))
+            if any(dimension <= 0 for dimension in camera_size):
+                issues.append(ValidationIssue(
+                    path, "VALUE", "Camera image dimensions must be positive.",
+                ))
+            continue
+        if render_format is None:
+            render_format = camera.render_format
+        elif camera.render_format != render_format:
+            issues.append(ValidationIssue(
+                path, "UNSUPPORTED", "Feebee cameras must share a render format.",
             ))
         if camera.render_format not in (
             riley.RenderFormat.mono, riley.RenderFormat.rgb,
@@ -522,6 +627,63 @@ def _verify_cameras(scene: Scene3D) -> tuple[ValidationIssue, ...]:
                     path + ".fstop", "VALUE",
                     "Expected a positive f-number and a focus point in front.",
                 ))
+    return tuple(issues)
+
+
+def _camera_size(camera: Camera | NativeCamera) -> tuple[int, ...]:
+    """Return the batch dimensions in width, height order."""
+    if isinstance(camera, Camera):
+        return tuple(map(int, camera.pixels_num.flat))
+    return camera.image_width, camera.image_height
+
+
+def _verify_native_mesh(mesh: RTMesh, path: str) -> tuple[ValidationIssue, ...]:
+    """Check prepared native buffers before passing them to the ray tracer."""
+    from pyvale.feebee.rtmesh import SurfType
+
+    issues: list[ValidationIssue] = []
+    frames = mesh.timestep_count
+    coords = mesh.node_coords_over_time
+    if (
+        not isinstance(frames, int) or frames < 1
+        or not isinstance(coords, np.ndarray)
+        or coords.shape != (frames, mesh.node_count, 3)
+        or mesh.node_count < 1
+    ):
+        issues.append(ValidationIssue(
+            path + ".node_coords_over_time", "SHAPE",
+            "Expected prepared coordinates for each mesh frame.",
+        ))
+    connectivity = mesh.connectivity
+    if (
+        mesh.nodes_per_element not in (3, 4, 6, 8, 9)
+        or not isinstance(connectivity, np.ndarray)
+        or connectivity.shape != (mesh.element_count, mesh.nodes_per_element)
+        or not np.issubdtype(connectivity.dtype, np.integer)
+        or mesh.element_count < 1
+        or np.any(connectivity < 0) or np.any(connectivity >= mesh.node_count)
+    ):
+        issues.append(ValidationIssue(
+            path + ".connectivity", "VALUE", "Expected valid surface connectivity.",
+        ))
+    shader = mesh.shader
+    if mesh.surface_type == SurfType.FIELD_COLOR and isinstance(
+        shader, FeebeeColourShader,
+    ):
+        compatible = shader.colours.shape == (frames, mesh.element_count, 3)
+    elif mesh.surface_type == SurfType.TEXTURE and isinstance(
+        shader, FeebeeTextureShader,
+    ):
+        compatible = (
+            shader.uvs.shape == (mesh.element_count, mesh.nodes_per_element, 2)
+            and shader.texture.ndim == 2 and shader.texture.size > 0
+        )
+    else:
+        compatible = False
+    if not compatible or not isinstance(mesh.material_type, EFeebeeMaterialType):
+        issues.append(ValidationIssue(
+            path + ".shader", "VALUE", "Expected a prepared Feebee surface shader.",
+        ))
     return tuple(issues)
 
 

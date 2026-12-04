@@ -288,7 +288,7 @@ class Scene:
             # Split this into two loops to avoid branching out in the main loop, although not sure if this changes much performance-wise in Python
             for mesh in range(self.mesh_count):
                 # Check if we have enough timestep data for all meshes to render the desired frame number
-                if (self.coords_expanded[mesh].shape[0] < frames_to_render):
+                if self.coords_expanded[mesh].shape[0] <= frames_to_render:
                     # If there is missing data for any mesh, fill it only up to the required frame to enable rendering
                     self.timestep_count = frames_to_render +1 # +1 to avoid indexing error since we're passing the index
                     self._fill_empty_timesteps() # This will raise an exception if SurfType not set, so no need to do it below

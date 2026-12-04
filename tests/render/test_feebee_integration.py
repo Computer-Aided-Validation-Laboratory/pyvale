@@ -36,11 +36,8 @@ RGB_BMP = ImageFormat(
 )
 
 
-def make_triangle_scene(
-    camera_offsets: tuple[float, ...],
-    frame_offsets: tuple[float, ...],
-) -> Scene:
-    """Create a front-facing unlit triangle and parallel pinhole cameras."""
+def make_triangle_mesh(frame_offsets: tuple[float, ...]) -> RTMesh:
+    """Create a front-facing unlit triangle with optional motion."""
     coordinates = np.array(((-0.3, -0.3, 0.0), (0.3, -0.3, 0.0), (0.0, 0.3, 0.0)))
     mesh = RTMesh(
         node_coords=coordinates,
@@ -52,9 +49,17 @@ def make_triangle_scene(
     displacements[:, :, 0] = np.asarray(frame_offsets)[:, None]
     mesh.add_temporal_displacement(displacements)
     mesh.set_surface(surface_fill=np.array((1.0, 0.5, 0.0)))
+    return mesh
+
+
+def make_triangle_scene(
+    camera_offsets: tuple[float, ...],
+    frame_offsets: tuple[float, ...],
+) -> Scene:
+    """Create a triangle scene viewed by parallel pinhole cameras."""
 
     scene = Scene()
-    scene.add_rtmesh(mesh)
+    scene.add_rtmesh(make_triangle_mesh(frame_offsets))
     for offset in camera_offsets:
         scene.add_camera(
             Camera(
@@ -212,3 +217,34 @@ def test_common_feebee_matches_native_images_and_files(tmp_path: Path) -> None:
         native_file = native_output / output_path.name
         assert output_path.read_bytes() == native_file.read_bytes()
     np.testing.assert_array_equal(renderer.render(common_scene).images, result.images)
+
+
+def test_feebee_adapter_selects_a_native_frame_and_writes_tiff(tmp_path: Path) -> None:
+    """Render native objects through Scene3D without modifying their frame data."""
+    moving_mesh = make_triangle_mesh((0.0, 0.75))
+    stationary_mesh = make_triangle_mesh((0.0,))
+    camera = Camera(
+        image_width=IMAGE_WIDTH,
+        image_height=IMAGE_HEIGHT,
+        camera_center=np.array((0.75, 0.0, 1.0)),
+        point_camera_target=np.array((0.75, 0.0, 0.0)),
+        angle_vertical_view=60.0,
+    )
+    scene = render.Scene3D([moving_mesh, stationary_mesh], [camera])
+    renderer = render.Feebee(
+        FeebeeConfig(background_colour=np.zeros(3), output_dir=tmp_path),
+        image_format=ImageFormat(output_format=OutputFormat.IMG_TIFF_8BIT),
+        frame_index=1,
+        omp_thread_count=1,
+    )
+
+    selected = renderer.render(scene)
+
+    assert selected.images is not None
+    assert selected.images.shape == (1, 1, IMAGE_HEIGHT, IMAGE_WIDTH, 1)
+    assert selected.images[(0, 0, *CENTER_PIXEL, 0)] == pytest.approx(0.5702)
+    assert selected.output_paths == (tmp_path / "rtimage_0_cam0.tiff",)
+    with Image.open(selected.output_paths[0]) as image:
+        assert np.asarray(image)[CENTER_PIXEL] == 145
+    assert moving_mesh.timestep_count == 2
+    assert stationary_mesh.timestep_count == 1
