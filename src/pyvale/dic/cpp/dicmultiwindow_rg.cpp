@@ -66,7 +66,10 @@ void multiwindow_rg(const Interpolator &interp_ref,
 
     // Initialize binary mask for computed points (initialized to 0)
     std::vector<std::atomic<int>> computed_mask(ss_grid.mask.size());
-    for (auto& val : computed_mask) val.store(0); 
+    for (auto& val : computed_mask) val.store(0);
+    // The claim mask prevents duplicate work. Publish completed results separately.
+    std::vector<std::atomic<bool>> results_ready(ss_grid.num);
+    for (auto &ready : results_ready) ready.store(false, std::memory_order_relaxed);
 
     rg::QueueGlobal queue(omp_get_max_threads());
 
@@ -147,6 +150,7 @@ void multiwindow_rg(const Interpolator &interp_ref,
 
                 // append the results for the current subset to result vectors
                 results_def.append(seed_res, idx);
+                results_ready[idx].store(true, std::memory_order_release);
 
                 computed_mask[idx].store(1);
 
@@ -177,7 +181,8 @@ void multiwindow_rg(const Interpolator &interp_ref,
                     opt->copy_params_from_neigh(results_def.p,
                                                results_def.cost,
                                                results_def.valid_match,
-                                               ss_grid.neigh[nidx],
+                                               results_ready,
+                                               ss_grid, nidx,
                                                idx);
 
                     // perform optimization for seed point neighbours
@@ -193,6 +198,7 @@ void multiwindow_rg(const Interpolator &interp_ref,
 
                     // append the results for the current subset to result vectors
                     results_def.append(nres, nidx);
+                    results_ready[nidx].store(true, std::memory_order_release);
 
                     // update mask
                     computed_mask[nidx].store(1);
@@ -248,6 +254,7 @@ void multiwindow_rg(const Interpolator &interp_ref,
                     // if the subset is no longer active then skip
                     if (!ss_grid.active_ss[nidx]){
                         results_def.append(nres, nidx);
+                        results_ready[nidx].store(true, std::memory_order_release);
                         continue;
                     }
 
@@ -259,7 +266,8 @@ void multiwindow_rg(const Interpolator &interp_ref,
                         opt->copy_params_from_neigh(results_def.p,
                                                    results_def.cost,
                                                    results_def.valid_match,
-                                                   ss_grid.neigh[nidx],
+                                                   results_ready,
+                                                   ss_grid, nidx,
                                                    current.idx);
                     else
                         opt->copy_params_from_fft(nidx, pyramid.back().u, pyramid.back().v);
@@ -272,6 +280,7 @@ void multiwindow_rg(const Interpolator &interp_ref,
 
                     // append results
                     results_def.append(nres, nidx);
+                    results_ready[nidx].store(true, std::memory_order_release);
 
                     // add results to temp neighbour results
                     temp_neigh.emplace_back(nidx, nres.cost);

@@ -71,51 +71,73 @@ void OptimizerBase::copy_params_from_neigh(const std::vector<double> &results_p,
     std::copy_n(results_p.begin() + idx * num_params, num_params, p.begin());
 }
 
-void OptimizerBase::copy_params_from_neigh(
+bool OptimizerBase::copy_params_from_neigh(
     const std::vector<double> &results_p,
     const std::vector<double> &results_cost,
     const std::vector<uint8_t> &results_valid_match,
-    const std::vector<int> &neigh,
-    int fallback_idx) {
+    const std::vector<std::atomic<bool>> &results_ready,
+    const SubsetGrid &grid, int target_idx, int fallback_idx) {
     std::fill(p.begin(), p.end(), 0.0);
     double weight_sum = 0.0;
     int count = 0;
 
-    for (int nidx : neigh) {
+    for (int nidx : grid.neigh[target_idx]) {
         if (count == 4) break;
+        // Adjacent subsets outside the queue hand-off may still be in progress.
+        if (!results_ready[nidx].load(std::memory_order_acquire)) continue;
         if (!results_valid_match[nidx] || results_cost[nidx] <= 0.0) continue;
 
         const double weight = results_cost[nidx];
-        for (int i = 0; i < num_params; ++i)
-            p[i] += weight * results_p[nidx * num_params + i];
+        accumulate_neighbour(results_p, grid, nidx, target_idx, weight);
         weight_sum += weight;
         ++count;
     }
 
     if (weight_sum <= 0.0) {
-        copy_params_from_neigh(results_p, fallback_idx);
-        return;
+        // The caller supplies the parent, whose result is already published.
+        if (!results_valid_match[fallback_idx]) return false;
+        accumulate_neighbour(results_p, grid, fallback_idx, target_idx, 1.0);
+        return true;
     }
     for (double &value : p) value /= weight_sum;
+    return true;
 }
 
 int OptimizerBase::average_params_from_neigh(
     const std::vector<double> &results_p,
     const std::vector<uint8_t> &successful,
-    const std::vector<int> &neigh) {
+    const SubsetGrid &grid, int target_idx) {
     std::fill(p.begin(), p.end(), 0.0);
     int count = 0;
 
-    for (int nidx : neigh) {
+    for (int nidx : grid.neigh[target_idx]) {
         if (!successful[nidx]) continue;
-        for (int i = 0; i < num_params; ++i)
-            p[i] += results_p[nidx * num_params + i];
+        accumulate_neighbour(results_p, grid, nidx, target_idx, 1.0);
         ++count;
     }
 
     if (count > 0)
         for (double &value : p) value /= count;
     return count;
+}
+
+void OptimizerBase::accumulate_neighbour(const std::vector<double> &results_p,
+                                         const SubsetGrid &grid, int neighbour_idx,
+                                         int target_idx, double weight) {
+    const double *warp = results_p.data() + neighbour_idx * num_params;
+    double u = warp[0], v = warp[1];
+    if (get_displacement == &Affine::get_displacement) {
+        // Affine gradients describe motion relative to the neighbour's centre.
+        const double dx = grid.coords[2 * target_idx] - grid.coords[2 * neighbour_idx];
+        const double dy = grid.coords[2 * target_idx + 1] - grid.coords[2 * neighbour_idx + 1];
+        u += warp[2] * dx + warp[3] * dy;
+        v += warp[4] * dx + warp[5] * dy;
+    }
+
+    p[0] += weight * u;
+    p[1] += weight * v;
+    for (int i = 2; i < num_params; ++i)
+        p[i] += weight * warp[i];
 }
 
 void OptimizerBase::reset_params() {

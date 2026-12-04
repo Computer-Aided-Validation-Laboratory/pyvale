@@ -1,6 +1,7 @@
 #ifndef OPTIMIZERBASE_HPP
 #define OPTIMIZERBASE_HPP
 
+#include <atomic>
 #include <cstdint>
 #include <vector>
 
@@ -40,14 +41,14 @@ public:
                               const std::vector<double> &shift_x,
                               const std::vector<double> &shift_y);
     void copy_params_from_neigh(const std::vector<double> &results_p, int idx);
-    void copy_params_from_neigh(const std::vector<double> &results_p,
+    bool copy_params_from_neigh(const std::vector<double> &results_p,
                                 const std::vector<double> &results_cost,
                                 const std::vector<uint8_t> &results_valid_match,
-                                const std::vector<int> &neigh,
-                                int fallback_idx);
+                                const std::vector<std::atomic<bool>> &results_ready,
+                                const SubsetGrid &grid, int target_idx, int fallback_idx);
     int average_params_from_neigh(const std::vector<double> &results_p,
                                   const std::vector<uint8_t> &successful,
-                                  const std::vector<int> &neigh);
+                                  const SubsetGrid &grid, int target_idx);
     void reset_params();
 
     const int num_params;
@@ -79,6 +80,10 @@ protected:
     JacobianFn get_dfdp = nullptr;
     DisplacementFn get_displacement = nullptr;
     ComposeInverseFn compose_inverse = nullptr;
+
+private:
+    void accumulate_neighbour(const std::vector<double> &results_p, const SubsetGrid &grid,
+                              int neighbour_idx, int target_idx, double weight);
 };
 
 #endif // OPTIMIZERBASE_HPP
