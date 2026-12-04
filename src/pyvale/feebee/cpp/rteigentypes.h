@@ -214,13 +214,13 @@ static inline double find_element_diagonal(const EiVector3d* nodes,
     EiVector3d low = nodes[0];
     EiVector3d high = nodes[0];
     for (int i = 1; i < element_node_count; ++i) {
-        int element_idx = i * NODE_COORDINATES - 1;
-        if (nodes[element_idx](0) < low(0)) low(0) = nodes[element_idx](0);
-        if (nodes[element_idx](1) < low(1)) low(1) = nodes[element_idx](1);
-        if (nodes[element_idx](2) < low(2)) low(2) = nodes[element_idx](2);
-        if (nodes[element_idx](0) > high(0)) high(0) = nodes[element_idx](0);
-        if (nodes[element_idx](1) > high(1)) high(1) = nodes[element_idx](1);
-        if (nodes[element_idx](2) > high(2)) high(2) = nodes[element_idx](2);
+        const EiVector3d& node = nodes[i];
+        if (node(0) < low(0)) low(0) = node(0);
+        if (node(1) < low(1)) low(1) = node(1);
+        if (node(2) < low(2)) low(2) = node(2);
+        if (node(0) > high(0)) high(0) = node(0);
+        if (node(1) > high(1)) high(1) = node(1);
+        if (node(2) > high(2)) high(2) = node(2);
     }
     const double d = (high - low).norm();
     return d > 0.0 ? d : 1.0;
