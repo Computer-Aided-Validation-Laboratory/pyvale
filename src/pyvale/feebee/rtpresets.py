@@ -36,7 +36,9 @@ class MaterialPresets:
     DIAMOND = FeebeeMaterial(colour=np.array([1.000,1.000,1.000]), refractive_index=1.348) # [1]
     GLASS_BOROSILICATE = FeebeeMaterial(colour=np.array([0.988,0.992,0.985]), refractive_index=1.520)  # [1]
     GLASS_SODA_LIME = FeebeeMaterial(colour=np.array([0.984,0.995,0.995]), refractive_index=1.520) # Accounts for about 90% of the glass made; [1]
-    GOLD = FeebeeMaterial(colour=np.array([1.059,0.773,0.307])) # [1]
+    # The original source red channel is 1.059. Clip it to Feebee's normalised RGB range, i.e 1.0.
+    # Otherwise, set_surface() treats the whole triplet as 8-bit RGB and divides all three channels by 255.
+    GOLD = FeebeeMaterial(colour=np.array([1.000, 0.773, 0.307])) # [1]
     HONEY_LIQUID = FeebeeMaterial(colour=np.array([0.831,0.571,0.037]), refractive_index=1.504) # [1]
     ICE = FeebeeMaterial(colour=np.array([0.973, 0.995, 1.000]), refractive_index=1.310) # [1]
     IRON = FeebeeMaterial(colour=np.array([0.530,0.513,0.494])) # [1]
