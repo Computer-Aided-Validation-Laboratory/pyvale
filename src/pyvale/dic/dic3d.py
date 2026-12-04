@@ -15,7 +15,7 @@ import pyvale.calib.calibcpp as calibcpp
 import pyvale.dic._dicchecks as dicchecks
 import pyvale.common.util as common_util
 from pyvale.calib.calibdataclass import Calib
-from pyvale.dic.dicenum import ECorrCrit, EShape, EInterp, EScanMethod, EIncrementalMethod, EOptimizer, ELayout, EResidualMode
+from pyvale.dic.dicenum import ECorrCrit, EShape, EInterp, EScanMethod, EIncrementalMethod, EOptimizer, ELayout, EResidualMode, EStereoMode
 import pyvale.commoncpp.commoncpp as commoncpp
 from pyvale.dic.dicresults import from_in_memory
 
@@ -79,7 +79,7 @@ def calculate_3d(reference: list[np.ndarray] | list[str] | list[Path],
                  subset_step: int = 10,
                  correlation_criteria: Literal["ZNSSD", "NSSD", "SSD"] | ECorrCrit = ECorrCrit.ZNSSD,
                  shape_function: Literal["AFFINE", "QUAD", "RIGID"] | EShape = EShape.AFFINE,
-                 optimizer: Literal["ICGN", "FALM"] | EOptimizer = EOptimizer.ICGN,
+                 optimizer: Literal["FALM", "ICGN"] | EOptimizer = EOptimizer.FALM,
                  interpolation_routine: Literal["BSPLINE", "HERMITE"] | EInterp = EInterp.BSPLINE,
                  max_iterations: int=40,
                  precision: float=0.001,
@@ -114,6 +114,7 @@ def calculate_3d(reference: list[np.ndarray] | list[str] | list[Path],
                  partial_subset_multiwindow: float=0.7,
                  image_filter_kernel: int=5,
                  image_filter_sigma: float=1.0,
+                 stereo_mode: Literal["SEPARATE", "JOINT"] | EStereoMode = EStereoMode.SEPARATE,
                  print_level: int=2):
 
     """
@@ -165,6 +166,8 @@ def calculate_3d(reference: list[np.ndarray] | list[str] | list[Path],
     epi_distance_threshold : int, optional
         Perpendicular tolerance around the epipolar line in pixels for the stereo FFT search. The FFT
         search height is ``2 * epi_distance_threshold + subset_size`` (default: 2).
+        The final undistorted epipolar error must also be within this limit
+        for triangulation.
     method : str, optional
         The core algorithmic method used to perform the DIC.
 
@@ -325,6 +328,14 @@ def calculate_3d(reference: list[np.ndarray] | list[str] | list[Path],
 
     # string to enum
     method_enum = EScanMethod(method)
+    stereo_mode_enum = EStereoMode(stereo_mode)
+    if stereo_mode_enum == EStereoMode.JOINT and method_enum not in (
+        EScanMethod.SINGLEWINDOW_RG,
+        EScanMethod.MULTIWINDOW_RG,
+    ):
+        raise ValueError(
+            'stereo_mode="JOINT" requires method="SINGLEWINDOW_RG" or "MULTIWINDOW_RG"'
+        )
     shape_function_enum = EShape(shape_function)
     correlation_criteria_enum = ECorrCrit(correlation_criteria)
     optimizer_enum = EOptimizer(optimizer)
@@ -376,6 +387,7 @@ def calculate_3d(reference: list[np.ndarray] | list[str] | list[Path],
     config.interp_routine = getattr(diccpp.InterpRoutine, interpolation_routine_enum.name)
     config.shape_func = getattr(diccpp.ShapeFunc, shape_function_enum.name)
     config.scan_method = getattr(diccpp.ScanMethod, method_enum.name)
+    config.stereo_mode = getattr(diccpp.StereoMode, stereo_mode_enum.name)
     config.incremental = incremental_update_enum != EIncrementalMethod.OFF
     config.incremental_update_cond = (
         getattr(diccpp.IncrementalCond, incremental_update_enum.name)

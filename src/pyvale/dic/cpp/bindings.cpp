@@ -139,6 +139,10 @@ PYBIND11_MODULE(diccpp, m) {
         .value("MULTIWINDOW", util::EScanMethod::MULTIWINDOW)
         .value("RASTER", util::EScanMethod::RASTER);
 
+    py::enum_<util::EStereoMode>(m, "StereoMode")
+        .value("SEPARATE", util::EStereoMode::SEPARATE)
+        .value("JOINT", util::EStereoMode::JOINT);
+
     py::enum_<util::EIncrementalCond>(m, "IncrementalCond")
         .value("IMAGE", util::EIncrementalCond::IMAGE)
         .value("ITER", util::EIncrementalCond::ITER)
@@ -170,6 +174,7 @@ PYBIND11_MODULE(diccpp, m) {
         .def_readwrite("shape_func", &util::Config::shape_func)
         .def_readwrite("interp_routine", &util::Config::interp_routine)
         .def_readwrite("scan_method", &util::Config::scan_method)
+        .def_readwrite("stereo_mode", &util::Config::stereo_mode)
         .def_readwrite("px_hori", &util::Config::px_hori)
         .def_readwrite("px_vert", &util::Config::px_vert)
         .def_readwrite("num_def_img", &util::Config::num_def_img)
