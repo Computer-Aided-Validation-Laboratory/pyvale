@@ -49,6 +49,10 @@ namespace util {
         RASTER
     };
 
+    enum class EStereoMode {
+        SEPARATE,
+        JOINT
+    };
 
     enum class EIncrementalCond {
         IMAGE,
@@ -111,6 +115,7 @@ namespace util {
         int image_filter_kernel = 0;
         double image_filter_sigma = 1.0;
         EResidualMode residual_mode = EResidualMode::NONE;
+        EStereoMode stereo_mode = EStereoMode::SEPARATE;
     };
 
 

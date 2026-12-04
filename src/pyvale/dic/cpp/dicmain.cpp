@@ -36,8 +36,10 @@
 #include "./dicmain.hpp"
 #include "./dicengine.hpp"
 #include "./dicmultiwindow_rg.hpp"
+#include "./dicmultiwindow_rg_stereo.hpp"
 #include "./dicmultiwindow_only.hpp"
 #include "./dicsinglewindow_rg.hpp"
+#include "./dicsinglewindow_rg_stereo.hpp"
 #include "./dicrasterscan.hpp"
 #include "./dicfilter.hpp"
 #include "./dicresidual.hpp"
@@ -275,6 +277,8 @@ void engine_impl(const py::array_t<bool>& img_roi_arr,
             interp_def_r = interp_factory(img_num_def_r);
         }
 
+        const bool joint_stereo = conf.stereo && conf.stereo_mode == util::EStereoMode::JOINT;
+
         switch (conf.scan_method) {
             case util::EScanMethod::RASTER: {
                 // ----------------------------------------------------------------------------------------
@@ -380,8 +384,8 @@ void engine_impl(const py::array_t<bool>& img_roi_arr,
 
                     for (int i = 0; i < ss_grid_l.num; i++) {
                         if (ss_grid_l.active_ss[i]) {
-                            ss_grid_l.coords[2*i]   += results_ref_l.u[i];
-                            ss_grid_l.coords[2*i+1] += results_ref_l.v[i];
+                            ss_grid_l.coords[2*i]   = ss_grid_l_0.coords[2*i] + results_ref_l.u[i];
+                            ss_grid_l.coords[2*i+1] = ss_grid_l_0.coords[2*i+1] + results_ref_l.v[i];
                         }
                     }
 
@@ -391,29 +395,45 @@ void engine_impl(const py::array_t<bool>& img_roi_arr,
                 results_def_l.reset();
                 results_def_r.reset();
 
-                singlewindow_rg(*interp_ref_l, 
-                                *interp_def_l,
-                                ss_grid_l, 
-                                conf, 
-                                img_num_ref_l, 
-                                img_num_def_l,
-                                results_ref_l, 
-                                results_def_l);
-
-                if (conf.stereo) {
-
+                if (joint_stereo) {
+                    singlewindow_rg_stereo(*interp_ref_l,
+                                          *interp_def_l,
+                                          *interp_def_r,
+                                          ss_grid_l,
+                                          conf,
+                                          img_num_ref_l,
+                                          img_num_def_l,
+                                          results_ref_l,
+                                          results_def_l,
+                                          results_def_r,
+                                          stereo_geom.F);
+                }
+                else {
                     singlewindow_rg(*interp_ref_l,
-                                    *interp_def_r,
+                                    *interp_def_l,
                                     ss_grid_l,
                                     conf,
                                     img_num_ref_l,
-                                    img_num_def_r,
+                                    img_num_def_l,
                                     results_ref_l,
-                                    results_def_r,
-                                    "stereo",
-                                    stereo_geom.F,
                                     results_def_l);
 
+                    if (conf.stereo) {
+                        singlewindow_rg(*interp_ref_l,
+                                        *interp_def_r,
+                                        ss_grid_l,
+                                        conf,
+                                        img_num_ref_l,
+                                        img_num_def_r,
+                                        results_ref_l,
+                                        results_def_r,
+                                        "stereo",
+                                        stereo_geom.F,
+                                        results_def_l);
+                    }
+                }
+
+                if (conf.stereo) {
                     stereo::pixel_to_world(ss_grid_l_0,
                                         calib,
                                         results_def_l,
@@ -477,46 +497,45 @@ void engine_impl(const py::array_t<bool>& img_roi_arr,
                 results_def_l.reset();
                 results_def_r.reset();
 
-                multiwindow_rg(*interp_ref_l, 
-                               *interp_def_l,
-                               multiwindow_l, 
-                               conf, 
-                               img_num_ref_l, 
-                               img_num_def_l,
-                               results_ref_l, 
-                               results_def_l);
-
-                // multiwindow_rg_stereo(*interp_ref_l, 
-                //                       *interp_def_l,
-                //                       *interp_def_r,
-                //                       multiwindow_l, 
-                //                       conf, 
-                //                       img_num_ref_l, 
-                //                       img_num_def_l,
-                //                       results_ref_l, 
-                //                       results_ref_r, 
-                //                       results_def_l,
-                //                       results_def_r,
-                //                       stereo_geom.F);
-
-
-                // ------------------------------------------------------------
-                // stereo
-                // ------------------------------------------------------------
-                if (conf.stereo) {
-
-                    singlewindow_rg(*interp_ref_l,
-                                    *interp_def_r,
-                                    multiwindow_l.back().grid,
+                if (joint_stereo) {
+                    multiwindow_rg_stereo(*interp_ref_l,
+                                          *interp_def_l,
+                                          *interp_def_r,
+                                          multiwindow_l,
+                                          conf,
+                                          img_num_ref_l,
+                                          img_num_def_l,
+                                          results_ref_l,
+                                          results_def_l,
+                                          results_def_r,
+                                          stereo_geom.F);
+                }
+                else {
+                    multiwindow_rg(*interp_ref_l,
+                                    *interp_def_l,
+                                    multiwindow_l,
                                     conf,
                                     img_num_ref_l,
-                                    img_num_def_r,
+                                    img_num_def_l,
                                     results_ref_l,
-                                    results_def_r,
-                                    "stereo",
-                                    stereo_geom.F,
                                     results_def_l);
 
+                    if (conf.stereo) {
+                        singlewindow_rg(*interp_ref_l,
+                                        *interp_def_r,
+                                        multiwindow_l.back().grid,
+                                        conf,
+                                        img_num_ref_l,
+                                        img_num_def_r,
+                                        results_ref_l,
+                                        results_def_r,
+                                        "stereo",
+                                        stereo_geom.F,
+                                        results_def_l);
+                    }
+                }
+
+                if (conf.stereo) {
                     stereo::pixel_to_world(ss_grid_l_0,
                                         calib,
                                         results_def_l,
