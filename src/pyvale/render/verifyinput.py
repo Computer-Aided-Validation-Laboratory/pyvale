@@ -198,9 +198,11 @@ def verify_scene_3d(
             )
 
         if mesh.displacements is not None:
-            expected = (mesh.displacements.shape[0], mesh.coords.shape[0], 3)
-
-            if mesh.displacements.shape != expected:
+            if (
+                mesh.displacements.ndim != 3
+                or mesh.coords.ndim != 2
+                or mesh.displacements.shape[1:] != (mesh.coords.shape[0], 3)
+            ):
                 issues.append(
                     ValidationIssue(
                         path + ".displacements",
@@ -219,6 +221,9 @@ def verify_scene_3d(
 
     for camera_index, camera in enumerate(cameras):
         path = f"cameras[{camera_index}]"
+        if not isinstance(camera, Camera):
+            issues.append(ValidationIssue(path, "TYPE", "Expected render.Camera."))
+            continue
 
         if camera.pixels_num.shape != (2,) or np.any(camera.pixels_num <= 0):
             issues.append(

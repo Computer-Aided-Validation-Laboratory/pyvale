@@ -87,6 +87,13 @@ message(STATUS "TIFF_FOUND = ${TIFF_FOUND}")
 message(STATUS "TIFF_INCLUDE_DIR = ${TIFF_INCLUDE_DIR}")
 message(STATUS "TIFF_LIBRARIES = ${TIFF_LIBRARIES}")
 
+# nanobind for the ray tracer module
+execute_process(
+  COMMAND "${Python_EXECUTABLE}" -m nanobind --cmake_dir
+  OUTPUT_STRIP_TRAILING_WHITESPACE OUTPUT_VARIABLE nanobind_ROOT)
+list(APPEND CMAKE_PREFIX_PATH "${nanobind_ROOT}")
+find_package(nanobind CONFIG REQUIRED)
+
 # ----------------------------
 # Eigen3
 # ----------------------------
@@ -195,6 +202,23 @@ apply_compile_flags(strain_cpp)
 install(TARGETS strain_cpp LIBRARY DESTINATION pyvale/strain)
 
 # ----------------------------
+# FEEBEE (RAYTRACER) module
+# ----------------------------
+file(GLOB RAYTRACER_SRC_FILES src/pyvale/feebee/cpp/*.cpp)
+file(GLOB SOBOL_SRC_FILES src/pyvale/feebee/cpp/sobol/*.cpp)
+
+nanobind_add_module(rtmaincpp MODULE ${RAYTRACER_SRC_FILES} ${SOBOL_SRC_FILES} src/pyvale/commoncpp/util.cpp)
+target_include_directories(rtmaincpp PRIVATE src/pyvale/commoncpp src/pyvale/feebee)
+if(DEFINED ENV{VALGRIND_INCLUDE_DIR})
+    target_include_directories(rtmaincpp SYSTEM PRIVATE "$ENV{VALGRIND_INCLUDE_DIR}")
+    if(WIN32 OR APPLE)
+        target_compile_definitions(rtmaincpp PRIVATE NVALGRIND)
+    endif()
+endif()
+target_link_libraries(rtmaincpp PRIVATE OpenMP::OpenMP_CXX Eigen3::Eigen)
+apply_compile_flags(rtmaincpp)
+install(TARGETS rtmaincpp LIBRARY DESTINATION pyvale/feebee)
+
 # Validation Cython module
 # ----------------------------
 # The source uses Cython's pure-Python syntax, so the .py file remains an
