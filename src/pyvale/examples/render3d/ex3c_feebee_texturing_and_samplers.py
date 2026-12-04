@@ -27,13 +27,14 @@ from pyvale.render import (
     EFeebeeMaterialType,
     EFeebeeShading,
     EFeebeeTextureSampler,
+    Feebee,
     FeebeeConfig,
+    Scene3D,
     image_grayscale,
     image_load,
 )
 from pyvale.feebee.rtblender import BlenderUnwrapper
 from pyvale.feebee.rtcamera import Camera
-from pyvale.feebee.rtmain import render_scene
 from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
@@ -45,9 +46,7 @@ from pyvale.feebee.rtoutputformat import (
     ChannelCount,
     ImageFormat,
     OutputFormat,
-    RenderType,
 )
-from pyvale.feebee.rtscene import Scene
 
 # %%
 # Output directory and texture loading
@@ -67,7 +66,6 @@ speckle_img = image_grayscale(image_load(dataset.dic_pattern_5mpx_path()))
 # We place a 3D plate with a hole (``TRI3``) alongside a rotated ``HEX20`` cube
 # (skinned to ``QUAD8``).
 
-scene = Scene()
 image_width = 640
 image_height = 360
 
@@ -78,7 +76,6 @@ camera = Camera(
     point_camera_target=np.array([0.0, 0.0, -1.0]),
     angle_vertical_view=20.0,
 )
-scene.add_camera(camera)
 
 plate_mesh = simdata_to_rtmesh(
     dataset.render_mechanical_3d_path(),
@@ -127,7 +124,6 @@ if SHOW_SCENE_VISUALISER:
     from pyvale.feebee.rtmeshvisuals import SceneVisualiser
 
     SceneVisualiser([plate_mesh, cube_mesh], camera)
-scene.add_rtmesh([plate_mesh, cube_mesh])
 
 # %%
 # Rendering with high-order texture interpolation
@@ -148,11 +144,8 @@ config = FeebeeConfig(
     texture_sampler=EFeebeeTextureSampler.BSPLINE,
     shading=EFeebeeShading.BLENDED,
 )
-render_scene(
-    image_height=image_height,
-    image_width=image_width,
-    scene=scene,
-    config=config,
-    render_type=RenderType.STATIC,
-    image_format=image_format,
+scene = Scene3D(meshes=[plate_mesh, cube_mesh], cameras=[camera])
+renderer = Feebee(
+    config, image_format=image_format, frame_index=0,
 )
+renderer.render(scene)

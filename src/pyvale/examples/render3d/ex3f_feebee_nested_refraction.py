@@ -33,13 +33,14 @@ from pyvale.render import (
     EFeebeeMaterialType,
     EFeebeeShading,
     EFeebeeTextureSampler,
+    Feebee,
     FeebeeConfig,
+    Scene3D,
     image_grayscale,
     image_load,
 )
 from pyvale.feebee.rtblender import BlenderUnwrapper
 from pyvale.feebee.rtcamera import Camera
-from pyvale.feebee.rtmain import render_scene
 from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
@@ -51,10 +52,8 @@ from pyvale.feebee.rtoutputformat import (
     ChannelCount,
     ImageFormat,
     OutputFormat,
-    RenderType,
 )
 from pyvale.feebee.rtpresets import MaterialPresets
-from pyvale.feebee.rtscene import Scene
 
 # %%
 # Scene and camera setup
@@ -63,8 +62,6 @@ from pyvale.feebee.rtscene import Scene
 out_dir = Path.cwd() / "pyvale-output" / "render3d" / "ex3f_feebee_nested_refraction"
 out_dir.mkdir(parents=True, exist_ok=True)
 SHOW_SCENE_VISUALISER = False  # Set to True to preview the 3D scene interactively
-
-scene = Scene()
 
 image_width = 640
 image_height = 480
@@ -75,7 +72,6 @@ camera = Camera(
     point_camera_target=np.array([0.0, 0.0, -1.0]),
     angle_vertical_view=22.0,
 )
-scene.add_camera(camera)
 
 # %%
 # Creating nested refractive volumes
@@ -147,12 +143,11 @@ if SHOW_SCENE_VISUALISER:
     from pyvale.feebee.rtmeshvisuals import SceneVisualiser
 
     SceneVisualiser([outer_glass, inner_water, plate_mesh], camera)
-scene.add_rtmesh([outer_glass, inner_water, plate_mesh])
 
 # %%
 # Rendering the nested refractive scene
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-# ``render_scene`` automatically increases ``max_depth`` and
+# ``Feebee.render`` automatically increases ``max_depth`` and
 # ``min_refractive_depth`` based on the number of nested refractive priorities
 # present in the scene.
 
@@ -170,11 +165,8 @@ config = FeebeeConfig(
     texture_sampler=EFeebeeTextureSampler.BSPLINE,
     shading=EFeebeeShading.BLENDED,
 )
-render_scene(
-    image_height=image_height,
-    image_width=image_width,
-    scene=scene,
-    config=config,
-    render_type=RenderType.STATIC,
-    image_format=image_format,
+scene = Scene3D(meshes=[outer_glass, inner_water, plate_mesh], cameras=[camera])
+renderer = Feebee(
+    config, image_format=image_format, frame_index=0,
 )
+renderer.render(scene)

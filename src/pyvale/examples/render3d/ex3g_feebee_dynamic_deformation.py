@@ -9,17 +9,17 @@ Dynamic multi-frame rendering (FEA deformation and synthetic motion)
 --------------------------------------------------------------------
 
 This example demonstrates two ways to render multi-frame image sequences with
-``RenderType.DYNAMIC``:
+``Feebee.render``:
 
 1. **FEA nodal displacements**: ``simdata_to_rtmesh`` preserves every timestep
-   present in the Exodus file, allowing ``render_scene`` to render deformed
+   present in the Exodus file, allowing ``Feebee.render`` to render deformed
    frames directly with UV-mapped speckle textures attached to the deforming
    surface.
 2. **Synthetic rigid-body motion**: ``create_rigid_linear_translation`` and
    ``RTMesh.add_temporal_displacement`` add a controlled linear translation to
    any mesh across a chosen number of frames.
 
-Use ``frames_to_render`` to clip the sequence to the first *N* timesteps.
+Use ``frame_count`` to clip the sequence to the first *N* timesteps.
 """
 
 from pathlib import Path
@@ -32,13 +32,14 @@ from pyvale.render import (
     EFeebeeMaterialType,
     EFeebeeShading,
     EFeebeeTextureSampler,
+    Feebee,
     FeebeeConfig,
+    Scene3D,
     image_grayscale,
     image_load,
 )
 from pyvale.feebee.rtblender import BlenderUnwrapper
 from pyvale.feebee.rtcamera import Camera
-from pyvale.feebee.rtmain import render_scene
 from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
@@ -52,9 +53,7 @@ from pyvale.feebee.rtoutputformat import (
     ChannelCount,
     ImageFormat,
     OutputFormat,
-    RenderType,
 )
-from pyvale.feebee.rtscene import Scene
 
 # %%
 # Output directory, scene, and camera setup
@@ -64,7 +63,6 @@ out_dir = Path.cwd() / "pyvale-output" / "render3d" / "ex3g_feebee_dynamic_defor
 out_dir.mkdir(parents=True, exist_ok=True)
 SHOW_SCENE_VISUALISER = False  # Set to True to preview the 3D scene interactively
 
-scene = Scene()
 image_width = 512
 image_height = 384
 
@@ -75,7 +73,6 @@ camera = Camera(
     point_camera_target=np.array([0.0, 0.0, -1.0]),
     angle_vertical_view=22.0,
 )
-scene.add_camera(camera)
 
 # %%
 # 1. Deforming FEA plate with a hole (multi-timestep Exodus SimData)
@@ -133,7 +130,6 @@ if SHOW_SCENE_VISUALISER:
     from pyvale.feebee.rtmeshvisuals import SceneVisualiser
 
     SceneVisualiser([plate_mesh, moving_cube], camera)
-scene.add_rtmesh([plate_mesh, moving_cube])
 
 image_format = ImageFormat(
     output_format=OutputFormat.IMG_TIFF_8BIT,
@@ -148,12 +144,8 @@ config = FeebeeConfig(
     texture_sampler=EFeebeeTextureSampler.BSPLINE,
     shading=EFeebeeShading.BLENDED,
 )
-render_scene(
-    image_height=image_height,
-    image_width=image_width,
-    scene=scene,
-    config=config,
-    render_type=RenderType.DYNAMIC,
-    frames_to_render=n_frames,
-    image_format=image_format,
+scene = Scene3D(meshes=[plate_mesh, moving_cube], cameras=[camera])
+renderer = Feebee(
+    config, image_format=image_format, frame_count=n_frames,
 )
+renderer.render(scene)

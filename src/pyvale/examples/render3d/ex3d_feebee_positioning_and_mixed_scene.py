@@ -24,13 +24,14 @@ from pyvale.render import (
     EFeebeeMaterialType,
     EFeebeeShading,
     EFeebeeTextureSampler,
+    Feebee,
     FeebeeConfig,
+    Scene3D,
     image_grayscale,
     image_load,
 )
 from pyvale.feebee.rtblender import BlenderUnwrapper
 from pyvale.feebee.rtcamera import Camera
-from pyvale.feebee.rtmain import render_scene
 from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
@@ -43,9 +44,7 @@ from pyvale.feebee.rtoutputformat import (
     ChannelCount,
     ImageFormat,
     OutputFormat,
-    RenderType,
 )
-from pyvale.feebee.rtscene import Scene
 
 # %%
 # Scene, background, and camera setup
@@ -57,8 +56,6 @@ out_dir = (
 out_dir.mkdir(parents=True, exist_ok=True)
 SHOW_SCENE_VISUALISER = False  # Set to True to preview the 3D scene interactively
 
-scene = Scene()
-
 image_width = 640
 image_height = 360
 camera = Camera(
@@ -68,7 +65,6 @@ camera = Camera(
     point_camera_target=np.array([0.0, 0.0, -1.0]),
     angle_vertical_view=20.0,
 )
-scene.add_camera(camera)
 
 # %%
 # Positioning objects with ``Anchor``, ``snap_to``, ``rotate``, and ``translate``
@@ -157,7 +153,6 @@ if SHOW_SCENE_VISUALISER:
     from pyvale.feebee.rtmeshvisuals import SceneVisualiser
 
     SceneVisualiser([floor_mesh, block_mesh, small_cube, plate_mesh], camera)
-scene.add_rtmesh([floor_mesh, block_mesh, small_cube, plate_mesh])
 
 # %%
 # Rendering the assembled scene
@@ -177,11 +172,11 @@ config = FeebeeConfig(
     shading=EFeebeeShading.BLENDED,
     background_colour=np.array([0.85, 0.88, 0.92]),
 )
-render_scene(
-    image_height=image_height,
-    image_width=image_width,
-    scene=scene,
-    config=config,
-    render_type=RenderType.STATIC,
-    image_format=image_format,
+scene = Scene3D(
+    meshes=[floor_mesh, block_mesh, small_cube, plate_mesh],
+    cameras=[camera],
 )
+renderer = Feebee(
+    config, image_format=image_format, frame_index=0,
+)
+renderer.render(scene)

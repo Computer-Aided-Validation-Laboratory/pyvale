@@ -26,9 +26,14 @@ from scipy.spatial.transform import Rotation
 
 import pyvale.data as dataset
 from pyvale.data import EElemTest
-from pyvale.render import EFeebeeMaterialType, EFeebeeShading, FeebeeConfig
+from pyvale.render import (
+    EFeebeeMaterialType,
+    EFeebeeShading,
+    Feebee,
+    FeebeeConfig,
+    Scene3D,
+)
 from pyvale.feebee.rtcamera import Camera
-from pyvale.feebee.rtmain import render_scene
 from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
@@ -41,9 +46,7 @@ from pyvale.feebee.rtoutputformat import (
     ChannelCount,
     ImageFormat,
     OutputFormat,
-    RenderType,
 )
-from pyvale.feebee.rtscene import Scene
 
 # %%
 # Output directory and camera setup
@@ -53,7 +56,6 @@ out_dir = Path.cwd() / "pyvale-output" / "render3d" / "ex3b_feebee_element_types
 out_dir.mkdir(parents=True, exist_ok=True)
 SHOW_SCENE_VISUALISER = False  # Set to True to preview the 3D scene interactively
 
-scene = Scene()
 image_width = 640
 image_height = 360
 
@@ -64,7 +66,6 @@ camera = Camera(
     point_camera_target=np.array([0.0, 0.0, -1.0]),
     angle_vertical_view=24.0,
 )
-scene.add_camera(camera)
 
 # %%
 # Loading Exodus SimData meshes across element types
@@ -136,7 +137,6 @@ if SHOW_SCENE_VISUALISER:
     from pyvale.feebee.rtmeshvisuals import SceneVisualiser
 
     SceneVisualiser(meshes, camera)
-scene.add_rtmesh(meshes)
 
 # %%
 # Rendering all element types together
@@ -154,11 +154,8 @@ config = FeebeeConfig(
     output_dir=out_dir,
     shading=EFeebeeShading.BLENDED,
 )
-render_scene(
-    image_height=image_height,
-    image_width=image_width,
-    scene=scene,
-    config=config,
-    render_type=RenderType.STATIC,
-    image_format=image_format,
+scene = Scene3D(meshes=meshes, cameras=[camera])
+renderer = Feebee(
+    config, image_format=image_format, frame_index=0,
 )
+renderer.render(scene)

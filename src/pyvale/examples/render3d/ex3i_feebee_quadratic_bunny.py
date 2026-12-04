@@ -33,13 +33,14 @@ from pyvale.render import (
     EFeebeeMaterialType,
     EFeebeeShading,
     EFeebeeTextureSampler,
+    Feebee,
     FeebeeConfig,
+    Scene3D,
     image_grayscale,
     image_load,
 )
 from pyvale.feebee.rtblender import BlenderUnwrapper
 from pyvale.feebee.rtcamera import Camera
-from pyvale.feebee.rtmain import render_scene
 from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
@@ -51,10 +52,8 @@ from pyvale.feebee.rtoutputformat import (
     ChannelCount,
     ImageFormat,
     OutputFormat,
-    RenderType,
 )
 from pyvale.feebee.rtpresets import MaterialPresets
-from pyvale.feebee.rtscene import Scene
 
 # %%
 # Gmsh mesh from pyvale.data, output directories and surface extraction
@@ -163,13 +162,10 @@ speckle_camera = Camera(
     point_camera_target=np.array([0.0, 0.0, -1.0]),
     angle_vertical_view=30.0,
 )
-speckle_scene = Scene()
-speckle_scene.add_camera(speckle_camera)
 if SHOW_SCENE_VISUALISER:
     from pyvale.feebee.rtmeshvisuals import SceneVisualiser
 
     SceneVisualiser([speckle_bunny], speckle_camera)
-speckle_scene.add_rtmesh(speckle_bunny)
 
 mono_bmp = ImageFormat(
     output_format=OutputFormat.IMG_BMP_8BIT,
@@ -185,14 +181,11 @@ speckle_config = FeebeeConfig(
     shading=EFeebeeShading.BLENDED,
     background_colour=np.array([0.70, 0.72, 0.75]),
 )
-render_scene(
-    image_height=image_height,
-    image_width=image_width,
-    scene=speckle_scene,
-    config=speckle_config,
-    render_type=RenderType.STATIC,
-    image_format=mono_bmp,
+speckle_scene = Scene3D(meshes=[speckle_bunny], cameras=[speckle_camera])
+speckle_renderer = Feebee(
+    speckle_config, image_format=mono_bmp, frame_index=0,
 )
+speckle_renderer.render(speckle_scene)
 
 # %%
 # Part 2: six bunnies flying in space
@@ -203,7 +196,6 @@ render_scene(
 # specular copper and tungsten, a refractive honey solid, and unlit cyan and
 # pink bunnies with solid colours.
 
-flight_scene = Scene()
 
 camera_z = 0.2
 vertical_fov = 36.0
@@ -214,7 +206,6 @@ flight_camera = Camera(
     point_camera_target=np.array([0.0, 0.0, -1.8]),
     angle_vertical_view=vertical_fov,
 )
-flight_scene.add_camera(flight_camera)
 
 bunnies = [
     # position, height, yaw (deg), roll (deg), material
@@ -302,7 +293,6 @@ if SHOW_SCENE_VISUALISER:
     from pyvale.feebee.rtmeshvisuals import SceneVisualiser
 
     SceneVisualiser(flight_meshes, flight_camera)
-flight_scene.add_rtmesh(flight_meshes)
 
 rgb_bmp = ImageFormat(
     output_format=OutputFormat.IMG_BMP_24BIT,
@@ -318,11 +308,8 @@ flight_config = FeebeeConfig(
     shading=EFeebeeShading.BLENDED,
     background_colour=np.array([0.48, 0.52, 0.60]),
 )
-render_scene(
-    image_height=image_height,
-    image_width=image_width,
-    scene=flight_scene,
-    config=flight_config,
-    render_type=RenderType.STATIC,
-    image_format=rgb_bmp,
+flight_scene = Scene3D(meshes=flight_meshes, cameras=[flight_camera])
+flight_renderer = Feebee(
+    flight_config, image_format=rgb_bmp, frame_index=0,
 )
+flight_renderer.render(flight_scene)

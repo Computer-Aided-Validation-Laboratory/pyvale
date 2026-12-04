@@ -9,7 +9,7 @@ Basic ray tracing scene and camera setup
 ----------------------------------------
 
 This example introduces the core ``pyvale.feebee`` workflow: creating a
-``Scene``, configuring a pinhole ``Camera``, loading a 3D finite-element mesh
+``Scene3D``, configuring a pinhole ``Camera``, loading a 3D finite-element mesh
 from an Exodus simulation dataset with ``simdata_to_rtmesh``, assigning a
 surface appearance, and rendering a static image.
 
@@ -20,9 +20,14 @@ from pathlib import Path
 import numpy as np
 
 import pyvale.data as dataset
-from pyvale.render import EFeebeeMaterialType, EFeebeeShading, FeebeeConfig
+from pyvale.render import (
+    EFeebeeMaterialType,
+    EFeebeeShading,
+    Feebee,
+    FeebeeConfig,
+    Scene3D,
+)
 from pyvale.feebee.rtcamera import Camera
-from pyvale.feebee.rtmain import render_scene
 from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
@@ -34,9 +39,7 @@ from pyvale.feebee.rtoutputformat import (
     ChannelCount,
     ImageFormat,
     OutputFormat,
-    RenderType,
 )
-from pyvale.feebee.rtscene import Scene
 
 # %%
 # Output directory
@@ -50,12 +53,10 @@ SHOW_SCENE_VISUALISER = False  # Set to True to preview the 3D scene interactive
 # %%
 # Creating the scene and camera
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-# A ``Scene`` holds all cameras and ``RTMesh`` objects. Here we create a
+# A ``Scene3D`` holds all cameras and ``RTMesh`` objects. Here we create a
 # standard pinhole ``Camera`` positioned along ``+Z`` looking toward ``-Z``.
 # Calling ``print_view_dims()`` prints the viewport size in world units, which
 # is helpful when sizing and placing meshes in the scene.
-
-scene = Scene()
 
 image_width = 640
 aspect_ratio = 16.0 / 9.0
@@ -73,7 +74,6 @@ camera = Camera(
     angle_vertical_view=vertical_fov_deg,
 )
 camera.print_view_dims()
-scene.add_camera(camera)
 
 # %%
 # Loading and positioning a mesh
@@ -107,7 +107,6 @@ if SHOW_SCENE_VISUALISER:
     from pyvale.feebee.rtmeshvisuals import SceneVisualiser
 
     SceneVisualiser([plate_mesh], camera)
-scene.add_rtmesh(plate_mesh)
 
 image_format = ImageFormat(
     output_format=OutputFormat.IMG_BMP_24BIT,
@@ -121,11 +120,11 @@ config = FeebeeConfig(
     output_dir=out_dir,
     shading=EFeebeeShading.FLAT,
 )
-render_scene(
-    image_height=image_height,
-    image_width=image_width,
-    scene=scene,
-    config=config,
-    render_type=RenderType.STATIC,
-    image_format=image_format,
+scene = Scene3D(meshes=[plate_mesh], cameras=[camera])
+renderer = Feebee(
+    config, image_format=image_format, frame_index=0,
 )
+result = renderer.render(scene)
+
+assert result.images is not None
+print(f"{result.images.shape=}")

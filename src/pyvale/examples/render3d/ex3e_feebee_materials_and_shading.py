@@ -33,11 +33,12 @@ from pyvale.data import EElemTest
 from pyvale.render import (
     EFeebeeMaterialType,
     EFeebeeShading,
+    Feebee,
     FeebeeConfig,
+    Scene3D,
     FeebeeMaterial,
 )
 from pyvale.feebee.rtcamera import Camera
-from pyvale.feebee.rtmain import render_scene
 from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
@@ -51,10 +52,8 @@ from pyvale.feebee.rtoutputformat import (
     ChannelCount,
     ImageFormat,
     OutputFormat,
-    RenderType,
 )
 from pyvale.feebee.rtpresets import MaterialPresets
-from pyvale.feebee.rtscene import Scene
 
 # %%
 # Output directory, scene, and camera setup
@@ -63,8 +62,6 @@ from pyvale.feebee.rtscene import Scene
 out_dir = Path.cwd() / "pyvale-output" / "render3d" / "ex3e_feebee_materials_and_shading"
 out_dir.mkdir(parents=True, exist_ok=True)
 SHOW_SCENE_VISUALISER = False  # Set to True to preview the 3D scene interactively
-
-scene = Scene()
 
 image_width = 640
 image_height = 360
@@ -75,7 +72,6 @@ camera = Camera(
     point_camera_target=np.array([0.0, 0.0, -1.0]),
     angle_vertical_view=22.0,
 )
-scene.add_camera(camera)
 
 # %%
 # Building meshes for each material type
@@ -186,7 +182,6 @@ if SHOW_SCENE_VISUALISER:
         [floor_mesh, copper_sphere, glass_sphere, shell_cube, backdrop_cube],
         camera,
     )
-scene.add_rtmesh([floor_mesh, copper_sphere, glass_sphere, shell_cube, backdrop_cube])
 
 # %%
 # Rendering with smooth blended shading
@@ -208,11 +203,11 @@ config = FeebeeConfig(
     scene_refractive_index=1.0003,
     shading=EFeebeeShading.BLENDED,
 )
-render_scene(
-    image_height=image_height,
-    image_width=image_width,
-    scene=scene,
-    config=config,
-    render_type=RenderType.STATIC,
-    image_format=image_format,
+scene = Scene3D(
+    meshes=[floor_mesh, copper_sphere, glass_sphere, shell_cube, backdrop_cube],
+    cameras=[camera],
 )
+renderer = Feebee(
+    config, image_format=image_format, frame_index=0,
+)
+renderer.render(scene)

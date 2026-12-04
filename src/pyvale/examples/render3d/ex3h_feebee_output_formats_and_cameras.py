@@ -12,8 +12,8 @@ This example demonstrates three advanced camera and export capabilities of
 ``pyvale.feebee``:
 
 1. **Multi-camera (stereo) rendering**: adding more than one ``Camera`` to a
-   single ``Scene`` renders synchronized views (``cam0``, ``cam1``, ...) in one
-   call to ``render_scene``.
+   single ``Scene3D`` renders synchronized views (``cam0``, ``cam1``, ...) in one
+   call to ``Feebee.render``.
 2. **Thin-lens depth of field**: specifying ``focal_length`` (focus distance in
    world units) and ``angle_cone`` (aperture cone angle in degrees) on a
    ``Camera`` enables realistic defocus blur away from the focal plane.
@@ -33,13 +33,14 @@ from pyvale.render import (
     EFeebeeMaterialType,
     EFeebeeShading,
     EFeebeeTextureSampler,
+    Feebee,
     FeebeeConfig,
+    Scene3D,
     image_grayscale,
     image_load,
 )
 from pyvale.feebee.rtblender import BlenderUnwrapper
 from pyvale.feebee.rtcamera import Camera
-from pyvale.feebee.rtmain import render_scene
 from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
@@ -51,9 +52,7 @@ from pyvale.feebee.rtoutputformat import (
     ChannelCount,
     ImageFormat,
     OutputFormat,
-    RenderType,
 )
-from pyvale.feebee.rtscene import Scene
 
 # %%
 # Output directories
@@ -75,9 +74,8 @@ vertical_fov_deg = 22.0
 # Part 1: Stereo camera pair + 8-bit TIFF (8-bit effective) export
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 # Adding two cameras angled symmetrically toward the specimen produces
-# synchronized stereo pairs in a single ``render_scene`` call.
+# synchronized stereo pairs in a single ``Feebee.render`` call.
 
-stereo_scene = Scene()
 
 cam_left = Camera(
     image_width=image_width,
@@ -93,8 +91,6 @@ cam_right = Camera(
     point_camera_target=camera_target,
     angle_vertical_view=vertical_fov_deg,
 )
-stereo_scene.add_camera(cam_left)
-stereo_scene.add_camera(cam_right)
 
 speckle_img = image_grayscale(image_load(dataset.dic_pattern_5mpx_path()))
 plate_mesh = simdata_to_rtmesh(
@@ -116,7 +112,6 @@ if SHOW_SCENE_VISUALISER:
     from pyvale.feebee.rtmeshvisuals import SceneVisualiser
 
     SceneVisualiser([plate_mesh], cam_left)
-stereo_scene.add_rtmesh(plate_mesh)
 
 tiff_8bit_mono = ImageFormat(
     output_format=OutputFormat.IMG_TIFF_8BIT,
@@ -131,14 +126,11 @@ stereo_config = FeebeeConfig(
     texture_sampler=EFeebeeTextureSampler.BSPLINE,
     shading=EFeebeeShading.BLENDED,
 )
-render_scene(
-    image_height=image_height,
-    image_width=image_width,
-    scene=stereo_scene,
-    config=stereo_config,
-    render_type=RenderType.STATIC,
-    image_format=tiff_8bit_mono,
+stereo_scene = Scene3D(meshes=[plate_mesh], cameras=[cam_left, cam_right])
+stereo_renderer = Feebee(
+    stereo_config, image_format=tiff_8bit_mono, frame_index=0,
 )
+stereo_renderer.render(stereo_scene)
 
 # %%
 # Part 2: Thin-lens camera with depth-of-field blur
@@ -148,7 +140,6 @@ render_scene(
 # units, ``angle_cone = 2.0`` degrees). The background cube at ``z = -2.2``
 # appears visibly defocused.
 
-dof_scene = Scene()
 
 cam_center = np.array([0.0, 0.0, 0.-0.1])
 focus_distance = float(cam_center[2] - (-1.20))
@@ -164,7 +155,6 @@ thin_lens_cam = Camera(
 )
 print(f"Thin-lens focus distance: {thin_lens_cam.focal_length:.2f}")
 print(f"Defocus disc basis:\n{thin_lens_cam.matrix_defocus_disc}")
-dof_scene.add_camera(thin_lens_cam)
 
 hex8_path = dataset.element_case_output_path(EElemTest.HEX8)
 rot = Rotation.from_euler("xy", [20.0, 30.0], degrees=True)
@@ -201,7 +191,6 @@ if SHOW_SCENE_VISUALISER:
     from pyvale.feebee.rtmeshvisuals import SceneVisualiser
 
     SceneVisualiser([near_cube, far_cube], thin_lens_cam)
-dof_scene.add_rtmesh([near_cube, far_cube])
 
 bmp_rgb = ImageFormat(
     output_format=OutputFormat.IMG_BMP_24BIT,
@@ -215,11 +204,8 @@ dof_config = FeebeeConfig(
     output_dir=dof_dir,
     shading=EFeebeeShading.BLENDED,
 )
-render_scene(
-    image_height=image_height,
-    image_width=image_width,
-    scene=dof_scene,
-    config=dof_config,
-    render_type=RenderType.STATIC,
-    image_format=bmp_rgb,
+dof_scene = Scene3D(meshes=[near_cube, far_cube], cameras=[thin_lens_cam])
+dof_renderer = Feebee(
+    dof_config, image_format=bmp_rgb, frame_index=0,
 )
+dof_renderer.render(dof_scene)
