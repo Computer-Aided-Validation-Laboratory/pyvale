@@ -297,10 +297,10 @@ IntersectionOutput intersect_bvh_quad4(const Ray& ray,
 
     // Assign the final outputs and return
     // Create an array for barycentric coordinates so we can do things element-wise with those
+    // Convert the bilinear solver coordinates to the quadrilateral parent domain.
     Eigen::ArrayXXd quad_coordinates = Eigen::ArrayXXd::Zero(bvh_node_quad_count, NODE_COORDINATES);
-    quad_coordinates.col(0) = u_values;
-    quad_coordinates.col(1) = v_values;
-    // Leave last column at 0 - matches out output format and this is also what they do explicitly in the paper
+    quad_coordinates.col(0) = 2.0 * u_values - 1.0;
+    quad_coordinates.col(1) = 2.0 * v_values - 1.0;
     return IntersectionOutput{ quad_coordinates, geometric_normals, t_values };
     }
 

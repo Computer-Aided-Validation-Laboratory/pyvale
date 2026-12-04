@@ -24,26 +24,25 @@ namespace shapefuncs{
     /**
      * @brief Evaluates the shape functions for QUAD4 at a given point given its interpolation coordinates from the ray intersection.
      * 
-     * Returns the shape weights for the bilinear interpolation based on the passed u,v values.
-     * 
-     * @param[in] u (const double) First interpolation coordinate. Note that u is in the [0, 1] range, NOT [-1,1] which is customary for FEM.
-     * @param[in] v (const double) Second interolation coordinate; also in the [0,1] range.
+     * Returns the shape weights for the bilinear interpolation based on the passed xi,eta values.
+     * @param[in] xi First parent coordinate in [-1, 1].
+     * @param[in] eta Second parent coordinate in [-1, 1].
      * 
      * @return (std::array<double, ElementNodeCount::QUAD4) Array with the shape weight coefficients for all 4 nodes of QUAD4.
      */
-    inline std::array<double, ElementNodeCount::QUAD4> compute_shape_quad4(const double u, const double v){
+    inline std::array<double, ElementNodeCount::QUAD4> compute_shape_quad4(const double xi, const double eta){
         // Weights for bilinear interpolation
         std::array<double, ElementNodeCount::QUAD4> N;
         // If u, v in [0,1], which they should be
-        N[0] = (1.0 - u) * (1.0 - v);
-        N[1] = u * (1.0 - v);
-        N[2] = u * v;
-        N[3] = (1.0 - u) * v;
-        // If u, v in [-1,1]
-        //N[0] = 0.25 * (1.0 - u) * (1.0 - v);
-        //N[1] = 0.25 * (1.0 + u) * (1.0 - v);
-        //N[2] = 0.25 * (1.0 + u) * (1.0 + v);
-        //N[3] = 0.25 * (1.0 - u) * (1.0 + v);
+        // N[0] = (1.0 - xi) * (1.0 - eta);
+        // N[1] = xi * (1.0 - eta);
+        // N[2] = xi * eta;
+        // N[3] = (1.0 - xi) * eta;
+        // If xi, eta in [-1,1]
+        N[0] = 0.25 * (1.0 - xi) * (1.0 - eta);
+        N[1] = 0.25 * (1.0 + xi) * (1.0 - eta);
+        N[2] = 0.25 * (1.0 + xi) * (1.0 + eta);
+        N[3] = 0.25 * (1.0 - xi) * (1.0 + eta);
         return N;
     }
 
@@ -142,33 +141,32 @@ namespace shapefuncs{
      * @brief Evaluates the Jacobian matrix for QUAD4.
      * 
      * Calculates the derivatives of the shape functions based on the interpolation coordinates from the ray-element intersection,
-     * then multiplies the derivative by the corresponding nodal coordinates and sums those to find [dN/du, dN/dv].
+     * then multiplies the derivatives by the corresponding nodal coordinates and sums those to find [dN/dxi, dN/deta].
      * 
-     * @param[in] u (const double) First interpolation coordinate. Note that u is in the [0, 1] range, NOT [-1,1] which is customary for FEM.
-     * @param[in] v (const double) Second interolation coordinate; also in the [0,1] range.
+     * @param[in] xi First parent coordinate in [-1, 1].
+     * @param[in] eta Second parent coordinate in [-1, 1].
      * @param[in] node_coords(std::array<EiVector3d, ElementNodeCount::QUAD4>) Array of 3D Eigen vectors (x,y,z) corresponding to coordinates of each node comprising a single quad.
      * 
-     * @return (Eigen::Matrix<double, 3, 2>) Jacobian matrix storing derivatives of (x,y,z) coordinates corresponding to dN/du, dN/dv.
+     * @return (Eigen::Matrix<double, 3, 2>) Jacobian matrix storing derivatives of (x,y,z) coordinates corresponding to dN/dxi, dN/deta.
      */
-    static inline Eigen::Matrix<double, 3, 2> get_face_Jacobian_quad4(const double u, const double v, 
+    static inline Eigen::Matrix<double, 3, 2> get_face_Jacobian_quad4(const double xi, const double eta,
         const std::array<EiVector3d, ElementNodeCount::QUAD4>& node_coords) {
-        std::array<double, ElementNodeCount::QUAD4> dNdu;
-        // If u, v in [0,1], which they should be
-        dNdu[0] = (-1.0 + v);
-        dNdu[1] = (1.0 - v);
-        dNdu[2] = v * 0.25;
-        dNdu[3] = -v * 0.25;
+        std::array<double, ElementNodeCount::QUAD4> dNdxi;
+        dNdxi[0] = -0.25 * (1.0 - eta);
+        dNdxi[1] =  0.25 * (1.0 - eta);
+        dNdxi[2] =  0.25 * (1.0 + eta);
+        dNdxi[3] = -0.25 * (1.0 + eta);
 
-        std::array<double, ElementNodeCount::QUAD4> dNdv;
-        dNdv[0] = -1.0 + u;
-        dNdv[1] = -u;
-        dNdv[2] = u;
-        dNdv[3] = 1.0 - u;
+        std::array<double, ElementNodeCount::QUAD4> dNdeta;
+        dNdeta[0] = -0.25 * (1.0 - xi);
+        dNdeta[1] = -0.25 * (1.0 + xi);
+        dNdeta[2] =  0.25 * (1.0 + xi);
+        dNdeta[3] =  0.25 * (1.0 - xi);
 
         Eigen::Matrix<double, 3, 2> J = Eigen::Matrix<double, 3, 2>::Zero();
         for (int i = 0; i < ElementNodeCount::QUAD4; ++i) {
-            J.col(0) += node_coords[i] * dNdu[i];
-            J.col(1) += node_coords[i] * dNdv[i];
+            J.col(0) += node_coords[i].transpose() * dNdxi[i];
+            J.col(1) += node_coords[i].transpose() * dNdeta[i];
         }
         return J;
     }

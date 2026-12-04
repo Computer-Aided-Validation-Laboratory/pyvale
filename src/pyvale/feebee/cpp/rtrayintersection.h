@@ -70,11 +70,11 @@ void overwrite_intersection_quad4(HitRecord& intersection_record,
     const Texture& texture,
     Eigen::Index min_row_idx) 
 {
-    // Interpolation coordinates from the ray-quad intersection; u,v in [0,1]
-    const double u = intersection_record.elem_interp_coords(0);
-    const double v = intersection_record.elem_interp_coords(1); 
+    // Interpolation coordinates from the ray-quad intersection; xi,eta in [-1,1]
+    const double xi = intersection_record.elem_interp_coords(0);
+    const double eta = intersection_record.elem_interp_coords(1);
     // Weights for bilinear interpolation
-    const std::array<double, ElementNodeCount::QUAD4> shape_weights = shapefuncs::compute_shape_quad4(u, v);
+    const std::array<double, ElementNodeCount::QUAD4> shape_weights = shapefuncs::compute_shape_quad4(xi, eta);
     
     // Get node normals if the shading type calls for them
     std::array<double, ElementNodeCount::QUAD4 * NODE_COORDINATES> node_normals;
@@ -127,7 +127,7 @@ void overwrite_intersection_quad4(HitRecord& intersection_record,
         // Blended for anything that is not TRI3 = shading normal is from Jacobians
         std::array<EiVector3d, ElementNodeCount::QUAD4> node_coords;
         get_face_data_vector(min_row_idx, Node.node_coords, ElementNodeCount::QUAD4, &node_coords[0]);
-        Eigen::Matrix<double, 3, 2> jacobian = shapefuncs::get_face_Jacobian_quad4(u, v, node_coords);
+        Eigen::Matrix<double, 3, 2> jacobian = shapefuncs::get_face_Jacobian_quad4(xi, eta, node_coords);
         intersection_record.normal_shading = (jacobian.col(0).cross(jacobian.col(1))).transpose();
 
     } else if constexpr (Mode == ShadingType::FLAT) {
@@ -527,8 +527,8 @@ IntersectionOutput intersect_bvh_tri3(const Ray& ray,
  * @brief Intersects a ray with QUAD4 elements stored in a BVH node.
  *
  * Uses the bilinear patch intersection algorithm for general (possibly
- * non-planar) quads to compute (u,v) coordinates, geometric normals and
- * t values for each QUAD4 element.
+ * non-planar) quads to compute geometric normals and t values. Hit
+ * coordinates are returned in the parent domain [-1, 1] on each axis.
  *
  * @param[in] ray (const Ray&) Ray to intersect with the quads
  * @param[in] node_coords (const std::vector<double>&) Packed nodal coordinates
