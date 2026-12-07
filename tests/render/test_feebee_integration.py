@@ -36,9 +36,10 @@ RGB_BMP = ImageFormat(
 )
 
 
-def make_triangle_mesh(frame_offsets: tuple[float, ...]) -> RTMesh:
+def make_triangle_mesh(frame_offsets: tuple[float, ...], *, position_x: float = 0.0) -> RTMesh:
     """Create a front-facing unlit triangle with optional motion."""
     coordinates = np.array(((-0.3, -0.3, 0.0), (0.3, -0.3, 0.0), (0.0, 0.3, 0.0)))
+    coordinates[:, 0] += position_x
     mesh = RTMesh(
         node_coords=coordinates,
         connectivity=np.array(((0, 1, 2),)),
@@ -162,6 +163,27 @@ def test_feebee_renders_each_frame_and_camera(tmp_path: Path) -> None:
             if frame == 1:
                 with Image.open(static_dir / f"rtimage_0_cam{camera}.bmp") as image:
                     np.testing.assert_array_equal(np.asarray(image), pixels)
+
+
+def test_feebee_renders_meshes_in_unbalanced_tlas() -> None:
+    """An early leaf with a high mesh index keeps the correct BLAS."""
+    # The isolated rightmost mesh forms a leaf before the three left meshes
+    # have been split into their own leaves.
+    offsets = (0.0, 0.9, 1.8, 7.0)
+    scene = make_triangle_scene(offsets, (0.0,))
+    for offset in offsets[1:]:
+        scene.add_rtmesh(make_triangle_mesh((0.0,), position_x=offset))
+
+    images = render_scene(
+        IMAGE_HEIGHT, IMAGE_WIDTH, scene,
+        FeebeeConfig(background_colour=np.zeros(3)),
+        render_type=RenderType.STATIC, image_format=RGB_BMP, omp_thread_count=1,
+        return_images=True,
+    )
+
+    assert images is not None
+    for camera in range(len(offsets)):
+        np.testing.assert_array_equal(images[0, camera][CENTER_PIXEL], (1.0, 0.5, 0.0))
 
 
 def test_common_feebee_matches_native_images_and_files(tmp_path: Path) -> None:

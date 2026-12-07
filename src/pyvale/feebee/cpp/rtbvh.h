@@ -681,7 +681,7 @@ void copy_data_to_BLAS_node_color(BLAS &mesh_bvh,
     const int timestep);
 
 /**
- * @brief Copies BLAS objects into the TLAS in traversal order.
+ * @brief Copies BLAS objects into the TLAS in mesh permutation order.
  *
  * Reorders BLAS instances into the TLAS according to the BLAS index permutation determined by the TLAS builder.
  *
@@ -759,7 +759,7 @@ inline void set_BLAS_intersection_color(BLAS &mesh_bvh,
  *  - accumulates per-mesh centroids and AABBs.
  *
  * After processing all meshes, it builds a TLAS over their BLASes and stores
- * the BLASes in traversal order for ray tracing.
+ * the BLASes in the mesh permutation order used by the TLAS leaf ranges.
  *
  * @param[in] scene Scene descriptor containing the mesh descriptors and frame
  *            count. Each mesh supplies its element type, surface buffers,

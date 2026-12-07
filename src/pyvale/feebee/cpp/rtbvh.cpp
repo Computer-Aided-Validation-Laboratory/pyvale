@@ -628,19 +628,19 @@ void copy_data_to_TLAS(TLAS &tlas,
     std::vector<BLAS>& scene_BLASes,
     const std::vector<int>& scene_blas_indices){
     
-    // Copy BLASes so they're stored in the traversal order determined by the builder, so data for each node is more local
-    const size_t tlas_node_count = tlas.tlas_nodes.size();
-    std::vector<BLAS>& blases_ordered = tlas.blases; 
-
-    for(size_t i = 0; i < tlas_node_count; ++i){
-        TLAS_Node& Node = tlas.tlas_nodes[i];
-        // Iterate over all BLASes stored in TLAS nodes to copy them
-        const int node_max_index = Node.min_blas_idx + Node.blas_count;
-        for(int j = Node.min_blas_idx; j < node_max_index; ++j){
-            int blas_idx = scene_blas_indices[j];
-            blases_ordered.push_back(scene_BLASes[blas_idx]);
-            blases_ordered[j].blas_idx = j;
-        }
+    // Leaf ranges index the final mesh permutation. Node storage order can
+    // visit a right leaf before the leaves of its left sibling's subtree.
+    // This is a "Case of disappearing flying bunnies" bug fix.
+    // The bug was in how Feebee packed the meshes after building TLAS. 
+    // A TLAS leaf stores a start index and count that tell the ray tracer which BLASes to test when a ray enters that leaf’s bounding box.
+    //Example: Assume the final mesh order is [A, B, C, D]. The root splits into three meshes on the left and one on the right. 
+    // The right child is already a leaf for D, so it stores start index 3. The left child still needs to split. 
+    // Because the builder creates both children before splitting either one further, the leaf for D appears in the node array before the leaves for A, B, and C.
+    // The old packing loop walked that node array and appended meshes as it found leaves. It appended D first, producing [D, A, B, C]. 
+    // When a ray entered D’s bounding box, the leaf still asked for index 3, so Feebee tested C instead.
+    for (size_t index = 0; index < scene_blas_indices.size(); ++index) {
+        tlas.blases.push_back(scene_BLASes[scene_blas_indices[index]]);
+        tlas.blases.back().blas_idx = static_cast<int>(index);
     }
  }
 
