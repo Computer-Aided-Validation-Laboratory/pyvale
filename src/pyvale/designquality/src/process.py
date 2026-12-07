@@ -6,7 +6,9 @@ import numpy as np
 
 def generate_matrix():
     '''
-    need this code to take some kind of inputs
+    need this code to take some kind of inputs (parameter ranges maybe) and
+    generate random/cartesian grid/latin hyperspace sampling numbers to
+    make a matrix?
     '''
 
 
@@ -23,7 +25,7 @@ def normalise_matrix(design_matrix: np.array) -> np.array:
     Returns:
         normalised_design_matrix (np.array) -> min-max scaled / normalised
         design matrix
-    '''   
+    ''' 
     maximum_values = design_matrix.max(axis = 0, keepdims = True)
     minimum_values = design_matrix.min(axis = 0, keepdims = True)
 

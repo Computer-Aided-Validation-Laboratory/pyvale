@@ -18,8 +18,3 @@ SamplingQuality(input_matrix)
 
 
 
-
-
-
-
-
