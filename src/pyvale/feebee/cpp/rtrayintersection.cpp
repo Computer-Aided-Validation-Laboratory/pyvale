@@ -586,9 +586,27 @@ static const double alpha = 0.90;
 //  TRI6, QUAD8, QUAD9 adaptive hulls and initial guess for Newton solver
 // ================================================================================
 
+struct RayProjectionBasis {
+    EiVector3d ex;
+    EiVector3d ey;
+};
+
+// The projection plane depends only on the ray, so all elements in a leaf
+// can use the same axes.
+static inline RayProjectionBasis build_ray_projection_basis(const Ray& ray)
+{
+    const EiVector3d ez = ray.direction.normalized();
+    const EiVector3d axis = std::abs(ez.x()) < 0.9
+        ? EiVector3d(1.0, 0.0, 0.0)
+        : EiVector3d(0.0, 1.0, 0.0);
+    const EiVector3d ex = ez.cross(axis).normalized();
+    return {ex, ez.cross(ex)};
+}
+
 template<ElementNodeCount element_node_count>
 InitialGuess compute_initial_guess_newton_solver(
     const Ray& ray,
+    const RayProjectionBasis& basis,
     const std::array<EiVector3d, element_node_count>& nodes)
 {
     /*
@@ -641,25 +659,13 @@ InitialGuess compute_initial_guess_newton_solver(
 
     InitialGuess result;
 
-    // Build ray coordinate system, i.e. plane perpendicular to the ray
-    EiVector3d ez = ray.direction.normalized();
-
-    EiVector3d tmp =
-        (std::abs(ez.x()) < 0.9)
-            ? EiVector3d(1.0,0.0,0.0)
-            : EiVector3d(0.0,1.0,0.0);
-
-    EiVector3d ex = ez.cross(tmp).normalized();
-    EiVector3d ey = ez.cross(ex);
-
-
     // Project nodes onto plane perpendicular to ray
     EiVector2d proj[NODES_PER_ELEMENT];
 
     for(int i=0;i<NODES_PER_ELEMENT;i++)
     {
         EiVector3d d = nodes[i]-ray.origin;
-        proj[i] = EiVector2d(d.dot(ex), d.dot(ey));
+        proj[i] = EiVector2d(d.dot(basis.ex), d.dot(basis.ey));
     }
 
     // Determine element orientation
@@ -820,6 +826,7 @@ bool boundary_check_tri(Eigen::Vector2d gh)
 
 template<ElementNodeCount element_node_count>
 double intersect_newton_solver(const Ray& ray,
+    const RayProjectionBasis& basis,
     const std::array<EiVector3d, element_node_count>& nodes,
     EiVector3d& surface_normals_out,
     Eigen::Vector2d& xi_eta_out,
@@ -859,7 +866,7 @@ double intersect_newton_solver(const Ray& ray,
     if (res_tol_local < eps_res_abs) res_tol_local = eps_res_abs;
 
     // Find initial guess and confirm that it is valid
-    InitialGuess guess = compute_initial_guess_newton_solver<element_node_count>(ray, nodes);
+    InitialGuess guess = compute_initial_guess_newton_solver<element_node_count>(ray, basis, nodes);
     if (!guess.valid) {
         if (iterations_out) *iterations_out = 0;
         return std::numeric_limits<double>::infinity();
@@ -941,6 +948,8 @@ double intersect_newton_solver(const Ray& ray,
 IntersectionOutput intersect_bvh_quad9(const Ray& ray,
     const std::vector<double>& node_coords,
     const unsigned int bvh_node_quad_count) {
+    
+    const RayProjectionBasis basis = build_ray_projection_basis(ray);
 
     // Default "no intersection" output
     IntersectionOutput negative_output{
@@ -960,7 +969,7 @@ IntersectionOutput intersect_bvh_quad9(const Ray& ray,
         get_face_data_vector(element_idx, node_coords, ElementNodeCount::QUAD9, &quad9_node_coords[0]);
         EiVector3d n_tmp;
         Eigen::Vector2d xe_tmp;
-        const double t = intersect_newton_solver<ElementNodeCount::QUAD9>(ray, quad9_node_coords, n_tmp, xe_tmp, nullptr);
+        const double t = intersect_newton_solver<ElementNodeCount::QUAD9>(ray, basis, quad9_node_coords, n_tmp, xe_tmp, nullptr);
 
         t_values  (element_idx, 0) = t;
         xi_values (element_idx, 0) = xe_tmp.x();
@@ -1003,6 +1012,8 @@ IntersectionOutput intersect_bvh_quad9(const Ray& ray,
 IntersectionOutput intersect_bvh_quad8(const Ray& ray,
     const std::vector<double>& node_coords,
     const unsigned int bvh_node_quad_count) {
+    
+    const RayProjectionBasis basis = build_ray_projection_basis(ray);
 
     IntersectionOutput negative_output{
         Eigen::ArrayXXd(bvh_node_quad_count, NODE_COORDINATES),
@@ -1020,7 +1031,7 @@ IntersectionOutput intersect_bvh_quad8(const Ray& ray,
 
         EiVector3d n_tmp;
         Eigen::Vector2d xe_tmp;
-        const double t = intersect_newton_solver<ElementNodeCount::QUAD8>(ray, quad8_node_coords, n_tmp, xe_tmp, nullptr);
+        const double t = intersect_newton_solver<ElementNodeCount::QUAD8>(ray, basis, quad8_node_coords, n_tmp, xe_tmp, nullptr);
 
         t_values  (element_idx, 0) = t;
         xi_values (element_idx, 0) = xe_tmp.x();
@@ -1058,6 +1069,8 @@ IntersectionOutput intersect_bvh_quad8(const Ray& ray,
 IntersectionOutput intersect_bvh_tri6(const Ray& ray,
     const std::vector<double>& node_coords,
     const unsigned int bvh_node_triangle_count) {
+    
+    const RayProjectionBasis basis = build_ray_projection_basis(ray);
 
     // Define default negative output if there is no intersection
     IntersectionOutput negative_output{
@@ -1079,7 +1092,7 @@ IntersectionOutput intersect_bvh_tri6(const Ray& ray,
 
         EiVector3d n_tmp;
         Eigen::Vector2d uv_tmp;
-        const double t = intersect_newton_solver<ElementNodeCount::TRI6>(ray, tri6_node_coords, n_tmp, uv_tmp, nullptr);
+        const double t = intersect_newton_solver<ElementNodeCount::TRI6>(ray, basis, tri6_node_coords, n_tmp, uv_tmp, nullptr);
 
         // Convert the intersection results to acceptable format
         for (int i = 0; i < 3; ++i) {
