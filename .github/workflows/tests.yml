@@ -7,6 +7,39 @@ on:
   workflow_dispatch:
 
 jobs:
+  feebee-c-smoke:
+    name: Feebee C ABI smoke test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-26]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Select GCC with OpenMP on macOS
+        if: runner.os == 'macOS'
+        run: |
+          echo "CC=gcc-15" >> "$GITHUB_ENV"
+          echo "CXX=g++-15" >> "$GITHUB_ENV"
+
+      - name: Configure standalone Feebee
+        run: >-
+          cmake -S . -B build-feebee
+          -DPYVALE_FEEBEE_C_ONLY=ON
+          -DPYVALE_FEEBEE_BUILD_TESTS=ON
+          -DCMAKE_DISABLE_FIND_PACKAGE_Python=ON
+          -DCMAKE_DISABLE_FIND_PACKAGE_Python3=ON
+
+      - name: Build C smoke test
+        run: cmake --build build-feebee --config Release --target feebee_c_smoke --parallel
+
+      - name: Run C smoke test
+        run: >-
+          ctest --test-dir build-feebee -C Release -R '^feebee_c_smoke$'
+          --no-tests=error --output-on-failure
+
   test:
     runs-on: ${{ matrix.os }}
     strategy:
