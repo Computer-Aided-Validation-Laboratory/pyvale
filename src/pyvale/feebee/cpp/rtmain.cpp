@@ -4,174 +4,228 @@
 // Copyright (C) 2025 The Computer Aided Validation Team
 // ================================================================================
 
-// nanobind header files
-#include <nanobind/nanobind.h>
-#include <nanobind/eigen/dense.h>
-#include <nanobind/ndarray.h>
-#include <nanobind/stl/vector.h>
-#include <nanobind/stl/filesystem.h>
-#include <nanobind/stl/optional.h>
+// PyVale Feebee render entry point, MIT license.
+#include "feebee.h"
 
-// C++ header files
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
-#include <iostream>
-#include <array>
-#include <vector>
-#include <csignal>
-//#include <chrono>
-#include <valgrind/callgrind.h>
-#include <Eigen/Dense>
+#include <initializer_list>
+#include <limits>
+#include <mutex>
+#include <stdexcept>
+#include <string_view>
 
-// commoncpp header files
-#include "../../commoncpp/util.hpp"
-//#include "../../commoncpp/dicsignalhandler.hpp" // In the future when nanobind cooperates
-
-// raytracer header files
-#include "rteigentypes.h"
-#include "rtrender.h"
 #include "rtcolorsampling.h"
+#include "rtrender.h"
 #include "rtsignal.h"
 
-namespace nb = nanobind;
+static std::mutex render_mutex;
+static thread_local char render_error[512];
 
-void render_scene(const int image_height,
-    const int image_width,
-    const int number_of_samples,
-    const std::optional<std::filesystem::path>& output_directory,
-    const int timestep_count,
-    const std::vector<nb::DRef<EiVector3d>> camera_centers,
-    const std::vector<nb::DRef<EiVector3d>> pixel_00_centers,
-    const std::vector<nb::DRef<Eigen::Matrix<double, 2, 3, Eigen::StorageOptions::RowMajor>>> matrix_pixel_spacings,
-    const std::vector<nb::DRef<Eigen::Matrix<double, 2, 3, Eigen::StorageOptions::RowMajor>>> matrix_defocus_discs,
-    const std::vector<nb::ndarray<const double, nb::c_contig>>& scene_coords_expanded,
-    const std::vector<nb::ndarray<const double, nb::c_contig>>& scene_normals_expanded,
-    const std::vector<nb::ndarray<const double, nb::c_contig>>& scene_face_colors,
-    const std::vector<nb::ndarray<const double, nb::c_contig>>& scene_uvs,
-    const std::vector<nb::ndarray<const double, nb::c_contig>>& scene_textures,
-    const std::vector<int>& scene_surface_types,
-    const std::vector<int>& materials,
-    const std::vector<double>& scene_refractive_indices,
-    const std::vector<int>& scene_mesh_priorities,
-    const std::vector<int>& scene_mesh_object_types,
-    const std::vector<double>& scene_mesh_thickness,
-    const nb::DRef<EiVector3d>& background_color,
-    const int texture_sampler,
-    const int shading_type,
-    const int max_depth,
-    const int min_refractive_depth,
-    const bool grayscale_flag,
-    const int output_format,
-    const int bit_depth,
-    const int channel_count,
-    const int omp_thread_count,
-    const std::optional<nb::ndarray<double, nb::c_contig, nb::ndim<5>, nb::device::cpu>>& images) {
+static size_t checked_product(std::initializer_list<size_t> dimensions)
+{
+    size_t count = 1;
+    for (const size_t dimension : dimensions) {
+        if (dimension != 0 && count > std::numeric_limits<size_t>::max() / dimension) {
+            throw std::invalid_argument("Feebee array size exceeds the supported range.");
+        }
+        count *= dimension;
+    }
+    return count;
+}
 
-    const std::size_t num_cameras = camera_centers.size();
-    const std::size_t memory_channels = grayscale_flag ? 1 : 3;
-    if (images && (images->shape(0) != static_cast<std::size_t>(timestep_count) ||
-        images->shape(1) != num_cameras ||
-        images->shape(2) != static_cast<std::size_t>(image_height) ||
-        images->shape(3) != static_cast<std::size_t>(image_width) ||
-        images->shape(4) != memory_channels)) {
-        throw nb::value_error("Incorrect Feebee output array shape.");
+static void check_array(const FeebeeArray& array, size_t required)
+{
+    if (!array.data || array.count < required) {
+        throw std::invalid_argument("Feebee mesh array is missing or too small.");
+    }
+}
+
+static void check_mesh(const FeebeeMesh& mesh, size_t frames)
+{
+    switch (mesh.nodes_per_element) {
+        case FEEBEE_TRI3: case FEEBEE_QUAD4: case FEEBEE_TRI6:
+        case FEEBEE_QUAD8: case FEEBEE_QUAD9: break;
+        default: throw std::invalid_argument("Unsupported Feebee element type.");
+    }
+    const auto nodes = static_cast<size_t>(mesh.nodes_per_element);
+    const size_t coordinates = checked_product({frames, mesh.element_count, nodes, 3});
+    // BVH indexing uses signed int offsets into the geometry.
+    if (mesh.element_count == 0 || coordinates > std::numeric_limits<int>::max()) {
+        throw std::invalid_argument("Feebee mesh size exceeds the supported range or is zero.");
+    }
+    check_array(mesh.coordinates, coordinates);
+    check_array(mesh.normals, coordinates);
+    if (mesh.material < FEEBEE_DIFFUSE || mesh.material > FEEBEE_UNLIT ||
+        (mesh.object_type != FEEBEE_SOLID && mesh.object_type != FEEBEE_SHELL) ||
+        mesh.priority < 0 ||
+        (mesh.material == FEEBEE_REFRACTIVE &&
+         (!std::isfinite(mesh.refractive_index) || mesh.refractive_index <= 0.0))) {
+        throw std::invalid_argument("Invalid Feebee mesh material.");
+    }
+    if (mesh.surface_type == FEEBEE_SOLID_COLOR) {
+        check_array(mesh.colors, checked_product({frames, mesh.element_count, 3}));
+    } else if (mesh.surface_type == FEEBEE_TEXTURE) {
+        if (mesh.texture_height <= 0 || mesh.texture_width <= 0) {
+            throw std::invalid_argument("Invalid Feebee texture size.");
+        }
+        const size_t texture_size = checked_product({static_cast<size_t>(mesh.texture_height),
+                                                     static_cast<size_t>(mesh.texture_width)});
+        if (texture_size > std::numeric_limits<int>::max()) {
+            throw std::invalid_argument("Feebee texture size exceeds the supported range.");
+        }
+        check_array(mesh.uvs, checked_product({mesh.element_count, nodes, 2}));
+        check_array(mesh.texture, texture_size);
+    } else {
+        throw std::invalid_argument("Unsupported Feebee surface type.");
+    }
+}
+
+static void check_file_output(const FeebeeOutput& output)
+{
+    if (output.format < FEEBEE_PPM || output.format > FEEBEE_BMP_24 ||
+        (output.channel_count != FEEBEE_MONO && output.channel_count != FEEBEE_RGB) ||
+        (output.format == FEEBEE_BMP_8 &&
+         (output.channel_count != FEEBEE_MONO || !output.grayscale)) ||
+        ((output.format == FEEBEE_PPM || output.format == FEEBEE_BMP_24) &&
+         output.channel_count != FEEBEE_RGB) ||
+        (output.bit_depth != 8 &&
+         (output.format != FEEBEE_TIFF_16 ||
+          (output.bit_depth != 10 && output.bit_depth != 12 && output.bit_depth != 16)))) {
+        throw std::invalid_argument("Invalid Feebee file output format.");
+    }
+}
+
+static int32_t render_scene(const FeebeeScene& scene, const FeebeeConfig& config,
+                            const FeebeeOutput& output)
+{
+    if (!scene.meshes || scene.mesh_count == 0 ||
+        scene.mesh_count > static_cast<size_t>(std::numeric_limits<int>::max() / 2) ||
+        !scene.cameras || scene.camera_count == 0 || scene.frame_count <= 0 ||
+        !std::isfinite(scene.refractive_index) || scene.refractive_index <= 0.0) {
+        throw std::invalid_argument("Invalid Feebee scene.");
+    }
+    if (config.image_height <= 0 || config.image_width <= 0 || config.samples <= 0 ||
+        config.shading < FEEBEE_FLAT || config.shading > FEEBEE_ANGLE_AVERAGED ||
+        config.texture_sampler < FEEBEE_NEAREST || config.texture_sampler > FEEBEE_QUINTIC_SPLINE ||
+        config.max_depth < 1 || config.max_depth >= std::numeric_limits<int>::max() - 1 ||
+        config.min_refractive_depth < 0 ||
+        config.min_refractive_depth >= std::numeric_limits<int>::max() - 1 || config.thread_count < 0 ||
+        (config.handle_sigint != 0 && config.handle_sigint != 1)) {
+        throw std::invalid_argument("Invalid Feebee render configuration.");
+    }
+    if ((!output.pixels && !output.directory) ||
+        (output.grayscale != 0 && output.grayscale != 1)) {
+        throw std::invalid_argument("Feebee requires an image buffer or output directory.");
     }
 
-    // Register signal handler for Ctrl+C
+    const size_t height = config.image_height;
+    const size_t width = config.image_width;
+    const size_t frames = scene.frame_count;
+    const size_t image_size = checked_product({height, width, output.grayscale ? size_t{1} : size_t{3}});
+    if (output.pixels && output.pixel_count < checked_product({frames, scene.camera_count, image_size})) {
+        throw std::invalid_argument("Feebee output image buffer is too small.");
+    }
+    for (size_t i = 0; i < scene.mesh_count; ++i) {
+        check_mesh(scene.meshes[i], frames);
+    }
+
+    std::filesystem::path directory;
+    if (output.directory) {
+        check_file_output(output);
+        const std::string_view utf8(output.directory);
+        directory = std::filesystem::path(std::u8string(utf8.begin(), utf8.end()));
+        if (!std::filesystem::is_directory(directory)) {
+            throw std::invalid_argument("Feebee output directory does not exist.");
+        }
+        // The file writers use signed integers for row sizes and offsets.
+        if (checked_product({height, width, 8}) > std::numeric_limits<int>::max()) {
+            throw std::invalid_argument("Feebee file image size exceeds the supported range.");
+        }
+    }
+
+    std::lock_guard lock(render_mutex);
     stop_request = false;
-    const auto previous_handler = std::signal(SIGINT, signalHandler);
+    using SignalHandler = void (*)(int);
     struct RestoreRuntimeSettings {
-        decltype(previous_handler) handler;
+        SignalHandler handler;
         int threads;
         ~RestoreRuntimeSettings() {
             if (handler != SIG_ERR) std::signal(SIGINT, handler);
             if (threads > 0) omp_set_num_threads(threads);
         }
     } restore_settings{
-        previous_handler, omp_thread_count > 0 ? omp_get_max_threads() : 0};
-    
-    // Set OMP cores if passed a valid value
-    if (omp_thread_count > 0){
-        omp_set_num_threads(omp_thread_count);
+        config.handle_sigint ? std::signal(SIGINT, signalHandler) : SIG_ERR,
+        config.thread_count > 0 ? omp_get_max_threads() : 0};
+    if (config.thread_count > 0) omp_set_num_threads(config.thread_count);
+
+    texsampler::set(TextureSampler(config.texture_sampler));
+    const auto bit_depth = output.directory ? BitDepth(output.bit_depth) : BitDepth::BIT_8;
+    const auto format = output.directory ? OutputFormat(output.format) : OutputFormat::BMP_8BIT;
+    if (output.directory) {
+        outputwriter::set_depth(bit_depth);
+        outputwriter::set(format, ChannelCount(output.channel_count));
     }
+    renderer::set_depth(config.max_depth);
+    renderer::set_background(Eigen::Map<const EiVector3d>(config.background_color));
+    materials::set_scene_ri(static_cast<float>(scene.refractive_index));
+    materials::set_dielectric_rr_depth(config.min_refractive_depth);
 
-    //CALLGRIND_START_INSTRUMENTATION;
-    const std::size_t image_size =
-        static_cast<std::size_t>(image_height) * image_width * memory_channels;
-    
-    // Set the texture sampling kernel and 
-    texsampler::set(TextureSampler(texture_sampler));
-    // Set the output format
-    outputwriter::set_depth(BitDepth(bit_depth));
-    outputwriter::set(OutputFormat(output_format), ChannelCount(channel_count));
-    // Set the maximum depth for the secondary rays
-    // Value checks done in Python, so no need to do it here
-    renderer::set_depth(max_depth);
-    renderer::set_background(background_color);
-
-    // Get the refractive index of the scene (typically air, but in case it is not)
-    const int last_index = scene_refractive_indices.size() - 1;
-    const float scene_ri = scene_refractive_indices[last_index]; // Scene RI is always stored at the last position
-    materials::set_scene_ri(scene_ri);
-    materials::set_dielectric_rr_depth(min_refractive_depth);
-
-    for (int timestep = 0; timestep < timestep_count && !stop_request; ++timestep){
-        //std::chrono::time_point t1_build = std::chrono::high_resolution_clock::now();
-        TLAS current_TLAS = build_acceleration_structures(scene_coords_expanded,
-            scene_normals_expanded,
-            scene_face_colors, materials,
-            scene_uvs,
-            scene_textures,
-            scene_surface_types,
-            scene_refractive_indices,
-            scene_mesh_priorities,
-            scene_mesh_object_types,
-            scene_mesh_thickness,
-            shading_type,
-            timestep,
-            timestep_count);
-        //std::chrono::time_point t2_build = std::chrono::high_resolution_clock::now();
-        
-        // Iterate over all cameras and render an image for each
-        for (size_t camera_idx = 0; camera_idx < num_cameras; ++camera_idx) {
-            EiVector3d camera_center = camera_centers[camera_idx];
-            EiVector3d pixel_00_center = pixel_00_centers[camera_idx];
-            Eigen::Matrix<double, 2, 3, Eigen::StorageOptions::RowMajor> matrix_pixel_spacing = matrix_pixel_spacings[camera_idx];
-            Eigen::Matrix<double, 2, 3, Eigen::StorageOptions::RowMajor> matrix_defocus_disc = matrix_defocus_discs[camera_idx];
-            const CameraType camera_type =
-                matrix_defocus_disc.squaredNorm() > 0.0
-                    ? CameraType::THIN_LENS
-                    : CameraType::PINHOLE;
-            renderer::set_rendering_function(grayscale_flag, BitDepth(bit_depth), OutputFormat(output_format), camera_type);
-            std::filesystem::path output_filepath;
-            if (output_directory) {
-                const std::string filename =
-                    "rtimage_" + std::to_string(timestep) + "_cam" + std::to_string(camera_idx);
-                output_filepath = *output_directory / filename;
+    using CameraMatrix = Eigen::Matrix<double, 2, 3, Eigen::RowMajor>;
+    for (int frame = 0; frame < scene.frame_count && !stop_request; ++frame) {
+        const TLAS acceleration = build_acceleration_structures(scene, config.shading, frame);
+        for (size_t camera_idx = 0; camera_idx < scene.camera_count && !stop_request; ++camera_idx) {
+            const FeebeeCamera& camera = scene.cameras[camera_idx];
+            const Eigen::Map<const EiVector3d> center(camera.center);
+            const Eigen::Map<const EiVector3d> pixel_00(camera.pixel_00_center);
+            const Eigen::Map<const CameraMatrix> spacing(camera.pixel_spacing);
+            const Eigen::Map<const CameraMatrix> defocus(camera.defocus_disc);
+            const auto model = defocus.squaredNorm() > 0.0 ? CameraType::THIN_LENS : CameraType::PINHOLE;
+            renderer::set_rendering_function(output.grayscale, bit_depth, format, model);
+            std::filesystem::path filename;
+            if (output.directory) {
+                filename = directory / ("rtimage_" + std::to_string(frame) + "_cam" +
+                                        std::to_string(camera_idx));
             }
-            double* image = images
-                ? images->data() + (timestep * num_cameras + camera_idx) * image_size
+            double* pixels = output.pixels
+                ? output.pixels + (frame * scene.camera_count + camera_idx) * image_size
                 : nullptr;
-            std::cout << "Rendering frame " << (timestep+1) << "/" << timestep_count << std::endl;
-            renderer::render_image(
-                camera_center, pixel_00_center, matrix_pixel_spacing, matrix_defocus_disc,
-                current_TLAS, image_height, image_width, number_of_samples,
-                output_directory ? &output_filepath : nullptr, image);
-            if (stop_request) break;
-            // Debug function that can be used instead of rendering a full image if we want to shoot and track a single ray
-            //mock_ray_shoot(camera_center, pixel_00_center, matrix_pixel_spacing, matrix_defocus_disc, current_TLAS, image_height, image_width, number_of_samples, output_filepath);
-            //CALLGRIND_STOP_INSTRUMENTATION;
-            //std::chrono::time_point t2_render = std::chrono::high_resolution_clock::now();
-            
-            //std::chrono::duration t_render = std::chrono::duration_cast<std::chrono::milliseconds>(t2_render - t1_render);
-            //std::cout << "Render time: " << t_render.count() << " ms \n";
+            std::cout << "Rendering frame " << frame + 1 << "/" << scene.frame_count << std::endl;
+            renderer::render_image(center, pixel_00, spacing, defocus, acceleration,
+                                   config.image_height, config.image_width, config.samples,
+                                   output.directory ? &filename : nullptr, pixels);
         }
+    }
 
-            //std::chrono::duration t_build = std::chrono::duration_cast<std::chrono::nanoseconds>(t2_build - t1_build);
-            //std::cout << "TLAS & BLAS build time: " << t_build.count() << " ns \n";
+    if (stop_request) {
+        std::snprintf(render_error, sizeof(render_error), "%s", "Feebee rendering interrupted.");
+        return FEEBEE_INTERRUPTED;
     }
-    if (stop_request && images) {
-        PyErr_SetNone(PyExc_KeyboardInterrupt);
-        throw nb::python_error();
+    return FEEBEE_OK;
+}
+
+int32_t feebee_render(const FeebeeScene* scene, const FeebeeConfig* config,
+                     const FeebeeOutput* output)
+{
+    render_error[0] = '\0';
+    try {
+        if (!scene || !config || !output) {
+            throw std::invalid_argument("Feebee requires scene, configuration, and output descriptors.");
+        }
+        return render_scene(*scene, *config, *output);
+    } catch (const std::invalid_argument& error) {
+        std::snprintf(render_error, sizeof(render_error), "%s", error.what());
+        return FEEBEE_INVALID_ARGUMENT;
+    } catch (const std::exception& error) {
+        std::snprintf(render_error, sizeof(render_error), "%s", error.what());
+    } catch (...) {
+        std::snprintf(render_error, sizeof(render_error), "%s", "Unknown Feebee rendering error.");
     }
+    return FEEBEE_RENDER_ERROR;
+}
+
+const char* feebee_last_error(void)
+{
+    return render_error;
 }

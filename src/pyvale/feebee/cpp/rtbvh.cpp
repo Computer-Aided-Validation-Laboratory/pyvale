@@ -900,24 +900,10 @@ inline void print_TLAS(TLAS &scene_TLAS){
 */
 
 // Main function allowing mixed surface types
-TLAS build_acceleration_structures(const std::vector <nanobind::ndarray<const double,nanobind::c_contig>>& scene_coords_expanded,
-    const std::vector <nanobind::ndarray<const double,nanobind::c_contig>>& scene_normals_expanded,
-    const std::vector<nanobind::ndarray<const double,nanobind::c_contig>>& scene_face_colors,
-    const std::vector<int>& materials,
-    const std::vector<nanobind::ndarray<const double, nanobind::c_contig>>& scene_uvs,
-    const std::vector<nanobind::ndarray<const double, nanobind::c_contig>>& scene_textures,
-    const std::vector<int>& scene_surface_types,
-    const std::vector<double>& scene_refractive_indices,
-    const std::vector<int>& mesh_priorities,
-    const std::vector<int>& mesh_object_types,
-    const std::vector<double>& scene_mesh_thickness,
-    const int shading_type,
-    const int timestep,
-    const int timestep_count){
+TLAS build_acceleration_structures(const FeebeeScene& scene, int shading_type, int timestep) {
 // Handles building all acceleration structures in the scene - bottom and top level
+    const size_t scene_mesh_count = scene.mesh_count;
 
-    size_t scene_mesh_count = scene_coords_expanded.size(); 
-   
     // All containers to store the data in the scene
     std::vector<std::array<double,3>> scene_blas_centroids; // Stores centroids of the whole objectes (meshes) in this scene
     scene_blas_centroids.reserve(scene_mesh_count);
@@ -934,16 +920,14 @@ TLAS build_acceleration_structures(const std::vector <nanobind::ndarray<const do
         
         // 1. Geometric part dependent on the surface element type
 
-        // Access data from Python buffer for this particular mesh (i.e., scene->object)
-		nanobind::ndarray<const double, nanobind::c_contig> mesh_node_coords = scene_coords_expanded[mesh_idx];
-        enum ElementNodeCount nodes_per_element = ElementNodeCount(mesh_node_coords.shape(2));
-        // size_t mesh_element_count = mesh_node_coords.shape(0); // number of elements comprising the mesh WITHOUT timesteps
-        size_t mesh_element_count = mesh_node_coords.shape(1); // number of elements comprising the mesh WITH TIMESTEPS
+        const FeebeeMesh& mesh = scene.meshes[mesh_idx];
+        const auto nodes_per_element = static_cast<ElementNodeCount>(mesh.nodes_per_element);
+        const size_t mesh_element_count = mesh.element_count; // number of elements comprising the mesh WITHOUT timesteps
 
-        std::cout << "Mesh: " << mesh_idx << "; Timesteps: " << mesh_node_coords.shape(0) << 
-                                              "; Elements: " << mesh_node_coords.shape(1) << 
-                                     "; Nodes per element: " << mesh_node_coords.shape(2) <<
-                                  "; Coordinates per node: " << mesh_node_coords.shape(3) << '\n';
+        std::cout << "Mesh: " << mesh_idx << "; Timesteps: " << scene.frame_count
+                  << "; Elements: " << mesh_element_count
+                  << "; Nodes per element: " << mesh.nodes_per_element
+                  << "; Coordinates per node: " << int(NODE_COORDINATES) << '\n';
 
         // Containers for calculated data for this mesh
         std::vector<std::array<double, NODE_COORDINATES>> mesh_element_centroids; // Store centroids for this mesh
@@ -953,9 +937,9 @@ TLAS build_acceleration_structures(const std::vector <nanobind::ndarray<const do
         scene_blas_aabbs.emplace_back();
         AABB& mesh_aabb = scene_blas_aabbs[mesh_idx]; // AABB for the entire mesh
 
-        // Pointer to access data for copying into BVH nodes - much faster than doing it through nanobind interface. Lifetime managed by Python
-        double* mesh_node_coords_ptr = const_cast<double*>(mesh_node_coords.data());
-        
+        // Pointer to access data for copying into BVH nodes
+        const double* mesh_node_coords_ptr = mesh.coordinates.data;
+
         // Create BLAS (BVH) for this mesh
         //std::cout << "Generating BLAS for mesh " << mesh_idx << std::endl;
         scene_blases.emplace_back(); // Generate directly inside the vector to avoid copying data
@@ -1002,68 +986,25 @@ TLAS build_acceleration_structures(const std::vector <nanobind::ndarray<const do
 
         // 2. BLAS BVH builder functions - this part depends on the surface type
         build_BLAS(mesh_bvh, mesh_element_centroids, mesh_element_aabbs, mesh_element_indices, node_minimum_element_index, mesh_element_count, nodes_per_element);
-        int mesh_material = materials[mesh_idx];
-        double mesh_ri = scene_refractive_indices[mesh_idx];
-        ObjectType mesh_object_type = static_cast<ObjectType>(mesh_object_types[mesh_idx]);
-        set_BLAS_material(mesh_bvh, mesh_material, mesh_ri, mesh_object_type);
-        mesh_bvh.priority = mesh_priorities[mesh_idx];
-        mesh_bvh.thickness = scene_mesh_thickness[mesh_idx];
+        const int mesh_material = mesh.material;
+        set_BLAS_material(mesh_bvh, mesh_material, mesh.refractive_index,
+                          static_cast<ObjectType>(mesh.object_type));
+        mesh_bvh.priority = mesh.priority;
+        mesh_bvh.thickness = mesh.thickness;
         mesh_bvh.bounding_box = mesh_aabb;
-        
-       
-        int surface_type = scene_surface_types[mesh_idx];
-		nanobind::ndarray<const double, nanobind::c_contig> mesh_node_normals = scene_normals_expanded[mesh_idx];
-        double* mesh_node_normals_ptr = const_cast<double*>(mesh_node_normals.data()); // Index into the node normals to copy them
 
-        // Uncomment if in doubt the data from Python gets passed correctly before it is copied
-        /*
-        for (int element = 0; element < 10; ++element){
-            std::cout << "\nElement: " << element << std::endl;
-            for (int node = 0; node < 3; ++node){
-                int base_idx = element * 3 * NODE_COORDINATES;
-                int i = base_idx + node * NODE_COORDINATES;
-                std::cout << "\n\t Node " << node << ": ";
-                std::cout << "\n\t\tCoords: " << mesh_node_coords_ptr[i] << " " << mesh_node_coords_ptr[i+1] << " " << mesh_node_coords_ptr[i+2] << " ";
-                std::cout << "\n\t\tNormal: " <<  mesh_node_normals_ptr[i] << " " << mesh_node_normals_ptr[i+1] << " " << mesh_node_normals_ptr[i+2] << " ";
-            }
-        }
-        std::cout << std::endl;*/
-
-        if (surface_type == 1){ // Texture
-            nanobind::ndarray<const double, nanobind::c_contig> mesh_texture_arr = scene_textures[mesh_idx];
-            double* mesh_texture_ptr = const_cast<double*>(mesh_texture_arr.data());
-            Texture mesh_texture(mesh_texture_ptr, mesh_texture_arr.shape(0), mesh_texture_arr.shape(1)); // Pointer, height, width
-            mesh_bvh.texture = mesh_texture; // Assign texture struct to the BLAS
-            nanobind::ndarray<const double, nanobind::c_contig> mesh_uvs = scene_uvs[mesh_idx];
-            double* mesh_uvs_ptr = const_cast<double*>(mesh_uvs.data());
-            // DEBUG to ensure data is copied correctly
-            /*
-            std::cout << "Mesh uvs shape for this mesh as extracted from scene: " << std::endl;
-            std::cout << mesh_uvs.shape(0) << " " << mesh_uvs.shape(1) << " " << mesh_uvs.shape(2) << " " << mesh_uvs.shape(3) << std::endl;
-            for (int i = 0; i < 264; ++i){
-                std::cout << mesh_uvs_ptr[i] << " ";
-            }
-            std::cout << std::endl;
-            */
-
-            copy_data_to_BLAS_node_tex(mesh_bvh, mesh_element_indices, node_minimum_element_index, mesh_node_coords_ptr, mesh_node_normals_ptr, mesh_uvs_ptr, mesh_material, timestep);
+        if (mesh.surface_type == FEEBEE_TEXTURE) {
+            mesh_bvh.texture = Texture(mesh.texture.data, mesh.texture_height, mesh.texture_width);
+            copy_data_to_BLAS_node_tex(mesh_bvh, mesh_element_indices, node_minimum_element_index,
+                                      mesh_node_coords_ptr, mesh.normals.data, mesh.uvs.data,
+                                      mesh_material, timestep);
             set_BLAS_intersection_texture(mesh_bvh, nodes_per_element, shading_type_enum);
-           
-        }
-        else if (surface_type == 0){ // Solid surface fill
-            nanobind::ndarray<const double, nanobind::c_contig> mesh_face_colors = scene_face_colors[mesh_idx];
-            double* mesh_face_colors_ptr = const_cast<double*>(mesh_face_colors.data());
-            copy_data_to_BLAS_node_color(mesh_bvh, mesh_element_indices, node_minimum_element_index, mesh_node_coords_ptr, mesh_node_normals_ptr, mesh_face_colors_ptr, mesh_material, timestep);
+        } else { // Solid surface fill
+            copy_data_to_BLAS_node_color(mesh_bvh, mesh_element_indices, node_minimum_element_index,
+                                        mesh_node_coords_ptr, mesh.normals.data, mesh.colors.data,
+                                        mesh_material, timestep);
             set_BLAS_intersection_color(mesh_bvh, nodes_per_element, shading_type_enum);
         }
-        else {
-            throw std::invalid_argument("Unsupported surface type."); // Shouldn't ever get triggered since we check element type on the Python side as well, but might be useful for debugging
-        }
-
-
-        //std::cout << "BLAS successfully built." << std::endl;
-        //std::cout << "BVH has " << mesh_bvh.tree_nodes.size() << " nodes." << std::endl;
-        //print_BLAS_data(mesh_bvh);
 
     } //MESHES
 

@@ -15,13 +15,8 @@
 #include <string>
 #include <iostream>
 
-// nanobind header files
-#include <nanobind/nanobind.h>
-#include <nanobind/eigen/dense.h>
-#include <nanobind/ndarray.h>
-#include <nanobind/stl/vector.h>
-
 // raytracer header files
+#include "feebee.h"
 #include "rteigentypes.h"
 #include "rtray.h"
 #include "rtelemconstants.h"
@@ -444,7 +439,7 @@ static void process_element_data(size_t mesh_number_of_elements,
      // Iterate over elements comprising a mesh
     for (int element_idx = 0; element_idx < mesh_number_of_elements; element_idx++) {
         // Use pointers - means we treat the 2D array as a flat 1D array and do the indexing manually by calculating the offset.
-        // HAS to be contiguous in memory for this to work properly! c_contig flag in nanobind ensures that
+        // The scene supplies contiguous coordinate data.
         int element_min_index = timestep_stride + element_idx * coords_per_element; // Find the minimum index corresponding to the given element at given timestep
         
         // Gather coordinates for all nodes in the considered element
@@ -751,66 +746,31 @@ inline void set_BLAS_intersection_color(BLAS &mesh_bvh,
 // ================================================================================
 
 /**
- * @brief Builds BLAS and TLAS acceleration structures for an entire scene.
+ * @brief Builds BLAS and TLAS acceleration structures for one scene frame.
  *
- * For each mesh in the scene this function:
- *  - extracts nodal coordinates and normals from Python buffers,
+ * For each mesh in the scene this function
+ *  - reads nodal coordinates and normals for the selected frame from the
+ *    contiguous buffers in its FeebeeMesh descriptor,
  *  - computes per-element centroids and AABBs,
  *  - builds a BLAS using SAH-based BVH construction,
- *  - assigns material and shading behaviour and copies per-node data
- *    into BLAS leaf nodes (color or texture),
+ *  - assigns material, intersection, and shading behaviour and copies the
+ *    coordinates, normals, and face colours or nodal UVs into the leaf nodes,
+ *  - keeps a borrowed reference to the texture for textured meshes, and
  *  - accumulates per-mesh centroids and AABBs.
  *
- * After processing all meshes, it:
- *  - builds a TLAS over the BLAS instances,
- *  - copies BLASes into TLAS storage in traversal order,
- *  - returns the complete TLAS for use in ray tracing.
+ * After processing all meshes, it builds a TLAS over their BLASes and stores
+ * the BLASes in traversal order for ray tracing.
  *
- * @param[in] scene_coords_expanded (const std::vector<nanobind::ndarray>&)
- *            Time-dependent nodal coordinates for each mesh
- * @param[in] scene_normals_expanded (const std::vector<nanobind::ndarray>&)
- *            Time-dependent nodal normals for each mesh
- * @param[in] scene_face_colors (const std::vector<nanobind::ndarray>&)
- *            Per-face color data for solid meshes
- * @param[in] materials (const std::vector<int>&)
- *            Material identifiers per mesh
- * @param[in] scene_uvs (const std::vector<nanobind::ndarray>&)
- *            Per-node UV coordinates for textured meshes
- * @param[in] scene_textures (const std::vector<nanobind::ndarray>&)
- *            Texture images for textured meshes
- * @param[in] scene_surface_types (const std::vector<int>&)
- *            Surface type flags (e.g. solid vs textured) per mesh
- * @param[in] scene_refractive_indices (const std::vector<double>&)
- *            Refractive indices for each mesh and the scene medium
- * @param[in] mesh_priorities (const std::vector<int>&)
- *            Nested-volume priorities per mesh
- * @param[in] mesh_object_types (const std::vector<int>&)
- *            Object type identifiers per mesh (cast to ObjectType)
- * @param[in] scene_mesh_thickness (const std::vector<double>&)
- *            Shell thickness per mesh
- * @param[in] shading_type (int)
- *            Shading mode identifier (cast to ShadingType)
- * @param[in] timestep (int)
- *            Timestep index to build structures for
- * @param[in] timestep_count (int)
- *            Total number of timesteps in the scene
+ * @param[in] scene Scene descriptor containing the mesh descriptors and frame
+ *            count. Each mesh supplies its element type, surface buffers,
+ *            material, refractive index, nesting priority, and shell thickness.
+ * @param[in] shading_type Feebee shading mode identifier, cast to ShadingType.
+ * @param[in] timestep Zero-based frame index, less than scene.frame_count.
  *
- * @return (TLAS) Fully built top-level acceleration structure for the scene.
+ * @return The top-level acceleration structure and its per-mesh BLASes.
+ *         Borrowed texture buffers must remain valid while the TLAS is in use.
  */
-TLAS build_acceleration_structures(const std::vector <nanobind::ndarray<const double,nanobind::c_contig>>& scene_coords_expanded,
-    const std::vector <nanobind::ndarray<const double,nanobind::c_contig>>& scene_normals_expanded,
-    const std::vector<nanobind::ndarray<const double,nanobind::c_contig>>& scene_face_colors,
-    const std::vector<int>& materials,
-    const std::vector<nanobind::ndarray<const double, nanobind::c_contig>>& scene_uvs,
-    const std::vector<nanobind::ndarray<const double, nanobind::c_contig>>& scene_textures,
-    const std::vector<int>& scene_surface_types,
-    const std::vector<double>& scene_refractive_indices,
-    const std::vector<int>& mesh_priorities,
-    const std::vector<int>& mesh_object_types,
-    const std::vector<double>& scene_mesh_thickness,
-    const int shading_type,
-    const int timestep,
-    const int timestep_count);
+TLAS build_acceleration_structures(const FeebeeScene& scene, int shading_type, int timestep);
 
 
 #endif // RTBVH_H

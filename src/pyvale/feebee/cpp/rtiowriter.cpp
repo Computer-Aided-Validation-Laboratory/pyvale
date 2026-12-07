@@ -60,10 +60,7 @@ namespace outputwriter{
         output_filepath.concat(".bmp");
 
         std::ofstream image_file(output_filepath, std::ios::binary);
-        if (!image_file.is_open()) {
-            std::cerr << "Failed to open the output file.\n";
-            return;
-        }
+        image_file.exceptions(std::ios::failbit | std::ios::badbit);
 
         // BMP rows must be a multiple of 4 bytes. Calculate necessary padding
         int row_bytes = image_width * 3; // 24-bit mode => 3 bytes/pixel
@@ -126,10 +123,7 @@ namespace outputwriter{
         output_filepath.concat(".bmp");
 
         std::ofstream image_file(output_filepath, std::ios::binary);
-        if (!image_file.is_open()) {
-            std::cerr << "Failed to open the output file.\n";
-            return;
-        }
+        image_file.exceptions(std::ios::failbit | std::ios::badbit);
 
         // 8-bit BMP rows must be a multiple of 4 bytes. Calculate padding.
         int row_bytes = image_width; // 1 byte per pixel in 8-bit mode
@@ -209,10 +203,7 @@ namespace outputwriter{
         std::ofstream image_file;
 
         image_file.open(output_filepath);
-        if (!image_file.is_open()) {
-            std::cerr << "Failed to open the output file.\n";
-            return;
-        }
+        image_file.exceptions(std::ios::failbit | std::ios::badbit);
 
         image_file << "P6\n" << image_width << ' ' << image_height << "\n255\n";
         image_file.write(reinterpret_cast<const char*>(pixel_buffer.data()), pixel_buffer.size());

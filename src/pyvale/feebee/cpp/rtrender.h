@@ -19,12 +19,6 @@
 #include <atomic>
 #include <csignal>
 
-// nanobind header files
-#include <nanobind/nanobind.h>
-#include <nanobind/eigen/dense.h>
-#include <nanobind/ndarray.h>
-#include <nanobind/stl/vector.h>
-
 // raytracer header files
 #include "rteigentypes.h"
 #include "rtray.h"

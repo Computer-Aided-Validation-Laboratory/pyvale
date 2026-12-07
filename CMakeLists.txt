@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.15)
 
-project(${SKBUILD_PROJECT_NAME} LANGUAGES C CXX)
+project(pyvale LANGUAGES C CXX)
+
+option(PYVALE_FEEBEE_C_ONLY "Build and install only the standalone Feebee C library" OFF)
+option(PYVALE_FEEBEE_BUILD_TESTS "Build Feebee's standalone C smoke test" ${PYVALE_FEEBEE_C_ONLY})
 
 # -----------------------------------------------------------------------------
 # Source revision metadata
@@ -67,32 +70,12 @@ message(STATUS "CMake install config name: ${CMAKE_INSTALL_CONFIG_NAME}")
 # ----------------------------
 # Dependencies
 # ----------------------------
-find_package(Python COMPONENTS Interpreter Development.Module REQUIRED)
-set(PYBIND11_FINDPYTHON ON)
-find_package(pybind11 CONFIG REQUIRED)
-message(STATUS "Python executable: ${Python_EXECUTABLE}")
-message(STATUS "Python version: ${Python_VERSION}")
-message(STATUS "Python SOABI: ${Python_SOABI}")
-
 find_package(OpenMP REQUIRED)
 message(STATUS "OpenMP_FOUND = ${OpenMP_FOUND}")
 message(STATUS "OpenMP_CXX_FOUND = ${OpenMP_CXX_FOUND}")
 message(STATUS "OpenMP_CXX_VERSION = ${OpenMP_CXX_VERSION}")
 message(STATUS "OpenMP_CXX_FLAGS = ${OpenMP_CXX_FLAGS}")
 message(STATUS "OpenMP_CXX_LIBRARIES = ${OpenMP_CXX_LIBRARIES}")
-
-#find_package(OpenCV REQUIRED)
-find_package(TIFF REQUIRED)
-message(STATUS "TIFF_FOUND = ${TIFF_FOUND}")
-message(STATUS "TIFF_INCLUDE_DIR = ${TIFF_INCLUDE_DIR}")
-message(STATUS "TIFF_LIBRARIES = ${TIFF_LIBRARIES}")
-
-# nanobind for the ray tracer module
-execute_process(
-  COMMAND "${Python_EXECUTABLE}" -m nanobind --cmake_dir
-  OUTPUT_STRIP_TRAILING_WHITESPACE OUTPUT_VARIABLE nanobind_ROOT)
-list(APPEND CMAKE_PREFIX_PATH "${nanobind_ROOT}")
-find_package(nanobind CONFIG REQUIRED)
 
 # ----------------------------
 # Eigen3
@@ -153,6 +136,69 @@ function(apply_compile_flags target_name)
     endif()
 endfunction()
 
+# Feebee's native library has no Python build or runtime dependency.
+file(GLOB FEEBEE_SOURCES CONFIGURE_DEPENDS src/pyvale/feebee/cpp/*.cpp
+    src/pyvale/feebee/cpp/sobol/*.cpp)
+list(REMOVE_ITEM FEEBEE_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/src/pyvale/feebee/cpp/bindings.cpp")
+
+add_library(feebee SHARED ${FEEBEE_SOURCES} src/pyvale/commoncpp/util.cpp)
+target_compile_definitions(feebee PRIVATE FEEBEE_BUILD_LIBRARY)
+target_include_directories(feebee PUBLIC "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/pyvale/feebee/cpp>")
+target_link_libraries(feebee PRIVATE OpenMP::OpenMP_CXX Eigen3::Eigen)
+set_target_properties(feebee PROPERTIES CXX_VISIBILITY_PRESET hidden VISIBILITY_INLINES_HIDDEN YES)
+apply_compile_flags(feebee)
+
+if(PYVALE_FEEBEE_BUILD_TESTS)
+    enable_testing()
+    add_executable(feebee_c_smoke tests/feebee/test_feebee_c.c)
+    set_target_properties(feebee_c_smoke PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
+    target_link_libraries(feebee_c_smoke PRIVATE feebee)
+    add_test(NAME feebee_c_smoke COMMAND feebee_c_smoke)
+endif()
+
+if(PYVALE_FEEBEE_C_ONLY)
+    include(GNUInstallDirs)
+    install(TARGETS feebee
+        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
+    install(FILES src/pyvale/feebee/cpp/feebee.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+    return()
+endif()
+
+find_package(Python COMPONENTS Interpreter Development.Module REQUIRED)
+set(PYBIND11_FINDPYTHON ON)
+find_package(pybind11 CONFIG REQUIRED)
+message(STATUS "Python executable: ${Python_EXECUTABLE}")
+message(STATUS "Python version: ${Python_VERSION}")
+message(STATUS "Python SOABI: ${Python_SOABI}")
+
+#find_package(OpenCV REQUIRED)
+find_package(TIFF REQUIRED)
+message(STATUS "TIFF_FOUND = ${TIFF_FOUND}")
+message(STATUS "TIFF_INCLUDE_DIR = ${TIFF_INCLUDE_DIR}")
+message(STATUS "TIFF_LIBRARIES = ${TIFF_LIBRARIES}")
+
+# nanobind for the ray tracer module
+execute_process(
+  COMMAND "${Python_EXECUTABLE}" -m nanobind --cmake_dir
+  OUTPUT_STRIP_TRAILING_WHITESPACE OUTPUT_VARIABLE nanobind_ROOT)
+list(APPEND CMAKE_PREFIX_PATH "${nanobind_ROOT}")
+find_package(nanobind CONFIG REQUIRED)
+
+# The Python extension and direct C callers use the same Feebee entry point.
+nanobind_add_module(rtmaincpp MODULE src/pyvale/feebee/cpp/bindings.cpp)
+target_link_libraries(rtmaincpp PRIVATE feebee Eigen3::Eigen)
+if(APPLE)
+    set_target_properties(rtmaincpp PROPERTIES INSTALL_RPATH "@loader_path")
+elseif(UNIX)
+    set_target_properties(rtmaincpp PROPERTIES INSTALL_RPATH "$ORIGIN")
+endif()
+install(TARGETS rtmaincpp feebee
+    LIBRARY DESTINATION pyvale/feebee COMPONENT feebee
+    RUNTIME DESTINATION pyvale/feebee COMPONENT feebee)
+install(FILES src/pyvale/feebee/cpp/feebee.h DESTINATION pyvale/feebee/include COMPONENT feebee)
+
 # ----------------------------
 # COMMON_CPP module
 # ----------------------------
@@ -200,24 +246,6 @@ target_include_directories(strain_cpp PRIVATE src/pyvale/commoncpp src/pyvale/st
 target_link_libraries(strain_cpp PRIVATE OpenMP::OpenMP_CXX Eigen3::Eigen ${TIFF_LIBRARIES})
 apply_compile_flags(strain_cpp)
 install(TARGETS strain_cpp LIBRARY DESTINATION pyvale/strain)
-
-# ----------------------------
-# FEEBEE (RAYTRACER) module
-# ----------------------------
-file(GLOB RAYTRACER_SRC_FILES src/pyvale/feebee/cpp/*.cpp)
-file(GLOB SOBOL_SRC_FILES src/pyvale/feebee/cpp/sobol/*.cpp)
-
-nanobind_add_module(rtmaincpp MODULE ${RAYTRACER_SRC_FILES} ${SOBOL_SRC_FILES} src/pyvale/commoncpp/util.cpp)
-target_include_directories(rtmaincpp PRIVATE src/pyvale/commoncpp src/pyvale/feebee)
-if(DEFINED ENV{VALGRIND_INCLUDE_DIR})
-    target_include_directories(rtmaincpp SYSTEM PRIVATE "$ENV{VALGRIND_INCLUDE_DIR}")
-    if(WIN32 OR APPLE)
-        target_compile_definitions(rtmaincpp PRIVATE NVALGRIND)
-    endif()
-endif()
-target_link_libraries(rtmaincpp PRIVATE OpenMP::OpenMP_CXX Eigen3::Eigen)
-apply_compile_flags(rtmaincpp)
-install(TARGETS rtmaincpp LIBRARY DESTINATION pyvale/feebee)
 
 # Validation Cython module
 # ----------------------------

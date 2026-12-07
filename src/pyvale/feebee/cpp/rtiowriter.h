@@ -238,10 +238,7 @@ namespace outputwriter{
 
         // std::ios::binary is important for TIFF so Windows doesn't corrupt the file by changing \n to \r\n
         std::ofstream image_file(output_filepath, std::ios::binary);
-        if (!image_file.is_open()) {
-            std::cerr << "Failed to open the output file.\n";
-            return;
-        }
+        image_file.exceptions(std::ios::failbit | std::ios::badbit);
 
         // Write the TIFF Header (8 bytes)
         // "II" (little-endian), 42 (magic number), 8 (offset to first IFD)
@@ -404,10 +401,7 @@ namespace outputwriter{
         output_filepath.concat(".tiff");
 
         std::ofstream image_file(output_filepath, std::ios::binary);
-        if (!image_file.is_open()) {
-            std::cerr << "Failed to open the output file.\n";
-            return;
-        }
+        image_file.exceptions(std::ios::failbit | std::ios::badbit);
 
         // TIFF header: II, 42, first IFD at offset 8
         image_file.write("II\x2A\x00\x08\x00\x00\x00", 8);
