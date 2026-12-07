@@ -15,7 +15,46 @@ from process import normalise_matrix
 
 class SamplingQuality:
     '''
-    dosctring
+    Class that assesses the sampling quality of a user-inputted design matrix and how
+    well the parameter space is sampled. A number of tests are run.
+
+    Attributes:
+        design_matrix (np.array): design matrix to be tested
+
+    Methods:
+        maximin_quality(*scaling) -> int:
+            calculates the minimum pairwise separation (maximin quality) of the
+            normalised design matrix, taking into account repeated points and
+            optional parameter scaling. also calculates the average nearest
+            neighbour distance. These distances should be maximised.
+        discrepancy_measure() -> float:
+            caculates the centered discrepancy of the normalised design matrix
+            (measure of how evenly spread the sample points are). Lower values
+            suggest better space-filling
+        pairwise_parameter_corrrelation() -> float:
+            calculates the maximum and mean pairwise parameter correlation of the
+            design matrix - measures how accurately higher-dimensional data maps
+            into lower-dimensional space. Ideal result is between 0 and 0.05
+        degeneracy_diagnostics() -> float | np.array:
+            calculates 4 properties of the normalised design matrix. all give
+            information about how dimensions are being used.
+            1. design matrix condition number - ratio of largest : smallest
+            singular values. Ideal is close to 1
+            2. minimum singular value
+            3. singular value spectrum - all the matrix's singular values
+            4. effective dimension - how many independent pieces of information
+            the matrix provides to a model
+        scaling_diagnostics() -> float:
+            calculates the variance inflation factors (VIFs) - measures how much
+            a predictor variable's estimate gets 'inflated' due to overlap with
+            other predictor variables in the model. A high VIF suggests that one
+            variable can be easily predicted from others in the model.
+        
+        gather() -> None:
+            runs the above method and saves the variables correctly
+        display() -> None:
+            displays the calculated variables in a table alongside the ideal
+            values for them
     '''
 
     def __init__(self, design_matrix:np.array):
@@ -35,9 +74,21 @@ class SamplingQuality:
 
         self.gather()
 
-    def maximin_quality(self, *scaling) -> int:
+    def maximin_quality(self, *scaling) -> float:
         '''
-        docstring
+        method that calculates the minimin pairwise separation (maximin
+        quality) of the design matrix (normalised to unit hypercube). Ideal
+        is to maximise this quality
+
+        Args:
+            *scaling (float): deals with optional parameter scaling, if one
+            parameter needs more/less weighting than other, enter the index
+            of the column containing the parameter followed by the multiplier
+            to weight the parameter
+        
+        Returns:
+            maximin (float): the value for minimum pairwise separation
+            nearest (float): mean nearest neghbour calculation
         '''
 
         scaled_parameters = int(len(scaling) / 2)
@@ -63,18 +114,36 @@ class SamplingQuality:
 
         return maximin, nearest
 
-    def discrepancy_measure(self, design_matrix: np.array) -> float:
+    def discrepancy_measure(self) -> float:
         '''
-        docstring
+        calculates the centered discrepancy of the normalised design matrix.
+        is a measure of how the paramater space is filled and if it is even
+        or not. ideal result is 0.
+
+        Args:
+            None
+        
+        Returns:
+            discrepancy (float): centered discrepancy of matrix
         '''
-        discrepancy = qmc.discrepancy(design_matrix, method = "CD")
+        discrepancy = qmc.discrepancy(self.normalised_matrix, method = "CD")
 
         return discrepancy
 
-    def pairwise_paramater_correlation(self, design_matrix: np.array) -> float:
+    def pairwise_paramater_correlation(self) -> float:
         '''
-        docstring
+        calculates the maximum and mean pairwise parameter correlation of the
+        design matrix - measures how accurately higher-dimensional data maps
+        into lower-dimensional space. Ideal result is between 0 and 0.05 (max)
+
+        Args:
+            None
+        
+        Returns:
+            max_correlation (float): maximum pairwise parameter correlation
+            mean_correlation (float): mean pairwise paraneter correlation
         '''
+        design_matrix  = self.normalised_matrix
         correlation = np.corrcoef(design_matrix, rowvar = False)
         correlation_abs = np.abs(correlation)
 
@@ -84,10 +153,27 @@ class SamplingQuality:
 
         return maximum_correlation, mean_correlation
 
-    def degeneracy_diagnostics(self, design_matrix: np.array):
+    def degeneracy_diagnostics(self) -> float | np.array:
         '''
-        docstring
+        calculates 4 properties of the normalised design matrix. all give
+        information about how dimensions are being used.
+        1. design matrix condition number - ratio of largest : smallest
+        singular values. Ideal is close to 1
+        2. minimum singular value
+        3. singular value spectrum - all the matrix's singular values
+        4. effective dimension - how many independent pieces of information
+        the matrix provides to a model
+
+        Args:
+            None
+        
+        Returns:
+            condition_number (float): design matrix condition number
+            minimum_singular_value (float): smallest singular value
+            singular_value_spectrum (np.array): all singular values
+            effective_dimension (float): effective dimension of matrix
         '''
+        design_matrix = self.normalised_matrix
         centered_design_matrix = design_matrix - design_matrix.mean(axis=0)
         _, singular, _ = np.linalg.svd(centered_design_matrix, full_matrices=False)
 
@@ -101,10 +187,19 @@ class SamplingQuality:
     
         return condition_number, minimum_singular_value, singular_value_spectrum, effective_dimension
 
-    def scaling_diagnostics(self, design_matrix: np.array) -> float:
+    def scaling_diagnostics(self) -> float:
         '''
-        docstring
+        method for calculating the variance inflation factors of the design matrix, shows
+        how easy it is to infer other parameters from each other. The higher the VIF, the
+        easier it is to estimate parameters from existing ones.
+
+        Args:
+            None
+        
+        Returns:
+            variance_inflation_factors (float): VIF of design matrix
         '''
+        design_matrix = self.design_matrix
         correlation_matrix = np.corrcoef(design_matrix, rowvar=False)
         inverse_correlation_matrix = np.linalg.inv(correlation_matrix)
 
@@ -114,21 +209,32 @@ class SamplingQuality:
 
     def gather(self):
         '''
-        displays all values computed thus far in a table
-        explains value of each one
+        calls the methods peforming the calculations above and stores the returns
+        as correct variables
+
+        Args:
+            None
+        Returns:
+            None
         '''
 
-        self.maximin, self.nearest_neighbour = self.maximin_quality(self.normalised_matrix)
-        self.discrepancy = self.discrepancy_measure(self.normalised_matrix)
-        self.max_correlation, self.mean_correlation = self.pairwise_paramater_correlation(self.normalised_matrix)
-        self.condition_number, self.minimum_singular_value, self.singular_value_spectrum, self.effective_dimension = self.degeneracy_diagnostics(self.normalised_matrix)
-        self.vifs = self.scaling_diagnostics(self.design_matrix)
+        self.maximin, self.nearest_neighbour = self.maximin_quality()
+        self.discrepancy = self.discrepancy_measure()
+        self.max_correlation, self.mean_correlation = self.pairwise_paramater_correlation()
+        self.condition_number, self.minimum_singular_value, self.singular_value_spectrum, self.effective_dimension = self.degeneracy_diagnostics()
+        self.vifs = self.scaling_diagnostics()
 
         self.display()
 
     def display(self):
         '''
-        docstring
+        displays the results of the class
+
+        Args:
+            None
+    
+        Returns:
+            None
         '''
         print(tabulate([['Maximin Quality', round(self.maximin, 3), 'high'],
                         ['Mean Nearest Neighbour', round(self.nearest_neighbour, 3), 'high'],

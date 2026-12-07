@@ -9,7 +9,7 @@ User Workflow:
 5. Explain why the rankings differ and why this says nothing by itself about measurement informativeness
 '''
 
-from .. src.sampling import SamplingQuality #use relative imports here and make separate example folder
+from ..src.sampling import SamplingQuality #use relative imports here and make separate example folder
 
 input_matrix = matrix_generation(parameters)
 
