@@ -27,14 +27,17 @@ class SamplingQuality:
             normalised design matrix, taking into account repeated points and
             optional parameter scaling. also calculates the average nearest
             neighbour distance. These distances should be maximised.
+
         discrepancy_measure() -> float:
             caculates the centered discrepancy of the normalised design matrix
             (measure of how evenly spread the sample points are). Lower values
             suggest better space-filling
+
         pairwise_parameter_corrrelation() -> float:
             calculates the maximum and mean pairwise parameter correlation of the
             design matrix - measures how accurately higher-dimensional data maps
             into lower-dimensional space. Ideal result is between 0 and 0.05
+
         degeneracy_diagnostics() -> float | np.array:
             calculates 4 properties of the normalised design matrix. all give
             information about how dimensions are being used.
@@ -44,6 +47,7 @@ class SamplingQuality:
             3. singular value spectrum - all the matrix's singular values
             4. effective dimension - how many independent pieces of information
             the matrix provides to a model
+
         scaling_diagnostics() -> float:
             calculates the variance inflation factors (VIFs) - measures how much
             a predictor variable's estimate gets 'inflated' due to overlap with
@@ -52,6 +56,7 @@ class SamplingQuality:
         
         gather() -> None:
             runs the above method and saves the variables correctly
+
         display() -> None:
             displays the calculated variables in a table alongside the ideal
             values for them

@@ -9,12 +9,15 @@ User Workflow:
 5. Explain why the rankings differ and why this says nothing by itself about measurement informativeness
 '''
 
-from ..src.sampling import SamplingQuality #use relative imports here and make separate example folder
+from ..src.sampling import SamplingQuality
+from ..src.generate_matrix import 
+ #use relative imports here and make separate example folder
 
 input_matrix = matrix_generation(parameters)
 
 SamplingQuality(input_matrix)
 
+# will have an input for how matrix should be generated?? or am I meant to compute them all at the same time.
 
 
 

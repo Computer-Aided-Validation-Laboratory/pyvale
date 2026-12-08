@@ -16,94 +16,168 @@ youngs_modulus_range = 50*10**-3
 poissons_ratio = 0.33
 poissons_ratio_range = 0.05
 
-# should probs change the inputs here tho so that it will generate like x arrays
-# for x input parameters, use args/kwargs for the inputs?
-
-def random_matrix(samples: int, emod: float, pratio: float,
-                             emod_range: float, pratio_range: float) -> np.array:
-    '''
-    generates a design matrix based on user inputted parameters and parameter
-    spaces. matrix is generated randomly
-
-    Args:
-        samples (int): how many of each parameter is being generated (no. of rows)
-        emod (float): value of youngs modulus
-        pratio (float): value of poissons ratio
-        emod_range (float): plus minus for youngs mod (what values are generated between)
-        pratio_range (float): plus minus for poissons ratio
-
-    Returns:
-        design_matrx (np.array) -> the generated design matrix
-    '''
-
-    emod_min = emod - emod_range
-    emod_max = emod + emod_range
-
-    pratio_max = pratio - pratio_range
-    pratio_min = pratio + pratio_range
-
-    emod_array = random.uniform(low = emod_min, high = emod_max, size = samples)
-    pratio_array = random.uniform(low = pratio_min, high = pratio_max, size = samples)
-
-    design_matrix = np.column_stack((emod_array, pratio_array))
-
-    return design_matrix
-
-
-def latin_hypercube_matrix(samples: int, parameters: list, plus_minus: list) -> np.array:
-    '''
-    docstring
-    '''
-
-    parameters = np.asarray(parameters)
-    plus_minus = np.asarray(plus_minus)
+class GenerateMatrix:
+    '''class docstring
     
-    number_of_params = len(parameters)
+    Attributes:
+        samples (int): number of samples (rows in design matrix)
+        parameters (list): values of parameters (mean) being sampled around
+        plus_minus (list): values added/subtracted to/from parameter values to get the
+        parameter ranges being sampled
 
-    lowers = parameters - plus_minus
-    uppers = parameters + plus_minus
+    Methods:
+        random_matrix() -> np.array:
+            generates a design matrix based on user inputted parameters and parameter
+            spaces. matrix is generated randomly
+        
+        latin_hypercube_matrix() -> np.array:
+            generates a design matrix using latin hypercube sampling based on user
+            inputted parameter values and ranges
 
-    sampler = qmc.LatinHypercube(d=number_of_params)
+        cartesian_grid_matrix() -> np.array:
+            generates a design matrix using a cartesian grid if possible based on user
+            inputted parameter values and ranges
 
-    sample = sampler.random(n=samples)
+    '''
+    def __init__(self, samples: int, parameters: list, plus_minus: list):
 
-    design_matrix = qmc.scale(sample, l_bounds = lowers, u_bounds = uppers)
+        self.samples = samples
+        self.parameters = parameters
+        self.plus_minus = plus_minus
 
-    return design_matrix
+        self.generate()
 
-def cartesian_grid_matrix(samples:int, parameters: list, plus_minus: list) -> np.array:
-    '''docstring'''
+    def random_matrix(self) -> np.array:
+        '''
+        generates a design matrix based on user inputted parameters and parameter
+        spaces. matrix is generated randomly
 
-    design_matrix = None
+        Args:
+            None
 
-    target_samples = samples
-    n_parameters = len(parameters)
-    levels = max(2, int(np.ceil(target_samples**(1/n_parameters))))
+        Returns:
+            design_matrx (np.array) -> the generated design matrix
+        '''
 
-    if n_parameters >= 5:
-        print('too many parameters for suitable cartesian grid')
-    elif 3**n_parameters >= target_samples:
-        print('cartesian grid not suitable for design')
-    else:
-        parameters = np.asarray(parameters)
-        plus_minus = np.asarray(plus_minus)
+        parameters = np.asarray(self.parameters, dtype = float)
+        plus_minus = np.asarray(self.plus_minus, dtype = float)
+
+        if len(self.parameters) != len(self.plus_minus):
+            raise ValueError("parameters and plus_minus must be the same length")
+
+        mins = parameters - plus_minus
+        maxs = parameters + plus_minus
+
+
+        design_matrix = np.random.uniform(low=mins, high=maxs, size=(self.samples, len(self.parameters)))
+
+        return design_matrix
+
+
+    def latin_hypercube_matrix(self) -> np.array:
+        '''
+        generates a design matrix based on latin hypercube sampling. works by splitting the
+        parameter space into even probability bins and selecting a point in each one. then each
+        paramaters values are shuffled so that the samples are mixed up.
+
+        Args:
+            None
+
+        Returns:
+            design_matrix (np.array): design matrix to be used in subsequent analysis
+        '''
+
+        parameters = np.asarray(self.parameters, dtype = float)
+        plus_minus = np.asarray(self.plus_minus, dtype = float)
+
+        number_of_params = len(self.parameters)
+
+        if len(self.parameters) != len(self.plus_minus):
+            raise ValueError("parameters and plus_minus must be the same length")
+
+        lowers = parameters - plus_minus
+        uppers = parameters + plus_minus
+
+        sampler = qmc.LatinHypercube(d=number_of_params)
+        sample = sampler.random(n=self.samples)
+        design_matrix = qmc.scale(sample, l_bounds = lowers, u_bounds = uppers)
+
+        return design_matrix
+
+    def cartesian_grid_matrix(self) -> np.array:
+        '''
+        generates design matrix using cartesian grid. Will generate the grid based on the
+        condition that 3**(n_parameters) <= sample_number as otherwise will only have
+        two levels of comparison. If have more than 5 parameters, it will be too large to
+        use cartesian grid (minimum will be 3^5 = 243). raises ValueErrors if conditions are
+        broken.
+
+        Args:
+            None
+
+        Returns:
+            design_matrix (np.array): generated design matrix to be used in subsequent analysis
+        '''
+
+        design_matrix = None
+
+        target_samples = self.samples
+        n_parameters = len(self.parameters)
+        levels = max(2, int(np.ceil(target_samples**(1/n_parameters))))
+
+        if n_parameters >= 5:
+            raise ValueError('too many parameters for suitable cartesian grid')
+        if 3**n_parameters >= target_samples:
+            raise ValueError('cartesian grid not suitable for design - too many parameters for samples')
+
+        parameters = np.asarray(self.parameters, dtype = float)
+        plus_minus = np.asarray(self.plus_minus, dtype = float)
+
+        if len(self.parameters) != len(self.plus_minus):
+            raise ValueError("parameters and plus_minus must be the same length")
 
         lower = parameters - plus_minus
         higher = parameters + plus_minus
-        
+
         axes= [np.linspace(lo, hi, levels) for lo, hi in zip(lower, higher)]
 
         mesh = np.meshgrid(*axes, indexing='ij')
 
         design_matrix = np.stack([m.ravel() for m in mesh],axis=-1)
 
-    return design_matrix
+        return design_matrix
+
+    def generate(self) -> np.array:
+        '''
+        generates design matrices based on user inputted sample number, parameters
+        and parameter ranges. Runs the cartesian grid method if possible.
+
+        Args:
+            None
+        
+        Returns:
+            random_design_matrix (np.array): matrix generated from random generation
+            latin_hypercube_design_matrix (np.array): matrix generated using latin hypercube sampling
+            cartesian_grid_design_matrix (np.array): matrix generated using a cartesian grid
+        '''
+        random_design_matrix = self.random_matrix()
+        latin_hypercube_design_matrix = self.latin_hypercube_matrix()
+
+        if len(self.parameters) < 6 and (3**len(self.parameters) <= self.samples):
+            cartesian_grid_design_matrix = self.cartesian_grid_matrix()
+        else:
+            print('did not generate cartesian grid design matrix as parameter/samples values incompatible')
+            cartesian_grid_design_matrix = None
+        
+        return random_design_matrix, latin_hypercube_design_matrix, cartesian_grid_design_matrix
 
 
 if __name__ == "__main__":
-    matrix = random_matrix(samples = SAMPLES, emod = youngs_modulus,pratio = poissons_ratio,
-                           emod_range=youngs_modulus_range, pratio_range=poissons_ratio_range)
-    matrix = latin_hypercube_matrix(samples = SAMPLES, parameters = [youngs_modulus, poissons_ratio],
-                                    plus_minus = [youngs_modulus_range, poissons_ratio_range])
-    matrix = cartesian_grid_matrix(samples = SAMPLES, parameters = [youngs_modulus, poissons_ratio],
-                                   plus_minus =[youngs_modulus_range, poissons_ratio_range])
+
+    random_matrix, lhs_matrix, cartesian_matrix = GenerateMatrix(samples=SAMPLES, parameters = [youngs_modulus, poissons_ratio],
+                                                                plus_minus =[youngs_modulus_range, poissons_ratio_range])
+
+
+# might need to make it a bit better than this like is there a distribution that represents each parameter value
+# can do the bounds as some multiple of the standard deviations of the values - maybe ask joel what his inputs will
+# be.
