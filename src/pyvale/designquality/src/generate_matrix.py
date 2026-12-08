@@ -1,24 +1,21 @@
-'''module docstring'''
-# right just using this one to try get some code to go!
+'''
+contains class of GenerateMatrix which generates the design matrix based off of user-inputted parameters 
+and parameter spaces. contains three ways of doing this: randomly generated parameter values based off of
+parameter space, matrix generated from latin hypercube sampling and using cartesian grid if possible.
+also contains method 'normalise matrix' for normalising a matrix to the unit hypercube
+'''
 
 import numpy as np
 from numpy import random
-
 from scipy.stats import qmc
-
 from scipy.stats.qmc import LatinHypercube
 
-SAMPLES = 20
-
-youngs_modulus = 108*10**-3 #MPa
-youngs_modulus_range = 50*10**-3
-
-poissons_ratio = 0.33
-poissons_ratio_range = 0.05
 
 class GenerateMatrix:
-    '''class docstring
-    
+    '''
+    class for generating design matrices to be used in design quality assessments.
+    three options for generating a design 
+
     Attributes:
         samples (int): number of samples (rows in design matrix)
         parameters (list): values of parameters (mean) being sampled around
@@ -38,7 +35,10 @@ class GenerateMatrix:
             generates a design matrix using a cartesian grid if possible based on user
             inputted parameter values and ranges
 
+        generate() -> np.array
+            generates the matrices by running the above methods
     '''
+
     def __init__(self, samples: int, parameters: list, plus_minus: list):
 
         self.samples = samples
@@ -69,7 +69,7 @@ class GenerateMatrix:
         maxs = parameters + plus_minus
 
 
-        design_matrix = np.random.uniform(low=mins, high=maxs, size=(self.samples, len(self.parameters)))
+        design_matrix = random.uniform(low=mins, high=maxs, size=(self.samples, len(self.parameters)))
 
         return design_matrix
 
@@ -98,7 +98,7 @@ class GenerateMatrix:
         lowers = parameters - plus_minus
         uppers = parameters + plus_minus
 
-        sampler = qmc.LatinHypercube(d=number_of_params)
+        sampler = LatinHypercube(d=number_of_params)
         sample = sampler.random(n=self.samples)
         design_matrix = qmc.scale(sample, l_bounds = lowers, u_bounds = uppers)
 
@@ -172,10 +172,26 @@ class GenerateMatrix:
         return random_design_matrix, latin_hypercube_design_matrix, cartesian_grid_design_matrix
 
 
-if __name__ == "__main__":
+def normalise_matrix(design_matrix: np.array) -> np.array:
+    '''
+    computes the min-max normalised matrix based on the inputted design matrix
+    
+    Args:
+        design_matrix (np.array) -> user-inputted design matrix of shape (samples,
+        parameters)
+    Returns:
+        normalised_design_matrix (np.array) -> min-max scaled / normalised
+        design matrix
+    ''' 
+    maximum_values = design_matrix.max(axis = 0, keepdims = True)
+    minimum_values = design_matrix.min(axis = 0, keepdims = True)
 
-    random_matrix, lhs_matrix, cartesian_matrix = GenerateMatrix(samples=SAMPLES, parameters = [youngs_modulus, poissons_ratio],
-                                                                plus_minus =[youngs_modulus_range, poissons_ratio_range])
+    ranges = maximum_values - minimum_values
+
+    scale_factors = 1 / ranges
+    normalised_design_matrix = (design_matrix - minimum_values) * scale_factors
+
+    return normalised_design_matrix
 
 
 # might need to make it a bit better than this like is there a distribution that represents each parameter value

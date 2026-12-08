@@ -1,16 +1,14 @@
 '''
-module docstring
+contains SamplingQuality class which contains methods for assessing the
+sampling quality of an inputted design matrix
 '''
 
 import numpy as np
-
+from scipy.spatial.distance import cdist, pdist
 from scipy.stats import qmc
-from scipy.spatial.distance import cdist
-from scipy.spatial.distance import pdist
-
 from tabulate import tabulate
 
-from process import normalise_matrix
+from .generate_matrix import normalise_matrix
 
 
 class SamplingQuality:
