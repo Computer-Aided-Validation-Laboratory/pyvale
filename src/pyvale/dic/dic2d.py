@@ -367,13 +367,7 @@ def calculate_2d(reference: np.ndarray | str | Path,
     if num_threads is not None:
         commoncpp.set_num_threads(num_threads)
 
-    dicchecks._print_config_summary(
-        w, h, config.num_def_img, max_iterations, correlation_criteria,
-        shape_function, interpolation_routine, fft_filter,
-        fft_filter_threshold, fft_filter_radius, fft_filter_corr_power, method_enum.value,
-        precision, threshold, max_displacement, subset_size, subset_step,
-        num_threads, print_level, updated_seeds, None
-    )
+    dicchecks._print_config_summary(config, multiwindowconf, saveconf, layout=layout)
 
     # calling the c++ dic engine
     with diccpp.ostream_redirect(stdout=True, stderr=True):
