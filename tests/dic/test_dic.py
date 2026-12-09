@@ -31,29 +31,24 @@ def0 = dataset.dic_plate_rigid_cam0_def_small()
 def1 = dataset.dic_plate_rigid_cam1_def_small()
 
 ref0_hydro = dataset.dic_plate_with_hydro_cam0_ref()
-ref1_hydro = dataset.dic_plate_with_hydro_cam1_ref()
 def0_hydro = dataset.dic_plate_with_hydro_cam0_def()
-def1_hydro = dataset.dic_plate_with_hydro_cam1_def()
 
 def0_25px = dataset.dic_plate_rigid_cam0_def_25px()
 def0_50px = dataset.dic_plate_rigid_cam0_def_50px()
 
 
-calib_rigid_file = TEST_DIR / "calib_rigid.txt"
-calib_rigid = calib.loadtxt(calib_rigid_file)
-
-calib_hole_file = TEST_DIR / "calib_hole.txt"
-calib_hole = calib.loadtxt(calib_hole_file)
+calib_rigid = calib.loadtxt(dataset.dic_ex08_stereo_calibration())
 
 
 def_large = [def0_25px, def0_50px]
 
 roi_rigid = dic.RegionOfInterest(ref_image=ref0)
-roi_hydro = dic.RegionOfInterest(ref_image=ref0)
-roi_rigid.rect_boundary(left=5,right=100,bottom=100,top=5)
-roi_hydro.rect_boundary(left=10,right=10,bottom=10,top=10)
+roi_hydro = dic.RegionOfInterest(ref_image=ref0_hydro)
+roi_rigid.rect_boundary(left=400, right=400, bottom=650, top=650)
+roi_hydro.rect_boundary(left=400, right=400, bottom=580, top=580)
 
-seed = [50,200]
+plate_seed = [520, 770]
+synthetic_seed = [50, 200]
 
 # ------------------------------------------------------------------------------
 # Images
@@ -86,6 +81,7 @@ def_arr_scaled_offset = (def_arr_float * scale + offset).astype(original_dtype)
 # Ground truth displacements
 # ------------------------------------------------------------------------------
 u = [0.0, 0.4, 0.8, 1.0]
+RIGID_MM_PER_PX = 0.1
 
 
 # ------------------------------------------------------------------------------
@@ -178,10 +174,10 @@ def validate(
 
         if stereo:
             # check horizontal displacement MM
-            validate_col(output_file, -0.01 * gt_i, 13, rtol, atol_stereo)
+            validate_col(output_file, RIGID_MM_PER_PX * gt_i, 13, rtol, atol_stereo)
 
             # check vertical displacement MM
-            validate_col(output_file, 0.01 * gt_i, 14, rtol, atol_stereo)
+            validate_col(output_file, -RIGID_MM_PER_PX * gt_i, 14, rtol, atol_stereo)
 
 
 def validate_hydro(
@@ -204,10 +200,12 @@ def validate_hydro(
         u = dic_data[:, 2]
         v = dic_data[:, 3]
 
-        cx = (249.0) / 2.0
-        cy = (399.0) / 2.0
-        width = 999.0
-        height = 1499.0
+        # The 100 x 150 mm specimen spans 1000 x 1500 px in cam0.
+        # Subset coordinates index pixel centres, hence the half-pixel offset.
+        cx = calib_rigid.cam0.cx - 0.5
+        cy = calib_rigid.cam0.cy - 0.5
+        width = 1000.0
+        height = 1500.0
 
         u_gt = 2.0 * edge_disp * (x - cx) / width
         v_gt = 2.0 * edge_disp * (y - cy) / height
@@ -238,7 +236,7 @@ def test_2d_returned_results_match_saved_text_results(
         reference=ref0,
         deformed=def0,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -286,7 +284,7 @@ def test_2d_ssd_rigid(dic_temp_dir: Path, optimizer: str) -> None:
         reference=ref0,
         deformed=def0,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -312,7 +310,7 @@ def test_2d_nssd_scaled_image_rigid(dic_temp_dir: Path, optimizer: str) -> None:
         reference=ref_arr,
         deformed=def_arr_scaled,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -345,7 +343,7 @@ def test_2d_znssd_scaled_offset_image_rigid(
         reference=ref_arr,
         deformed=def_arr_scaled_offset,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -377,7 +375,7 @@ def test_2d_image_scan_znssd_affine(
         reference=ref0,
         deformed=def0,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -408,7 +406,7 @@ def test_2d_image_scan_znssd_rigid(
         reference=ref0,
         deformed=def0,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -439,7 +437,7 @@ def test_2d_image_scan_nssd_affine(
         reference=ref0,
         deformed=def0,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -468,7 +466,7 @@ def test_2d_rg_znssd_affine(dic_temp_dir: Path, optimizer: str) -> None:
         reference=ref0,
         deformed=def0,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -496,7 +494,7 @@ def test_2d_rg_znssd_quad(dic_temp_dir: Path, optimizer: str) -> None:
         reference=ref0,
         deformed=def0,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -526,7 +524,7 @@ def test_2d_singlewindow_znssd_affine(
         reference=ref0,
         deformed=def0,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -554,7 +552,7 @@ def test_2d_multiwindow_fft_large(dic_temp_dir: Path, optimizer: str) -> None:
         reference=ref0,
         deformed=def_large,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=32,
         subset_step=16,
         max_displacement=100,
@@ -587,7 +585,7 @@ def test_2d_multiwindow_rg_fft_large(
         reference=ref0,
         deformed=def_large,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=100,
@@ -620,7 +618,7 @@ def test_2d_singlewindow_fft_large(
         reference=ref0,
         deformed=def_large,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=100,
@@ -654,7 +652,7 @@ def test_2d_hydro_rg_znssd_affine(
         reference=ref0_hydro,
         deformed=def0_hydro,
         roi_mask=roi_hydro.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=21,
         subset_step=10,
         max_displacement=2,
@@ -684,7 +682,7 @@ def test_2d_hydro_rg_znssd_quad(
         reference=ref0_hydro,
         deformed=def0_hydro,
         roi_mask=roi_hydro.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=21,
         subset_step=10,
         max_displacement=2,
@@ -707,13 +705,65 @@ def test_2d_hydro_rg_znssd_quad(
 # STEREO
 # ------------------------------------------------------------------------------
 
+@pytest.mark.parametrize("reference_error_px", [0, 3])
+def test_3d_rejects_final_epipolar_error(
+    dic_temp_dir: Path, reference_error_px: int,
+) -> None:
+    image = np.random.default_rng(43).integers(0, 256, (128, 128), dtype=np.uint8)
+    right_reference = np.roll(image, (reference_error_px, -5), axis=(0, 1))
+    left_deformed = np.roll(image, 1, axis=1)
+    right_deformed = np.roll(left_deformed, (3 - reference_error_px, -5), axis=(0, 1))
+    camera = calib.CamIntrinsics(300., 300., 0., 64., 64., np.zeros(5))
+    calibration = calib.Calib(camera, camera, np.array([-20., 0., 0.]), np.zeros(3))
+    roi = dic.RegionOfInterest(image)
+    roi.rect_boundary(left=24, right=24, bottom=24, top=24)
+
+    result = dic.calculate_3d(
+        reference=[image, right_reference],
+        deformed=[left_deformed[None, ...], right_deformed[None, ...]],
+        roi_mask=roi.mask,
+        calibration=calibration,
+        seed=[64, 64],
+        subset_size=21,
+        subset_step=10,
+        max_displacement=8,
+        epi_search_distance=12,
+        epi_distance_threshold=2,
+        image_filter_kernel=1,
+        method="SINGLEWINDOW_RG",
+        output_results=False,
+        output_basepath=dic_temp_dir,
+        num_threads=1,
+        print_level=0,
+    )
+
+    stereo = result.stereo
+    assert stereo is not None and stereo.epi_dist_px is not None
+    rejected_frame = 0 if reference_error_px else 1
+    rejected = stereo.epi_dist_px[rejected_frame] > 2
+    assert np.any(rejected)
+    np.testing.assert_allclose(stereo.epi_dist_px[rejected_frame, rejected], 3, atol=0.1)
+    assert stereo.converged is not None and np.all(stereo.converged[rejected_frame, rejected])
+    for field in (stereo.x_mm, stereo.y_mm, stereo.z_mm, stereo.u_mm, stereo.v_mm, stereo.w_mm):
+        assert np.all(np.isnan(field[rejected_frame, rejected]))
+
+    if reference_error_px:
+        accepted_geometry = np.isfinite(stereo.epi_dist_px[1]) & (stereo.epi_dist_px[1] <= 2)
+        without_reference = rejected & accepted_geometry
+        assert np.any(without_reference)
+        for field in (stereo.u_mm, stereo.v_mm, stereo.w_mm):
+            assert np.all(np.isnan(field[1, without_reference]))
+    else:
+        assert np.any(np.isfinite(stereo.x_mm[0]))
+
+
 def test_3d_rg_znssd_affine(dic_temp_dir: Path, optimizer: str) -> None:
     dic.calculate_3d(
         reference=[ref0, ref1],
         deformed=[def0, def1],
         roi_mask=roi_rigid.mask,
-        calibration=calib_hole,
-        seed=seed,
+        calibration=calib_rigid,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -730,7 +780,7 @@ def test_3d_rg_znssd_affine(dic_temp_dir: Path, optimizer: str) -> None:
         dic_temp_dir / "test_3d_rg_znssd_affine_*.csv",
         u,
         atol=0.01,
-        atol_stereo=0.0001,
+        atol_stereo=0.001,
         stereo=True,
     )
 
@@ -742,8 +792,8 @@ def test_3d_rg_znssd_affine_incremental(
         reference=[ref0, ref1],
         deformed=[def0, def1],
         roi_mask=roi_rigid.mask,
-        calibration=calib_hole,
-        seed=seed,
+        calibration=calib_rigid,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -763,7 +813,7 @@ def test_3d_rg_znssd_affine_incremental(
         gt=u,
         stereo=True,
         atol=0.01,
-        atol_stereo=0.0001,
+        atol_stereo=0.001,
     )
 
 
@@ -772,8 +822,8 @@ def test_3d_rg_znssd_quad(dic_temp_dir: Path, optimizer: str) -> None:
         reference=[ref0, ref1],
         deformed=[def0, def1],
         roi_mask=roi_rigid.mask,
-        calibration=calib_hole,
-        seed=seed,
+        calibration=calib_rigid,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -791,7 +841,7 @@ def test_3d_rg_znssd_quad(dic_temp_dir: Path, optimizer: str) -> None:
         gt=u,
         stereo=True,
         atol=0.01,
-        atol_stereo=0.0005,
+        atol_stereo=0.005,
     )
 
 
@@ -808,7 +858,7 @@ def test_f32_support(dic_temp_dir: Path, optimizer: str) -> None:
         reference=ref_arr,
         deformed=def_arr,
         roi_mask=roi.mask,
-        seed=seed,
+        seed=synthetic_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=10,
@@ -845,7 +895,7 @@ def test_f64_support_with_filter(
         reference=ref_arr,
         deformed=def_arr,
         roi_mask=roi.mask,
-        seed=seed,
+        seed=synthetic_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=10,
@@ -884,7 +934,7 @@ def test_f64_support_with_fft(
         reference=ref_arr,
         deformed=def_arr,
         roi_mask=roi.mask,
-        seed=seed,
+        seed=synthetic_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=10,
@@ -919,8 +969,8 @@ def test_f64_stereo_support(dic_temp_dir: Path, optimizer: str) -> None:
         reference=reference,
         deformed=deformed,
         roi_mask=roi_rigid.mask,
-        calibration=calib_hole,
-        seed=seed,
+        calibration=calib_rigid,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -937,7 +987,7 @@ def test_f64_stereo_support(dic_temp_dir: Path, optimizer: str) -> None:
         dic_temp_dir / "test_f64_stereo_*.csv",
         u,
         atol=0.01,
-        atol_stereo=0.0001,
+        atol_stereo=0.001,
         stereo=True,
     )
 

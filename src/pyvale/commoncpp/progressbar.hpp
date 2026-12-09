@@ -22,6 +22,7 @@
 
 class ProgressBar {
 private:
+    bool terminal_output;
     std::string message;
     int total_iterations;
     int current_iter;
@@ -38,7 +39,8 @@ private:
 public:
     // Constructor
     ProgressBar(const std::string& msg, int total_iters)
-        : message(msg),
+        : terminal_output(is_terminal()),
+          message(terminal_output ? msg : strip_ansi_style(msg)),
           total_iterations(total_iters),
           current_iter(0),
           last_iter(0),
@@ -66,12 +68,21 @@ public:
             start_time = std::chrono::steady_clock::now();
             last_update_time = start_time;
             started = true;
-            hide_cursor();
+            if (terminal_output) {
+                std::cout << "\033[?25l";
+            }
 
             std::string time = "[" + common_util::current_datetime_ms() +"] ";
 
             // Print message line once; keep the progress line open for carriage-return updates.
             std::cout << time << message << "\n";
+            if (!terminal_output) {
+                std::cout << std::flush;
+            }
+        }
+
+        if (!terminal_output) {
+            return;
         }
 
         while (next_update_percent <= percent) {
@@ -81,26 +92,11 @@ public:
         // Time
         auto now = std::chrono::steady_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(now - start_time);
-        std::string time_str = common_util::format_duration_ms(duration);
 
         last_update_time = now;
         last_iter = current_iter;
 
-        // Progress bar
-        std::string bar = make_bar(percent);
-
-        // Build progress line
-        std::ostringstream progress;
-        progress << "["
-                 << bar << "] "
-                 << std::fixed << std::setprecision(1)
-                 << std::setw(5) << percent << "%  "
-                 << "(" << std::setw(6) << current_iter
-                 << "/" << std::setw(6) << total_iterations << ")  "
-                 << std::setprecision(2)
-                 << "Time: " << std::setw(10) << time_str;
-
-        const std::string progress_line = progress.str();
+        const std::string progress_line = format_progress_line(percent, duration);
         const std::size_t padding =
             last_progress_chars > progress_line.size()
                 ? last_progress_chars - progress_line.size()
@@ -116,15 +112,22 @@ public:
         update(current_iter + 1);
     }
 
-    // Finish — leaves both message and progress bar visible, cursor on new line
+    // Print the final progress line and leave the cursor on a new line.
     void finish() {
-        if (started && current_iter < total_iterations) {
+        if (!started) {
+            return;
+        }
+        if (!terminal_output) {
+            current_iter = total_iterations;
+            const auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - start_time);
+            std::cout << format_progress_line(100.0, duration) << '\n' << std::flush;
+            return;
+        }
+        if (current_iter < total_iterations) {
             update(total_iterations);
         }
-        if (started) {
-            std::cout << "\n" << std::flush;
-        }
-        show_cursor();
+        std::cout << "\n\033[?25h" << std::flush;
     }
 
     // Reset
@@ -137,6 +140,31 @@ public:
     }
 
 private:
+    static std::string strip_ansi_style(std::string text) {
+        std::size_t start = 0;
+        while ((start = text.find("\033[", start)) != std::string::npos) {
+            const auto end = text.find_first_not_of("0123456789;:", start + 2);
+            if (end != std::string::npos && text[end] == 'm') {
+                text.erase(start, end - start + 1);
+            } else {
+                start += 2;
+            }
+        }
+        return text;
+    }
+
+    std::string format_progress_line(
+        double percent, std::chrono::milliseconds duration) const {
+        std::ostringstream progress;
+        progress << "[" << make_bar(percent) << "] "
+                 << std::fixed << std::setprecision(1)
+                 << std::setw(5) << percent << "%  "
+                 << "(" << std::setw(6) << current_iter
+                 << "/" << std::setw(6) << total_iterations << ")  "
+                 << "Time: " << std::setw(10) << common_util::format_duration_ms(duration);
+        return progress.str();
+    }
+
     // Build visual bar
     std::string make_bar(double percent) const {
         int filled = static_cast<int>(std::round((percent / 100.0) * BAR_WIDTH));
@@ -175,18 +203,6 @@ private:
         }
 
         return oss.str();
-    }
-
-    static void hide_cursor() {
-        if (is_terminal()) {
-            std::cout << "\033[?25l" << std::flush;
-        }
-    }
-
-    static void show_cursor() {
-        if (is_terminal()) {
-            std::cout << "\033[?25h" << std::flush;
-        }
     }
 
     static bool is_terminal() {
