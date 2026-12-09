@@ -13,6 +13,7 @@ import pyvale.calib as calib
 import pyvale.strain as strain
 import pyvale.data as dataset
 from pyvale.dic.dicresults import Results, StereoResults
+from pyvale.strain.strainresults import StrainResults
 
 
 
@@ -293,53 +294,31 @@ def test_principal_strains(tmp_path: Path):
     assert np.all(result.eps1 >= result.eps2)
 
 
-def run_strain_test(window_element: int, optimizer: str, output_path: Path):
+def run_strain_test(
+    window_element: int, optimizer: str, output_path: Path
+) -> StrainResults:
     ref0 = dataset.dic_plate_with_hole_cam0_ref()
     ref1 = dataset.dic_plate_with_hole_cam1_ref()
     def0 = dataset.dic_plate_with_hole_cam0_def()
     def1 = dataset.dic_plate_with_hole_cam1_def()
 
     roi = dic.RegionOfInterest(ref0)
-    roi.read_yaml(Path(__file__).parent / "roi.yaml")
+    roi.read_yaml(dataset.dic_ex02_roi())
 
-    calibration = calib.loadtxt(Path(__file__).parent / "calib_hole.txt")
-
-    common = dict(
+    dic.calculate_3d(
+        reference=[ref0, ref1],
+        deformed=[def0, def1],
+        calibration=calib.loadtxt(dataset.dic_ex08_stereo_calibration()),
         roi_mask=roi.mask,
         seed=roi.seed,
         subset_size=21,
         subset_step=10,
         max_displacement=10,
         output_basepath=output_path,
+        output_prefix="dic_3d_",
         output_delimiter=",",
         image_filter_kernel=1,
-    )
-
-    dic.calculate_2d(
-        reference=ref0,
-        deformed=def0,
-        output_prefix="dic_2d_",
         optimizer=optimizer,
-        **common,
-    )
-
-    strain.calculate_2d(
-        data=output_path / "dic_2d_*csv",
-        window_size=5,
-        window_element=window_element,
-        output_basepath=output_path,
-        output_prefix="strain_2d_",
-        strain_formulation="ALMANSI",
-        partial_window=1,
-    )
-
-    dic.calculate_3d(
-        reference=[ref0, ref1],
-        deformed=[def0, def1],
-        calibration=calibration,
-        output_prefix="dic_3d_",
-        optimizer=optimizer,
-        **common,
     )
 
     strain.calculate_3d(
@@ -352,16 +331,13 @@ def run_strain_test(window_element: int, optimizer: str, output_path: Path):
         partial_window=1,
     )
 
-    return (
-        strain.import_2d(output_path / "strain_2d_*"),
-        strain.import_3d(output_path / "strain_3d_*"),
-    )
+    return strain.import_3d(output_path / "strain_3d_*")
 
 
 @pytest.mark.parametrize("window_element", [4, 9])
 @pytest.mark.parametrize("optimizer", ["FALM", "ICGN"])
 def test_strain_3d(window_element: int, optimizer: str, tmp_path: Path):
-    _, strain_3d = run_strain_test(window_element, optimizer, tmp_path)
+    strain_3d = run_strain_test(window_element, optimizer, tmp_path)
 
     if optimizer == "FALM":
         gold_name = f"strain_3d_q{window_element}.npz"

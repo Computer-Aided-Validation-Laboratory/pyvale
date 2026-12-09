@@ -191,7 +191,7 @@ void retry_bad_points(const Interpolator &interp_ref,
                 ss_ref.shift_to_local_coordinates(cx, cy);
 
                 opt->average_params_from_neigh(results_def.p, successful,
-                                               ss_grid.neigh[idx]);
+                                               ss_grid, idx);
                 OptResult retry_res(opt->num_params);
                 if (ss_ref.sum != 0) {
                     retry_res = opt->solve(cx, cy, ss_ref, ss_def, interp_ref, interp_def);

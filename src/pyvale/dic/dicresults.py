@@ -60,8 +60,9 @@ class StereoResults:
 
     epi_dist_px: np.ndarray | None = None
     """Perpendicular distance from the undistorted right subset centre to the
-    epipolar line of the undistorted left centre, in pixels. Missing or invalid
-    matches are NaN. shape=(img_num,y,x), or (img_num,subset) for column layout.
+    epipolar line of the undistorted left centre, in pixels. Distances above
+    the triangulation limit are retained. Missing distances are NaN.
+    shape=(img_num,y,x), or (img_num,subset) for column layout.
     """
 
 @dataclass(slots=True)
