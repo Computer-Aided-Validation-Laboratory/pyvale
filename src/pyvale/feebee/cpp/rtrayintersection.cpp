@@ -1203,6 +1203,10 @@ void intersect_BLAS(const Ray& ray,
     //std::vector<int> stack; Previous version - this works with parallelisation, but heap allocates the vector every time a ray calls intersect_BLAS, which is not good for performance
     static thread_local std::vector<int> stack; // Reuse a per-thread stack. Each worker gets its own buffer so OpenMP safe
     stack.clear(); // Needed in the thread_local variant; keeps the already-reserved capacity to remove heap allocation
+    // Cheap initial reserve that should cover typical trees without reallocations
+    if (stack.capacity() < 64) {
+        stack.reserve(64);
+    }
     stack.push_back(mesh_bvh.root_idx);
 
      while(!stack.empty()){
@@ -1313,6 +1317,10 @@ bool intersect_TLAS(const Ray& ray,
     //std::vector<int> stack; Previous version - this works with parallelisation, but heap allocates the vector every time a ray calls intersect_BLAS, which is not good for performance
     static thread_local std::vector<int> stack; // Different thread_local buffer to the one in intersect_BLAS (separate function scope), so they do not clash in parallelised execution
     stack.clear();
+    // Cheap initial reserve that should cover typical trees without reallocations
+    if (stack.capacity() < 64) {
+        stack.reserve(64);
+    }
     stack.push_back(0); // Push root index
 
      while(!stack.empty()){

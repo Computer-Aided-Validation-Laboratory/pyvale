@@ -41,8 +41,11 @@ namespace renderer{
 
         //std::vector<RayState> stack; // Not thread safe
         thread_local std::vector<RayState> stack; // Thread safe
-        stack.clear(); // Ensure clean state before starting
-        stack.reserve(MAX_DEPTH);
+        stack.clear(); // Ensure clean state before starting; keeps existing capacity.
+        const std::size_t required_capacity = static_cast<std::size_t>(MAX_DEPTH) + 1u;
+        if (stack.capacity() < required_capacity) {
+            stack.reserve(required_capacity);
+        }
          // [SOBOL] Seed the primary ray state with the per-path sampler so it is inherited by every spawned secondary ray (the sampler is copied on
         // each emplace_back; depth selects the dimensions)
         stack.emplace_back(primary_ray, sampler);
