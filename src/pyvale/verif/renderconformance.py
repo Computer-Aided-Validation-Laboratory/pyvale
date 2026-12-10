@@ -52,7 +52,7 @@ def render_backend_case(
 
 
 def feebee_scene(case: RenderConformanceCase) -> render.Scene3D:
-    """Build a case for validation before the Feebee backend lands."""
+    """Build a case for validation."""
     mesh = _common_mesh(
         case,
         render.FeebeeColourShader(
@@ -189,13 +189,7 @@ def _render_feebee(
     output_dir: Path,
 ) -> np.ndarray:
     del output_dir
-    mesh = _common_mesh(
-        case,
-        render.FeebeeColourShader(
-            np.full((2, len(case.connectivity), 3), 0.65),
-        ),
-    )
-    result = render.Feebee().render(render.Scene3D([mesh], [_camera_3d()]))
+    result = render.Feebee(omp_thread_count=1).render(feebee_scene(case))
     assert result.images is not None
     return result.images
 

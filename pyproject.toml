@@ -1,6 +1,6 @@
 [build-system]
 requires = ["setuptools>=61.0", "wheel", "Cython>=3.0.0", "numpy>=2.0.0",
-    "pybind11>=2.13.6", "scikit-build-core>=0.11.6"]
+    "pybind11>=2.13.6", "scikit-build-core>=0.11.6", "nanobind>=2.9.2"]
 build-backend = "scikit_build_core.build"
 
 [project]
@@ -36,6 +36,8 @@ dependencies = [
   "gmsh>=4.15.2",
   "rabbit-fem>=2026.11.0",
   "pymoo>=0.6.2",
+  "meshio>=5.3.5",
+  "vedo>=2025.5.4"
 ]
 
 [project.optional-dependencies]
@@ -50,6 +52,10 @@ dev = [
   "pybind11>=2.13.6",
   "scikit-build-core>=0.11.6",
   "ninja>=1.13.0",
+  "nanobind>=2.9.2",
+  "vedo>=2025.5.4",
+  "meshio>=5.3.5",
+  "netgen>=0.3.0",
   "sphinx",
   "babel",
   "docutils",
@@ -83,7 +89,7 @@ dev = [
   "trame",
   "trame-vtk",
   "trame-vuetify",
-  "urllib3"
+  "urllib3",
 ]
 
 [tool.pytest.ini_options]

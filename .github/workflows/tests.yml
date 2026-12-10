@@ -7,6 +7,39 @@ on:
   workflow_dispatch:
 
 jobs:
+  feebee-c-smoke:
+    name: Feebee C ABI smoke test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-26]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Select GCC with OpenMP on macOS
+        if: runner.os == 'macOS'
+        run: |
+          echo "CC=gcc-15" >> "$GITHUB_ENV"
+          echo "CXX=g++-15" >> "$GITHUB_ENV"
+
+      - name: Configure standalone Feebee
+        run: >-
+          cmake -S . -B build-feebee
+          -DPYVALE_FEEBEE_C_ONLY=ON
+          -DPYVALE_FEEBEE_BUILD_TESTS=ON
+          -DCMAKE_DISABLE_FIND_PACKAGE_Python=ON
+          -DCMAKE_DISABLE_FIND_PACKAGE_Python3=ON
+
+      - name: Build C smoke test
+        run: cmake --build build-feebee --config Release --target feebee_c_smoke --parallel
+
+      - name: Run C smoke test
+        run: >-
+          ctest --test-dir build-feebee -C Release -R '^feebee_c_smoke$'
+          --no-tests=error --output-on-failure
+
   test:
     runs-on: ${{ matrix.os }}
     strategy:
@@ -49,7 +82,41 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: |
           sudo apt update
-          sudo apt install -y libegl1 libgl1 libglu1-mesa libxext6 libx11-6
+          sudo apt install -y libegl1 libgl1 libglu1-mesa libxext6 libx11-6 valgrind
+
+      - name: Install Valgrind headers (Windows and macOS)
+        if: runner.os == 'Windows' || runner.os == 'macOS'
+        shell: python
+        run: |
+          import hashlib
+          import io
+          import os
+          from pathlib import Path
+          import tarfile
+          from urllib.request import urlopen
+
+          release = "valgrind-3.28.0"
+          url = f"https://sourceware.org/pub/valgrind/{release}.tar.bz2"
+          with urlopen(url, timeout=60) as response:
+              data = response.read()
+          expected_sha256 = "9f7a18d128f05d3a80fea53e6953f34aad7200a425ceaee46099a8a798a7dd9c"
+          if hashlib.sha256(data).hexdigest() != expected_sha256:
+              raise RuntimeError("Valgrind source archive checksum mismatch")
+
+          include_dir = Path(os.environ["RUNNER_TEMP"]) / "valgrind-include"
+          headers = include_dir / "valgrind"
+          headers.mkdir(parents=True, exist_ok=True)
+          with tarfile.open(fileobj=io.BytesIO(data), mode="r:bz2") as archive:
+              callgrind = archive.extractfile(f"{release}/callgrind/callgrind.h").read()
+              template = archive.extractfile(f"{release}/include/valgrind.h.in").read()
+          (headers / "callgrind.h").write_bytes(callgrind)
+          major, minor, _ = release.removeprefix("valgrind-").split(".")
+          valgrind = template.replace(b"@VG_VER_MAJOR@", major.encode())
+          valgrind = valgrind.replace(b"@VG_VER_MINOR@", minor.encode())
+          (headers / "valgrind.h").write_bytes(valgrind)
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
+              print(f"VALGRIND_INCLUDE_DIR={include_dir.as_posix()}", file=env_file)
 
       - name: Install libtiff (macOS)
         if: startsWith(matrix.os, 'macos')
