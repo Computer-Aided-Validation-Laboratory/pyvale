@@ -156,7 +156,7 @@ class SamplingQuality:
 
         return maximum_correlation, mean_correlation
 
-    def degeneracy_diagnostics(self) -> float | np.array:
+    def degeneracy_diagnostics(self) -> np.ndarray | float:
         '''
         calculates 4 properties of the normalised design matrix. all give
         information about how dimensions are being used.
@@ -249,15 +249,3 @@ class SamplingQuality:
                         ['Singular Value Spectrum', np.round(self.singular_value_spectrum, decimals=2), 'N/A'],
                         ['Effective Dimension', round(self.effective_dimension, 3), '1'],
                         ['Scaling Diagnostics', np.round(self.vifs, decimals=3), '1']], headers=['Diagnostic', 'Result', 'Ideal Result']))
-
-
-design_matrix_input = np.asarray(
-    [[1, 2, 3, 14, 5, 6],
-     [3, 16, 7, 8, 9, 2],
-     [6, 13, 26, 8, 16, 9],
-     [11, 13, 9, 12, 10, 7],
-     [7, 8, 2, 13, 16, 8]])
-
-
-if __name__ == '__main__':
-    x = SamplingQuality(design_matrix_input)
