@@ -3,18 +3,21 @@
 # License: MIT
 # Copyright (C) 2025 The Computer Aided Validation Team
 #===============================================================================
-from pathlib import Path
 import copy
+from pathlib import Path
+
 import numpy as np
+
+import pyvale.data as dataset
 import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.mooseherder as mh
 import pyvale.sensorsim as sens
 import pyvale.verif.pointsens as pointsens
-import pyvale.verif.pointsensscalar as pointsensscalar
-import pyvale.verif.pointsensvector as pointsensvector
-import pyvale.verif.pointsenstensor as pointsenstensor
 import pyvale.verif.pointsensmech as pointsensmech
-import pyvale.data as dataset
+import pyvale.verif.pointsensscalar as pointsensscalar
+import pyvale.verif.pointsenstensor as pointsenstensor
+import pyvale.verif.pointsensvector as pointsensvector
 
 
 def load_simdata_list(data_paths: list[Path],
@@ -22,7 +25,7 @@ def load_simdata_list(data_paths: list[Path],
     sim_list = []
     for pp in data_paths:
         sim_data = mh.ExodusLoader(pp).load_all_sim_data()
-        sim_data = sens.scale_length_units(scale=1000.0,
+        sim_data = geom.scale_length_units(scale=1000.0,
                                             sim_data=sim_data,
                                             disp_keys=disp_keys)
         sim_list.append(sim_data)
@@ -47,7 +50,7 @@ def simdata_list_3d() -> list[io.SimData]:
 
 def sens_pos_2d() -> dict[str,np.ndarray]:
     # Geometry does not change
-    sim_dims = sens.simtools.get_sim_dims(simdata_list_2d()[0])
+    sim_dims = geom.get_sim_dims(simdata_list_2d()[0])
     sens_pos = {}
 
     x_lims = sim_dims["x"]
@@ -55,7 +58,7 @@ def sens_pos_2d() -> dict[str,np.ndarray]:
     z_lims = (0,0)
 
     n_sens = (2,2,1)
-    sens_pos["grid-22"] = sens.gen_pos_grid_inside(n_sens,x_lims,y_lims,z_lims)
+    sens_pos["grid-22"] = geom.gen_pos_grid_inside(n_sens,x_lims,y_lims,z_lims)
 
     return sens_pos
 
@@ -115,7 +118,7 @@ def exp_sim_2d() -> dict[str,sens.ExperimentSimulator]:
         sens_noerrs = {}
         sens_noerrs["scal"] = pointsensscalar.sens_array_noerrs(sim_list[0],
                                                 sens_data_dict[ss],
-                                                spatial_dims=sens.EDim.TWOD)
+                                                spatial_dims=geom.EDim.TWOD)
         sens_noerrs["vect"] = pointsensvector.sens_array_2d_noerrs(sim_list[0],
                                                          sens_data_dict[ss])
         sens_noerrs["tens"] = pointsenstensor.sens_array_2d_noerrs(sim_list[0],

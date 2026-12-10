@@ -23,39 +23,48 @@ the workflow as: setup/pre-processing; run simulation; post-processing, analysis
 & visualisation.
 """
 
+import os
 from pathlib import Path
-import numpy as np
+
 import matplotlib.pyplot as plt
+import numpy as np
+
+import pyvale.data as dataset
+import pyvale.dataio as io
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 
 # pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
-import pyvale.mooseherder as mh
-import pyvale.data as dataset
+
+SHOW_PLOTS = False
 
 #%%
 # 1. Load physics simulation data
 # -------------------------------
 data_path: Path = dataset.thermomechanical_3d_path()
 sim_data: io.SimData = mh.ExodusLoader(data_path).load_all_sim_data()
-sim_data: io.SimData = sens.scale_length_units(scale=1000.0,
+sim_data: io.SimData = geom.scale_length_units(scale=1000.0,
                                                sim_data=sim_data,
                                                disp_keys=None)
 
 #%%
 # 2. Build a virtual sensor array
 # --------------------------------
-sens_pos: np.ndarray = sens.gen_pos_grid_inside(num_sensors=(1,4,1),
+sens_pos: np.ndarray = geom.gen_pos_grid_inside(num_sensors=(1,4,1),
                                                     x_lims=(12.5,12.5),
                                                     y_lims=(0.0,33.0),
                                                     z_lims=(0.0,12.0))
 sens_data = sens.SensorData(positions=sens_pos)
 
-sens_array: sens.SensorsPoint = sens.SensorFactory.scalar_point(
+sens_array_field = sens.FieldScalar(
     sim_data,
-    sens_data,
     comp_key="temperature",
-    spatial_dims=sens.EDim.THREED,
+    spatial_dims=geom.EDim.THREED,
+)
+sens_array: sens.SensorsPoint = sens.SensorsPoint(
+    sensor_data=sens_data,
+    field=sens_array_field,
     descriptor=sens.DescriptorFactory.temperature(),
 )
 
@@ -80,8 +89,9 @@ sens_array.set_error_chain(err_chain)
 sims: dict[str,io.SimData] = {"sim_nominal":sim_data,}
 sensors: dict[str,sens.ISensorArray] = {"temp_sens":sens_array,}
 
-exp_sim_opts = sens.ExpSimOpts(workers=4,para=sens.EExpSimPara.ALL)
-exp_sim = sens.ExperimentSimulator(sims,sensors,exp_sim_opts)
+exp_sim = sens.ExperimentSimulator(
+    sims, sensors, workers=4, progress=os.getenv("PYVALE_EXAMPLE_PROGRESS") != "0"
+)
 
 exp_data: dict[tuple[str,...],np.ndarray] = (
     exp_sim.run_experiments(num_exp_per_sim=100)
@@ -100,17 +110,19 @@ output_path = Path.cwd() / "pyvale-output"
 if not output_path.is_dir():
     output_path.mkdir(parents=True, exist_ok=True)
 
-pv_plot = sens.plot_point_sensors_on_sim(sens_array,"temperature")
+pv_plot = sens.plot_point_sensors_on_sim(
+    sens_array,
+    "temperature",
+    vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+)
 pv_plot.camera_position = [(59.354, 43.428, 69.946),
                             (-2.858, 13.189, 4.523),
                             (-0.215, 0.948, -0.233)]
 
-# Set to False to show an interactive plot instead of saving the figure
-pv_plot.off_screen = True
-if pv_plot.off_screen:
-    pv_plot.screenshot(output_path/"basics_ex0_locs.png")
-else:
+pv_plot.screenshot(output_path/"basics_ex0_locs.png")
+if SHOW_PLOTS:
     pv_plot.show()
+pv_plot.close()
 
 # %%
 # .. image:: /_static/basics_ex0_locs.png

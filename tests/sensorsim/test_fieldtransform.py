@@ -4,7 +4,6 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 # ==============================================================================
 
-"""Unit tests for vector and tensor coordinate field transformations."""
 
 import numpy as np
 import pytest
@@ -24,7 +23,6 @@ from pyvale.sensorsim.fieldtransform import (
 
 
 def test_vector_transform_2d_matches_matrix_product() -> None:
-    """2D vector helpers match matrix multiplication with non-symmetric T."""
     trans_mat = np.array([[1.7, -2.4], [0.8, 3.1]], dtype=np.float64)
     vector = np.array([[1.0, 4.0, -2.0], [-3.0, 5.0, 6.0]], dtype=np.float64)
 
@@ -39,7 +37,6 @@ def test_vector_transform_2d_matches_matrix_product() -> None:
 
 
 def test_vector_transform_3d_matches_matrix_product() -> None:
-    """3D vector helpers match matrix multiplication with 3D rotations."""
     rot = Rotation.from_euler("xyz", (17.0, -31.0, 48.0), degrees=True)
     matrix = rot.as_matrix().T
     vector = np.array(
@@ -57,7 +54,6 @@ def test_vector_transform_3d_matches_matrix_product() -> None:
 
 
 def test_tensor_transform_2d_matches_matrix_product() -> None:
-    """2D tensor helpers match T @ S @ T.T for symmetric 2D tensors."""
     rot = Rotation.from_euler("z", 33.0, degrees=True)
     matrix_3d = rot.as_matrix().T
     matrix_2d = matrix_3d[:2, :2]
@@ -84,7 +80,6 @@ def test_tensor_transform_2d_matches_matrix_product() -> None:
 
 
 def test_tensor_transform_3d_matches_matrix_product() -> None:
-    """3D tensor helpers match T @ S @ T.T using Voigt components."""
     rot = Rotation.from_euler("xyz", (17.0, -31.0, 48.0), degrees=True)
     matrix = rot.as_matrix().T
     tensor_mat = np.array(
@@ -130,7 +125,6 @@ def test_tensor_transform_3d_matches_matrix_product() -> None:
 
 
 def test_validate_rotation_planar_2d() -> None:
-    """Planar 2D rotation validator accepts Z rotations and rejects others."""
     # Pure Z rotation is planar
     rot_z = Rotation.from_euler("z", 45.0, degrees=True)
     validate_rotation_planar_2d(rot_z.as_matrix())

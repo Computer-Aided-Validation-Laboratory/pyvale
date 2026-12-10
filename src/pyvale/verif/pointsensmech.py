@@ -4,12 +4,14 @@
 # Copyright (C) 2025 The Computer Aided Validation Team
 #===============================================================================
 import numpy as np
+
+import pyvale.data as dataset
+import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.mooseherder as mh
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
 import pyvale.verif.pointsens as pointsens
 import pyvale.verif.pointsensconst as pointsensconst
-import pyvale.data as dataset
 
 """
 DEVELOPER VERIFICATION MODULE
@@ -36,7 +38,7 @@ def simdata_mech_3d() -> io.SimData:
     data_path = dataset.element_case_output_path(dataset.EElemTest.HEX20)
     sim_data = mh.ExodusLoader(data_path).load_all_sim_data()
     field_comps = ("disp_x","disp_y","disp_z")
-    sim_data = sens.scale_length_units(scale=1000.0,
+    sim_data = geom.scale_length_units(scale=1000.0,
                                         sim_data=sim_data,
                                         disp_keys=field_comps)
     return sim_data
@@ -49,7 +51,7 @@ def simdata_mech_3d_nomesh() -> io.SimData:
 
 
 def sens_pos_2d(sim_data: io.SimData) -> dict[str,np.ndarray]:
-    sim_dims = sens.simtools.get_sim_dims(sim_data)
+    sim_dims = geom.get_sim_dims(sim_data)
     sens_pos = {}
 
     x_lims = sim_dims["x"]
@@ -57,16 +59,16 @@ def sens_pos_2d(sim_data: io.SimData) -> dict[str,np.ndarray]:
     z_lims = (0,0)
 
     n_sens = (1,4,1)
-    sens_pos["line-4"] = sens.gen_pos_grid_inside(n_sens,x_lims,y_lims,z_lims)
+    sens_pos["line-4"] = geom.gen_pos_grid_inside(n_sens,x_lims,y_lims,z_lims)
 
     n_sens = (2,3,1)
-    sens_pos["grid-23"] = sens.gen_pos_grid_inside(n_sens,x_lims,y_lims,z_lims)
+    sens_pos["grid-23"] = geom.gen_pos_grid_inside(n_sens,x_lims,y_lims,z_lims)
 
     return sens_pos
 
 
 def sens_pos_3d(sim_data: io.SimData) -> dict[str,np.ndarray]:
-    sim_dims = sens.simtools.get_sim_dims(sim_data)
+    sim_dims = geom.get_sim_dims(sim_data)
     (x_min,x_max) = sim_dims["x"]
     (y_min,y_max) = sim_dims["y"]
     (z_min,z_max) = sim_dims["z"]

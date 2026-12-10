@@ -14,13 +14,16 @@ is migrated in a separate change.
 from __future__ import annotations
 
 from types import MappingProxyType
+from typing import TYPE_CHECKING
 
 import numpy as np
 
-from pyvale.dataio import _simdata_meshconv_api as _core
-from pyvale.dataio import _simdata_meshconv_impl as _impl
-from pyvale.dataio.simdata import EMeshType as PyValeMeshType
-from pyvale.dataio.simdata import SimData
+from pyvale.geomops import _simdata_meshconv_api as _core
+from pyvale.geomops import _simdata_meshconv_impl as _impl
+
+if TYPE_CHECKING:
+    from pyvale.dataio.simdata import EMeshType as PyValeMeshType
+    from pyvale.dataio.simdata import SimData
 
 MeshCheckCode = _core.MeshCheckCode
 MeshConvCheck = _core.MeshConvCheck
@@ -207,6 +210,8 @@ def _resolve_source_convention(
 
 
 def _from_riley_mesh(mesh_in: _core.SimData, num_spat_dims: int) -> SimData:
+    from pyvale.dataio.simdata import SimData
+
     return SimData(
         num_spat_dims=num_spat_dims,
         mesh_type=_to_pyvale_mesh_type(mesh_in.mesh_type),
@@ -223,6 +228,8 @@ def _from_riley_mesh(mesh_in: _core.SimData, num_spat_dims: int) -> SimData:
 def _to_riley_mesh_type(
     mesh_type: PyValeMeshType | None,
 ) -> _core.EMeshType | None:
+    from pyvale.dataio.simdata import EMeshType as PyValeMeshType
+
     if mesh_type is PyValeMeshType.VOL:
         return _core.EMeshType.VOL
     if mesh_type is PyValeMeshType.SURF:
@@ -233,6 +240,8 @@ def _to_riley_mesh_type(
 def _to_pyvale_mesh_type(
     mesh_type: _core.EMeshType | None,
 ) -> PyValeMeshType | None:
+    from pyvale.dataio.simdata import EMeshType as PyValeMeshType
+
     if mesh_type is _core.EMeshType.VOL:
         return PyValeMeshType.VOL
     if mesh_type is _core.EMeshType.SURF:

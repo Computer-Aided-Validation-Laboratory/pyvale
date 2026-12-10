@@ -12,13 +12,16 @@ TODO
 """
 
 from pathlib import Path
+
 import matplotlib.pyplot as plt
+import numpy as np
+
+import pyvale.data as dataset
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 
 # Pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.mooseherder as mh
-import pyvale.data as dataset
-
 
 #%%
 # This is a basic set up of data to be plot
@@ -27,7 +30,7 @@ import pyvale.data as dataset
 data_path = dataset.thermal_2d_path()
 sim_data = mh.ExodusLoader(data_path).load_all_sim_data()
 
-sim_data = sens.scale_length_units(scale=1000.0,
+sim_data = geom.scale_length_units(scale=1000.0,
                                     sim_data=sim_data,
                                     disp_keys=None)
 
@@ -35,17 +38,20 @@ n_sens = (3,2,1)
 x_lims = (0.0,100.0)
 y_lims = (0.0,50.0)
 z_lims = (0.0,0.0)
-sens_pos = sens.gen_pos_grid_inside(n_sens,x_lims,y_lims,z_lims)
+sens_pos = geom.gen_pos_grid_inside(n_sens,x_lims,y_lims,z_lims)
 
 
 sens_data = sens.SensorData(positions=sens_pos)
 field_key: str = "temperature"
 
-sens_array = sens.SensorFactory.scalar_point(
+sens_array_field = sens.FieldScalar(
     sim_data,
-    sens_data,
     comp_key=field_key,
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
+)
+sens_array = sens.SensorsPoint(
+    sensor_data=sens_data,
+    field=sens_array_field,
     descriptor=sens.DescriptorFactory.temperature(),
 )
 
@@ -102,7 +108,7 @@ plt.show()
 # Plot with limit of two traces per subplot
 traceopts = sens.TraceOptsSensor()
 traceopts.sensors_per_plot = 2
-traceopts.sensors_to_plot = [1,3,5, "fake"]
+traceopts.sensors_to_plot = np.array([1, 3, 5])
 
 (fig, ax) = sens.plot_time_traces(sens_array, field_key, trace_opts=traceopts)
 plt.show()

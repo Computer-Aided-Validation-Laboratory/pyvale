@@ -21,8 +21,8 @@ from typing import Literal
 
 import numpy as np
 
-from pyvale.dataio import _simdata_meshconv_impl as _meshconv
-from pyvale.dataio._simdata_meshconv_impl import (
+from pyvale.geomops import _simdata_meshconv_impl as _meshconv
+from pyvale.geomops._simdata_meshconv_impl import (
     EElementType,
     EMeshType,
     MeshCheckCode,

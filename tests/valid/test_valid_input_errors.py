@@ -8,6 +8,7 @@ import pytest
 from plate_fixture import load_plate_case
 
 import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.sensorsim as sens
 import pyvale.validation as vl
 from pyvale.dataio.simdata import SimData
@@ -406,7 +407,7 @@ def create_linear_sim(shift: float = 0.0) -> SimData:
 def test_sample_sweep_rejects_invalid_run_tensor(
     indices: tuple[tuple[int, ...], ...], message: str
 ) -> None:
-    field = sens.FieldScalar(create_linear_sim(), "temperature", sens.EDim.TWOD)
+    field = sens.FieldScalar(create_linear_sim(), "temperature", geom.EDim.TWOD)
     observable = vl.ValidObservable(
         components=("temperature",),
         geometry=vl.EValidGeometry.POINT,

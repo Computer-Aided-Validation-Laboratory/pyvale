@@ -29,8 +29,8 @@ from scipy.spatial.transform import Rotation
 
 import pyvale.data as dataset
 from pyvale import render
+from pyvale.geomops import scale_length_units
 from pyvale.mooseherder import ExodusLoader
-from pyvale.sensorsim import scale_length_units
 
 # %%
 # 1. Load simulation data and build a textured surface mesh

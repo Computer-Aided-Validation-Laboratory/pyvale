@@ -12,15 +12,21 @@ physics simulations with different inputs allowing us to run a series of virtual
 experiments and analyse the results.
 """
 
+import os
 from pathlib import Path
-import numpy as np
+
 import matplotlib.pyplot as plt
+import numpy as np
+
+import pyvale.data as dataset
+import pyvale.dataio as io
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 
 # pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
-import pyvale.mooseherder as mh
-import pyvale.data as dataset
+
+SHOW_PLOTS = False
 
 #%%
 # 1. Load physics simulation data
@@ -39,7 +45,7 @@ sim_data_dict: dict[str,io.SimData] = {}
 for ss,kk in zip(sim_paths,sim_keys):
     sim_data: io.SimData = mh.ExodusLoader(ss).load_all_sim_data()
 
-    sim_data: io.SimData = sens.scale_length_units(scale=1000.0,
+    sim_data: io.SimData = geom.scale_length_units(scale=1000.0,
                                                    sim_data=sim_data,
                                                    disp_keys=disp_keys)
     sim_data_dict[kk] = sim_data
@@ -57,7 +63,7 @@ for ss,kk in zip(sim_paths,sim_keys):
 
 sample_times = np.linspace(0.0,np.max(sim_data.time),50)
 
-temp_sens_pos: np.ndarray = sens.gen_pos_grid_inside(num_sensors=(1,4,1),
+temp_sens_pos: np.ndarray = geom.gen_pos_grid_inside(num_sensors=(1,4,1),
                                                      x_lims=(12.5,12.5),
                                                      y_lims=(0.0,33.0),
                                                      z_lims=(0.0,12.0))
@@ -65,11 +71,14 @@ temp_sens_pos: np.ndarray = sens.gen_pos_grid_inside(num_sensors=(1,4,1),
 temp_sens_data = sens.SensorData(positions=temp_sens_pos,
                                  sample_times=sample_times)
 
-temp_sens: sens.SensorsPoint = sens.SensorFactory.scalar_point(
+temp_sens_field = sens.FieldScalar(
     sim_data,
-    temp_sens_data,
     comp_key="temperature",
-    spatial_dims=sens.EDim.THREED,
+    spatial_dims=geom.EDim.THREED,
+)
+temp_sens: sens.SensorsPoint = sens.SensorsPoint(
+    sensor_data=temp_sens_data,
+    field=temp_sens_field,
     descriptor=sens.DescriptorFactory.temperature(),
 )
 
@@ -111,7 +120,7 @@ temp_sens.set_error_chain(temp_err_chain)
 # Here we build a tensor field sensor array to simulate strain gauges applied to
 # our simulation in a similar way to what we have seen in previous examples.
 
-strain_sens_pos: np.ndarray = sens.gen_pos_grid_inside(num_sensors=(1,4,1),
+strain_sens_pos: np.ndarray = geom.gen_pos_grid_inside(num_sensors=(1,4,1),
                                                        x_lims=(9.4,9.4),
                                                        y_lims=(0.0,33.0),
                                                        z_lims=(12.0,12.0))
@@ -119,13 +128,16 @@ strain_sens_pos: np.ndarray = sens.gen_pos_grid_inside(num_sensors=(1,4,1),
 strain_sens_data = sens.SensorData(positions=strain_sens_pos,
                                    sample_times=sample_times)
 
-strain_sens: sens.SensorsPoint = sens.SensorFactory.tensor_point(
+strain_sens_field = sens.FieldTensor(
     sim_data,
-    strain_sens_data,
-    norm_comp_keys=("strain_xx","strain_yy","strain_zz"),
+    norm_comp_keys=("strain_xx", "strain_yy", "strain_zz"),
     dev_comp_keys=("strain_xy", "strain_xz", "strain_yz"),
-    spatial_dims=sens.EDim.THREED,
-    descriptor=sens.DescriptorFactory.strain(sens.EDim.THREED),
+    spatial_dims=geom.EDim.THREED,
+)
+strain_sens: sens.SensorsPoint = sens.SensorsPoint(
+    sensor_data=strain_sens_data,
+    field=strain_sens_field,
+    descriptor=sens.DescriptorFactory.strain(geom.EDim.THREED),
 )
 
 #%%
@@ -162,8 +174,7 @@ strain_sens.set_error_chain(strain_err_chain)
 # We can now run our experiments over all simulations for all our virtual
 # sensor arrays. We can run our simulations sequentially or in parallel by
 # controlling the number of workers and parallelisation enumeration in the
-# `ExpSimOpts` dataclass. Note that the default is to run the simulations in
-# a single process sequentially (called the `ALL` option). The parallelisation 
+# constructor. With no workers configured, execution is sequential. The parallelisation
 # enumeration has two options 'ALL' which means we run all of our N experiments 
 # on per worker and 'SPLIT' which splits our N experiments across the workers 
 # running a single simulation per worker. For our case here 'ALL' will be 
@@ -187,13 +198,17 @@ sensor_array_dict: dict[str,sens.ISensorArray] = {
     "strain": strain_sens,
 }
 
-exp_sim_opts = sens.ExpSimOpts(workers=4,para=sens.EExpSimPara.ALL)
+# The same seed gives the same trials in serial, ALL and SPLIT.
 exp_save_keys = sens.ExpSimSaveKeys(pert_sens_times=None)
 
-exp_sim = sens.ExperimentSimulator(sim_data_dict,
-                                   sensor_array_dict,
-                                   exp_sim_opts,
-                                   exp_save_keys)
+exp_sim = sens.ExperimentSimulator(
+    sim_data_dict,
+    sensor_array_dict,
+    workers=4,
+    seed=42,
+    exp_save_keys=exp_save_keys,
+    progress=os.getenv("PYVALE_EXAMPLE_PROGRESS") != "0",
+)
 
 #%%
 # The results of our simulated experiment are returned as a dictionary of numpy
@@ -308,15 +323,17 @@ cam_pos = np.array([(59.354, 43.428, 69.946),
                     (-2.858, 13.189, 4.523),
                     (-0.215, 0.948, -0.233)])
 
-pv_plot = sens.plot_point_sensors_on_sim(temp_sens,"temperature")
+pv_plot = sens.plot_point_sensors_on_sim(
+    temp_sens,
+    "temperature",
+    vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+)
 pv_plot.camera_position = cam_pos
 
-# Set to False to show an interactive plot instead of saving the figure
-pv_plot.off_screen = True
-if pv_plot.off_screen:
-    pv_plot.screenshot(output_path/"basics_ex3_temp_locs.png")
-else:
+pv_plot.screenshot(output_path/"basics_ex3_temp_locs.png")
+if SHOW_PLOTS:
     pv_plot.show()
+pv_plot.close()
 
 # %%
 # Visualisation of the virtual temperature sensor locations:
@@ -326,15 +343,17 @@ else:
 #    :width: 800px
 #    :align: center
 
-pv_plot = sens.plot_point_sensors_on_sim(strain_sens,"strain_yy")
+pv_plot = sens.plot_point_sensors_on_sim(
+    strain_sens,
+    "strain_yy",
+    vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+)
 pv_plot.camera_position = cam_pos
 
-# Set to False to show an interactive plot instead of saving the figure
-pv_plot.off_screen = True
-if pv_plot.off_screen:
-    pv_plot.screenshot(output_path/"basics_ex3_strain_locs.png")
-else:
+pv_plot.screenshot(output_path/"basics_ex3_strain_locs.png")
+if SHOW_PLOTS:
     pv_plot.show()
+pv_plot.close()
 
 # %%
 # Visualisation of the virtual strain sensor locations:
@@ -379,7 +398,7 @@ for ii,kk in enumerate(strain_plot_keys):
         sens_key="strain",
         sim_key="sim_nominal",
         trace_opts=trace_opts,
-        descriptor=sens.DescriptorFactory.strain(sens.EDim.THREED),
+        descriptor=sens.DescriptorFactory.strain(geom.EDim.THREED),
     )
 
     save_fig: Path = output_path/f"basics_ex3_traces_{kk}.png"

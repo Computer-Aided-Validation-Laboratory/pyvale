@@ -36,15 +36,19 @@ Ok, now let's simulate some temperature measurements!
 """
 
 from pathlib import Path
-import numpy as np
+
 import matplotlib.pyplot as plt
+import numpy as np
+
+import pyvale.data as dataset
+import pyvale.dataio as io
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 
 # pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
-import pyvale.mooseherder as mh
-import pyvale.data as dataset
 
+SHOW_PLOTS = False
 
 #%%
 # 1. Load physics simulation data
@@ -60,7 +64,7 @@ import pyvale.data as dataset
 data_path: Path = dataset.thermal_3d_path()
 sim_data: io.SimData = mh.ExodusLoader(data_path).load_all_sim_data()
 
-sim_data: io.SimData = sens.scale_length_units(scale=1000.0,
+sim_data: io.SimData = geom.scale_length_units(scale=1000.0,
                                                sim_data=sim_data,
                                                disp_keys=None)
                                                
@@ -83,7 +87,7 @@ sim_data: io.SimData = sens.scale_length_units(scale=1000.0,
 # virtual sensor array. You can also set `sample_times=None` in `SensorData`
 # which will make our virtual sensors sample at the simulation time steps.
 
-sens_pos: np.ndarray = sens.gen_pos_grid_inside(num_sensors=(1,4,1),
+sens_pos: np.ndarray = geom.gen_pos_grid_inside(num_sensors=(1,4,1),
                                                 x_lims=(12.5,12.5),
                                                 y_lims=(0.0,33.0),
                                                 z_lims=(0.0,12.0))
@@ -99,11 +103,14 @@ sens_data = sens.SensorData(positions=sens_pos,
 # want our sensors to sample from in the `SimData` object. Our simulation is 3D
 # so we specify that here and we add a descriptor (optional) that will be used
 # to set the axes labels, symbols and units on our visualisations.
-sens_array: sens.SensorsPoint = sens.SensorFactory.scalar_point(
+sens_array_field = sens.FieldScalar(
     sim_data,
-    sens_data,
     comp_key="temperature",
-    spatial_dims=sens.EDim.THREED,
+    spatial_dims=geom.EDim.THREED,
+)
+sens_array: sens.SensorsPoint = sens.SensorsPoint(
+    sensor_data=sens_data,
+    field=sens_array_field,
     descriptor=sens.DescriptorFactory.temperature(),
 )
 
@@ -190,8 +197,11 @@ if not output_path.is_dir():
 #%%
 # This creates a visualisation of our virtual sensor locations on the simulation
 # mesh.
-pv_plot = sens.plot_point_sensors_on_sim(sens_array,
-                                         comp_key="temperature")
+pv_plot = sens.plot_point_sensors_on_sim(
+    sens_array,
+    comp_key="temperature",
+    vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+)
 
 # Camera position determined in interactive mode and printed to terminal
 # print(f"{pv_plot.camera_position=}")
@@ -202,15 +212,13 @@ pv_plot.camera_position = [(59.354, 43.428, 69.946),
 
 save_render: Path = output_path / "basics_ex1_locs.png"
 
-# Set to False to show an interactive plot instead of saving the figure
-pv_plot.off_screen = True
-if pv_plot.off_screen:
-    pv_plot.screenshot(save_render)
+pv_plot.screenshot(save_render)
 
-    # Uncomment to save a vector graphic
-    # pv_plot.save_graphic(save_render.with_suffix(".svg"))
-else:
+# Uncomment to save a vector graphic
+# pv_plot.save_graphic(save_render.with_suffix(".svg"))
+if SHOW_PLOTS:
     pv_plot.show()
+pv_plot.close()
 
 # %%
 #

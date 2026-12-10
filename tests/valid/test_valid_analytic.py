@@ -28,6 +28,7 @@ import numpy as np
 import pytest
 from scipy import stats
 
+import pyvale.geomops as geom
 import pyvale.sensorsim as sens
 import pyvale.validation as vl
 from pyvale.dataio.simdata import SimData
@@ -1204,7 +1205,7 @@ def create_linear_sim(shift: float = 0.0) -> SimData:
 
 def test_sample_bound_field_matches_linear_space_and_time() -> None:
     sim_data = create_linear_sim()
-    field = sens.FieldScalar(sim_data, "temperature", sens.EDim.TWOD)
+    field = sens.FieldScalar(sim_data, "temperature", geom.EDim.TWOD)
     observable = vl.ValidObservable(
         components=("temperature",),
         geometry=vl.EValidGeometry.POINT,
@@ -1239,7 +1240,7 @@ def test_sample_sweep_infers_single_axis_shape_from_flat_runs() -> None:
 
 
 def test_sample_sweep_reuses_field_and_preserves_named_axes_and_globals() -> None:
-    field = sens.FieldScalar(create_linear_sim(), "temperature", sens.EDim.TWOD)
+    field = sens.FieldScalar(create_linear_sim(), "temperature", geom.EDim.TWOD)
     times = np.array([0.25, 0.75])
     observables = {
         "temperature": vl.ValidObservable(

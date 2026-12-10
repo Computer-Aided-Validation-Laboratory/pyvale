@@ -6,8 +6,11 @@
 
 import matplotlib.pyplot as plt
 import numpy as np
+
+import pyvale.geomops as geom
 import pyvale.sensorsim as sens
 import pyvale.verif.analyticsimdatafactory as asd
+
 
 def main() -> None:
     # 10x7.5 plate with bi-directional field gradient
@@ -28,7 +31,7 @@ def main() -> None:
     x_lims = (0.0,10.0)
     y_lims = (0.0,7.5)
     z_lims = (0.0,0.0)
-    sens_pos = sens.gen_pos_grid_inside(n_sens,x_lims,y_lims,z_lims)
+    sens_pos = geom.gen_pos_grid_inside(n_sens,x_lims,y_lims,z_lims)
 
     use_sim_time = False
     if use_sim_time:

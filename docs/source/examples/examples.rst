@@ -18,6 +18,15 @@ quickstart and progresses to more detailed workflows.
 
       :doc:`Basic examples <examples_basics_sensorsim>`
 
+   .. grid-item-card:: Sensor Optimisation
+
+      Design sensor placement, sampling times and gauge orientations, then
+      compare layouts under measurement and physics uncertainty.
+
+      +++
+
+      :doc:`Sensor optimisation examples <examples_sensoropt>`
+
    .. grid-item-card:: DIC
 
       Define regions of interest, analyse 2D and stereo images, and calculate
@@ -91,6 +100,7 @@ quickstart and progresses to more detailed workflows.
    :maxdepth: 2
 
    examples_basics_sensorsim
+   examples_sensoropt
    examples_dic
    examples_render3d
    examples_vfm

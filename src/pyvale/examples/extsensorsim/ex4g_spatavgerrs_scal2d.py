@@ -13,14 +13,17 @@ ground truth calculations as well as for calculating systematic errors.
 """
 
 from pathlib import Path
-import numpy as np
+
 import matplotlib.pyplot as plt
+import numpy as np
+
+import pyvale.data as dataset
+import pyvale.dataio as io
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 
 # pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
-import pyvale.mooseherder as mh
-import pyvale.data as dataset
 
 #%%
 # 1. Load physics simulation data
@@ -28,7 +31,7 @@ import pyvale.data as dataset
 
 data_path: Path = dataset.thermal_2d_path()
 sim_data: io.SimData = mh.ExodusLoader(data_path).load_all_sim_data()
-sim_data: io.SimData = sens.scale_length_units(scale=1000.0,
+sim_data: io.SimData = geom.scale_length_units(scale=1000.0,
                                                sim_data=sim_data,
                                                disp_keys=None)
 
@@ -44,8 +47,8 @@ sim_data: io.SimData = sens.scale_length_units(scale=1000.0,
 # area averaged without and area averaging error. Finally, you can specify
 # different averaging areas for the truth and systematic errors.
 
-sim_dims: dict[str,tuple[float,float]] = sens.simtools.get_sim_dims(sim_data)
-sens_pos: np.ndarray = sens.gen_pos_grid_inside(num_sensors=(3,2,1),
+sim_dims: dict[str,tuple[float,float]] = geom.get_sim_dims(sim_data)
+sens_pos: np.ndarray = geom.gen_pos_grid_inside(num_sensors=(3,2,1),
                                                 x_lims=sim_dims["x"],
                                                 y_lims=sim_dims["y"],
                                                 z_lims=(0.0,0.0))
@@ -71,11 +74,14 @@ sens_data = sens.SensorData(positions=sens_pos,
 #%%
 # We have added spatial averaging to our sensor data so we can now create
 # our sensor array as we have done in previous examples.
-sens_array: sens.SensorsPoint = sens.SensorFactory.scalar_point(
+sens_array_field = sens.FieldScalar(
     sim_data,
-    sens_data,
     comp_key="temperature",
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
+)
+sens_array: sens.SensorsPoint = sens.SensorsPoint(
+    sensor_data=sens_data,
+    field=sens_array_field,
     descriptor=sens.DescriptorFactory.temperature(),
 )
 
@@ -89,7 +95,7 @@ sens_array: sens.SensorsPoint = sens.SensorFactory.scalar_point(
 
 area_avg_err_data = sens.ErrFieldData(
     spatial_averager=sens.EIntSpatialType.RECT1PT,
-    spatial_dims=np.array((20.0,20.0)),
+    spatial_dims=np.array([20.0, 20.0, 0.0]),
 )
 
 #%%

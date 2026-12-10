@@ -13,8 +13,8 @@ from scipy.spatial.transform import Rotation
 import pyvale.blender as legacy_blender
 import pyvale.data as dataset
 from pyvale import render
+from pyvale.geomops import centre_mesh_nodes
 from pyvale.render.blender.adapter import _triangulate_mesh_for_blender
-from pyvale.sensorsim.simtools import centre_mesh_nodes
 from pyvale.verif import renderverif
 from pyvale.verif.renderverif import assert_render_allclose
 

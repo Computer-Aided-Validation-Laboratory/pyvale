@@ -16,6 +16,8 @@ The workflow
    and sampling times in consistent units.
 2. **Define the sensors.** Choose the field components, sensor positions,
    sampling times and, where applicable, orientations and spatial averaging.
+   For spatial averaging, choose an ``EIntSpatialType`` and supply the footprint
+   dimensions as ``[width, height, 0]`` in the sensor's local coordinates.
 3. **Attach uncertainty models.** Build an ordered error chain describing the
    effects relevant to your measurement.
 4. **Repeat and inspect.** Run virtual experiments, calculate statistics and
@@ -53,9 +55,9 @@ error realisations. Use ``ExperimentSimulator`` to generate measurement and
 error arrays, then compare their distributions or summary statistics. Parallel
 execution can be configured for larger studies.
 
-A measurement array has shape ``(sensors, components, times)``. Repeated
-experiment arrays add a leading axis:
-``(experiments, sensors, components, times)``. Statistics over the first axis
+A measurement array has shape ``(sensors, channels, times)``. By default the
+channels are the field components. Repeated experiment arrays have shape
+``(experiments, sensors, channels, times)``. Statistics over the first axis
 summarise variation between virtual experiments; they do not establish that the
 chosen uncertainty models capture every effect in a real measurement.
 

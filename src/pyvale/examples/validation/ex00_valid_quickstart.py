@@ -19,6 +19,7 @@ import pyvista as pv
 
 import pyvale.data as dataset
 import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.mooseherder as mh
 import pyvale.sensorsim as sens
 import pyvale.validation as vl
@@ -196,7 +197,7 @@ fig.savefig(output_path / fig_file, bbox_inches="tight")
 # %%
 sim_path = dataset.thermomechanical_2d_experiment_paths()[0]
 sim_data: io.SimData = mh.ExodusLoader(sim_path).load_all_sim_data()
-sens.scale_length_units(1000.0, sim_data, disp_keys=("disp_x", "disp_y"))
+geom.scale_length_units(1000.0, sim_data, disp_keys=("disp_x", "disp_y"))
 
 background_time_idx = sim_data.time.size - 1
 

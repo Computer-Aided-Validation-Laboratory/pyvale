@@ -19,14 +19,19 @@ as well as the sensor simulation workflow.
 """
 
 from pathlib import Path
-import numpy as np
+
 import matplotlib.pyplot as plt
+import numpy as np
+
+import pyvale.data as dataset
+import pyvale.dataio as io
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 
 # pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
-import pyvale.mooseherder as mh
-import pyvale.data as dataset
+
+SHOW_PLOTS = False
 
 #%%
 # 1. Load physics simulation data
@@ -34,7 +39,7 @@ import pyvale.data as dataset
 
 data_path: Path = dataset.thermal_2d_path()
 sim_data: io.SimData = mh.ExodusLoader(data_path).load_all_sim_data()
-sim_data: io.SimData = sens.scale_length_units(scale=1000.0,
+sim_data: io.SimData = geom.scale_length_units(scale=1000.0,
                                                sim_data=sim_data,
                                                disp_keys=None)
 
@@ -42,8 +47,8 @@ sim_data: io.SimData = sens.scale_length_units(scale=1000.0,
 # 2. Build virtual sensor array
 # -----------------------------
 
-sim_dims: dict[str,tuple[float,float]] = sens.simtools.get_sim_dims(sim_data)
-sens_pos: np.ndarray = sens.gen_pos_grid_inside(num_sensors=(3,2,1),
+sim_dims: dict[str,tuple[float,float]] = geom.get_sim_dims(sim_data)
+sens_pos: np.ndarray = geom.gen_pos_grid_inside(num_sensors=(3,2,1),
                                                 x_lims=sim_dims["x"],
                                                 y_lims=sim_dims["y"],
                                                 z_lims=(0.0,0.0))
@@ -58,11 +63,14 @@ descriptor = sens.SensorDescriptor(name="Temperature",
                                    units = r"^{\circ}C",
                                    tag = "TC")
 
-sens_array: sens.SensorsPoint = sens.SensorFactory.scalar_point(
+sens_array_field = sens.FieldScalar(
     sim_data,
-    sens_data,
     comp_key="temperature",
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
+)
+sens_array: sens.SensorsPoint = sens.SensorsPoint(
+    sensor_data=sens_data,
+    field=sens_array_field,
     descriptor=descriptor,
 )
 
@@ -122,8 +130,11 @@ output_path = Path.cwd() / "pyvale-output"
 if not output_path.is_dir():
     output_path.mkdir(parents=True, exist_ok=True)
 
-pv_plot = sens.plot_point_sensors_on_sim(sens_array,
-                                         comp_key="temperature")
+pv_plot = sens.plot_point_sensors_on_sim(
+    sens_array,
+    comp_key="temperature",
+    vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+)
 
 # %%
 # .. image:: /_static/ext_ex3a_locs.png
@@ -131,12 +142,10 @@ pv_plot = sens.plot_point_sensors_on_sim(sens_array,
 #    :width: 800px
 #    :align: center
 
-# Set to False to show an interactive plot instead of saving the figure
-pv_plot.off_screen = True
-if pv_plot.off_screen:
-    pv_plot.screenshot(output_path/"ext_ex3a_locs.png")
-else:
+pv_plot.screenshot(output_path/"ext_ex3a_locs.png")
+if SHOW_PLOTS:
     pv_plot.show()
+pv_plot.close()
 
 (fig,ax) = sens.plot_time_traces(sens_array,comp_key="temperature")
 fig.savefig(output_path/"ext_ex3a_traces.png",dpi=300,bbox_inches="tight")

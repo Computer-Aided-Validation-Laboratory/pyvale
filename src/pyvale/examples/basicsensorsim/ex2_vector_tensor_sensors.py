@@ -18,15 +18,20 @@ in sensor positions, sampling time, orientation and sensor averaging area.
 """
 
 from pathlib import Path
+
+import matplotlib.pyplot as plt
 import numpy as np
 from scipy.spatial.transform import Rotation
-import matplotlib.pyplot as plt
+
+import pyvale.data as dataset
+import pyvale.dataio as io
+import pyvale.geomops as geom
+import pyvale.mooseherder as mh
 
 # pyvale imports
 import pyvale.sensorsim as sens
-import pyvale.dataio as io
-import pyvale.mooseherder as mh
-import pyvale.data as dataset
+
+SHOW_PLOTS = False
 
 #%%
 # 1. Load physics simulation data
@@ -56,7 +61,7 @@ strain_dev_keys = ("strain_xy",)
 # truth so any 'field errors' we simulate later are calculated with respect to
 # this.
 
-sens_pos: np.ndarray = sens.gen_pos_grid_inside(num_sensors=(2,2,1),
+sens_pos: np.ndarray = geom.gen_pos_grid_inside(num_sensors=(2,2,1),
                                                 x_lims=(0.0,100.0),
                                                 y_lims=(0.0,150.0),
                                                 z_lims=(0.0,0.0))
@@ -70,11 +75,14 @@ disp_sens_data = sens.SensorData(positions=sens_pos,
                                  sample_times=sample_times,
                                  angles=sens_angles)
 
-disp_sens: sens.SensorsPoint = sens.SensorFactory.vector_point(
+disp_sens_field = sens.FieldVector(
     sim_data,
-    disp_sens_data,
     comp_keys=disp_keys,
-    spatial_dims=sens.EDim.TWOD,
+    spatial_dims=geom.EDim.TWOD,
+)
+disp_sens: sens.SensorsPoint = sens.SensorsPoint(
+    sensor_data=disp_sens_data,
+    field=disp_sens_field,
     descriptor=sens.DescriptorFactory.displacement(),
 )
 
@@ -95,13 +103,16 @@ strain_sens_data = sens.SensorData(positions=sens_pos,
                                    sample_times=sample_times,
                                    angles=sens_angles)
 
-strain_sens: sens.SensorsPoint = sens.SensorFactory.tensor_point(
+strain_sens_field = sens.FieldTensor(
     sim_data,
-    strain_sens_data,
     norm_comp_keys=strain_norm_keys,
     dev_comp_keys=strain_dev_keys,
-    spatial_dims=sens.EDim.TWOD,
-    descriptor=sens.DescriptorFactory.strain(sens.EDim.TWOD),
+    spatial_dims=geom.EDim.TWOD,
+)
+strain_sens: sens.SensorsPoint = sens.SensorsPoint(
+    sensor_data=strain_sens_data,
+    field=strain_sens_field,
+    descriptor=sens.DescriptorFactory.strain(geom.EDim.TWOD),
 )
 
 #%%
@@ -208,17 +219,19 @@ if not output_path.is_dir():
     output_path.mkdir(parents=True, exist_ok=True)
 
 
-pv_plot = sens.plot_point_sensors_on_sim(disp_sens,"disp_y")
+pv_plot = sens.plot_point_sensors_on_sim(
+    disp_sens,
+    "disp_y",
+    vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+)
 pv_plot.camera_position = "xy"
 
 save_render = output_path / "basics_ex2_disp_locs.png"
 
-# Set to False to show an interactive plot instead of saving the figure
-pv_plot.off_screen = True
-if pv_plot.off_screen:
-    pv_plot.screenshot(save_render)
-else:
+pv_plot.screenshot(save_render)
+if SHOW_PLOTS:
     pv_plot.show()
+pv_plot.close()
 
 # %%
 # .. image:: /_static/basics_ex2_disp_locs.png
@@ -226,15 +239,17 @@ else:
 #    :width: 800px
 #    :align: center
 
-pv_plot = sens.plot_point_sensors_on_sim(strain_sens,"strain_yy")
+pv_plot = sens.plot_point_sensors_on_sim(
+    strain_sens,
+    "strain_yy",
+    vis_opts=sens.VisOptsSimSensors(interactive=SHOW_PLOTS),
+)
 pv_plot.camera_position = "xy"
 
-# Set to False to show an interactive plot instead of saving the figure
-pv_plot.off_screen = True
-if pv_plot.off_screen:
-    pv_plot.screenshot(output_path / "basics_ex2_strain_locs.png")
-else:
+pv_plot.screenshot(output_path / "basics_ex2_strain_locs.png")
+if SHOW_PLOTS:
     pv_plot.show()
+pv_plot.close()
 
 
 # %%

@@ -45,6 +45,15 @@ Python 3.11+.
 
       :doc:`First example </examples/basicsensorsim/ex0_quickstart>` · :doc:`User guide </guide_user/guide_sensorsim>`
 
+   .. grid-item-card:: SensorOpt
+
+      Choose sensor locations, sampling schedules and gauge orientations.
+      Evaluate designs under physics and measurement uncertainty.
+
+      +++
+
+      :doc:`Quickstart </examples/sensopt/ex00_quickstart>` · :doc:`Examples </examples/examples_sensoropt>`
+
    .. grid-item-card:: Digital Image Correlation
 
       .. image:: /_static/dic_ex10_3d.png

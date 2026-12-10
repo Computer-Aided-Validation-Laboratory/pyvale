@@ -9,8 +9,9 @@ import pytest
 
 import pyvale.data as dataset
 import pyvale.dataio as io
+import pyvale.geomops as geom
 import pyvale.mooseherder as mh
-from pyvale.dataio import meshconv
+from pyvale.geomops import meshconv
 
 _SUPPORTED_CUBE_ELEMENTS = (
     dataset.EElemTest.TET4,
@@ -139,22 +140,22 @@ def test_check_mesh_convention_passes_for_canonical_quad() -> None:
         connect={"connect1": np.array(((0, 1, 2, 3),), dtype=np.int64)},
     )
 
-    check = io.check_mesh_convention(mesh)
+    check = geom.check_mesh_convention(mesh)
 
     assert check == {}
-    assert io.check_mesh_convention is meshconv.check_mesh_convention
+    assert geom.check_mesh_convention is meshconv.check_mesh_convention
 
 
 def test_element_specs_are_reexported_from_riley_adapter() -> None:
-    assert io.ELEMENT_SPECS is meshconv.ELEMENT_SPECS
+    assert geom.ELEMENT_SPECS is meshconv.ELEMENT_SPECS
     assert (
-        io.ELEMENT_SPECS[io.EElementType.TRI6].surf_reverse_perm
+        geom.ELEMENT_SPECS[geom.EElementType.TRI6].surf_reverse_perm
         == (0, 2, 1, 5, 4, 3)
     )
 
     with pytest.raises(TypeError):
-        io.ELEMENT_SPECS[io.EElementType.TRI3] = (
-            io.ELEMENT_SPECS[io.EElementType.TRI3]
+        geom.ELEMENT_SPECS[geom.EElementType.TRI3] = (
+            geom.ELEMENT_SPECS[geom.EElementType.TRI3]
         )
 
 
@@ -163,8 +164,8 @@ def test_mesh_convention_is_reexported_and_applied_by_adapter() -> None:
         ((0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
         dtype=np.float64,
     )
-    convention = io.MeshConvention({
-        io.EElementType.TRI3: (1, 2, 0),
+    convention = geom.MeshConvention({
+        geom.EElementType.TRI3: (1, 2, 0),
     })
     mesh = io.SimData(
         num_spat_dims=2,
@@ -173,7 +174,7 @@ def test_mesh_convention_is_reexported_and_applied_by_adapter() -> None:
         connect={"connect1": np.array(((2, 0, 1),), dtype=np.int64)},
     )
 
-    mesh_out = io.enforce_mesh_convention(mesh, convention)
+    mesh_out = geom.enforce_mesh_convention(mesh, convention)
 
     assert mesh_out.connect is not None
     assert np.array_equal(
@@ -189,7 +190,7 @@ def test_sim_data_classifies_quad4_as_a_surface_mesh() -> None:
     )
 
     assert mesh.mesh_type is io.EMeshType.SURF
-    assert not io.is_volume_mesh(mesh)
+    assert not geom.is_volume_mesh(mesh)
 
 
 def test_sim_data_classifies_curved_quad8_as_a_surface_mesh() -> None:
@@ -212,7 +213,7 @@ def test_sim_data_classifies_curved_quad8_as_a_surface_mesh() -> None:
     )
 
     assert mesh.mesh_type is io.EMeshType.SURF
-    assert not io.is_volume_mesh(mesh)
+    assert not geom.is_volume_mesh(mesh)
 
 
 @pytest.mark.parametrize(
@@ -227,12 +228,12 @@ def test_exodus_loader_classifies_volume_meshes(
     ).load_all_sim_data()
 
     assert mesh.mesh_type is io.EMeshType.VOL
-    assert io.is_volume_mesh(mesh)
+    assert geom.is_volume_mesh(mesh)
 
-    surface = io.extract_surf_mesh(mesh)
+    surface = geom.extract_surf_mesh(mesh)
 
     assert surface.mesh_type is io.EMeshType.SURF
-    assert not io.is_volume_mesh(surface)
+    assert not geom.is_volume_mesh(surface)
 
 
 def test_enforce_mesh_convention_corrects_legacy_connectivity() -> None:
@@ -242,7 +243,7 @@ def test_enforce_mesh_convention_corrects_legacy_connectivity() -> None:
         connect={"connect1": np.array(((1,), (2,), (3,), (4,)), dtype=np.int64)},
     )
 
-    mesh_out = io.enforce_mesh_convention(mesh)
+    mesh_out = geom.enforce_mesh_convention(mesh)
 
     assert mesh_out is not mesh
     assert mesh_out.mesh_type is io.EMeshType.SURF
@@ -258,13 +259,13 @@ def test_check_mesh_convention_reports_failed_checks() -> None:
         connect={"connect1": np.array(((1,), (4,), (3,), (2,)), dtype=np.int64)},
     )
 
-    check = io.check_mesh_convention(mesh)
+    check = geom.check_mesh_convention(mesh)
 
     assert check["connect1"] == [
-        io.MeshCheckCode.ROW_MAJOR_CONNECTIVITY,
-        io.MeshCheckCode.ZERO_BASED_INDEXING,
-        io.MeshCheckCode.CCW_WINDING,
-        io.MeshCheckCode.RIGHT_HANDED_GEOMETRY,
+        geom.MeshCheckCode.ROW_MAJOR_CONNECTIVITY,
+        geom.MeshCheckCode.ZERO_BASED_INDEXING,
+        geom.MeshCheckCode.CCW_WINDING,
+        geom.MeshCheckCode.RIGHT_HANDED_GEOMETRY,
     ]
 
 
@@ -276,7 +277,7 @@ def test_enforce_mesh_convention_raises_for_invalid_indices() -> None:
     )
 
     with pytest.raises(ValueError, match="invalid|outside"):
-        io.enforce_mesh_convention(mesh)
+        geom.enforce_mesh_convention(mesh)
 
 
 def test_check_and_enforce_winding_for_quads() -> None:
@@ -286,12 +287,12 @@ def test_check_and_enforce_winding_for_quads() -> None:
         connect={"connect1": np.array(((0, 3, 2, 1),), dtype=np.int64)},
     )
 
-    check = io.check_mesh_convention(mesh)
-    assert io.MeshCheckCode.CCW_WINDING in check["connect1"]
+    check = geom.check_mesh_convention(mesh)
+    assert geom.MeshCheckCode.CCW_WINDING in check["connect1"]
 
-    mesh_out = io.enforce_mesh_convention(mesh)
+    mesh_out = geom.enforce_mesh_convention(mesh)
 
-    assert not io.check_mesh_convention(mesh_out)
+    assert not geom.check_mesh_convention(mesh_out)
     assert np.array_equal(mesh_out.connect["connect1"], np.array(((0, 1, 2, 3),)))
 
 
@@ -302,12 +303,12 @@ def test_enforce_mesh_convention_fixes_tet_handedness() -> None:
         connect={"connect1": np.array(((0, 2, 1, 3),), dtype=np.int64)},
     )
 
-    check = io.check_mesh_convention(mesh)
-    assert io.MeshCheckCode.RIGHT_HANDED_GEOMETRY in check["connect1"]
+    check = geom.check_mesh_convention(mesh)
+    assert geom.MeshCheckCode.RIGHT_HANDED_GEOMETRY in check["connect1"]
 
-    mesh_out = io.enforce_mesh_convention(mesh)
+    mesh_out = geom.enforce_mesh_convention(mesh)
 
-    assert not io.check_mesh_convention(mesh_out)
+    assert not geom.check_mesh_convention(mesh_out)
     assert np.array_equal(mesh_out.connect["connect1"], np.array(((0, 1, 2, 3),)))
 
 
@@ -321,12 +322,12 @@ def test_cube_mesh_convention_is_valid_after_enforcement(
         enforce_convention=False,
     ).load_all_sim_data()
 
-    raw_check = io.check_mesh_convention(mesh)
-    enforced = io.enforce_mesh_convention(mesh)
-    enforced_check = io.check_mesh_convention(enforced)
+    raw_check = geom.check_mesh_convention(mesh)
+    enforced = geom.enforce_mesh_convention(mesh)
+    enforced_check = geom.check_mesh_convention(enforced)
 
-    assert io.MeshCheckCode.ZERO_BASED_INDEXING in raw_check["connect1"]
-    assert io.MeshCheckCode.ROW_MAJOR_CONNECTIVITY in raw_check["connect1"]
+    assert geom.MeshCheckCode.ZERO_BASED_INDEXING in raw_check["connect1"]
+    assert geom.MeshCheckCode.ROW_MAJOR_CONNECTIVITY in raw_check["connect1"]
     assert not enforced_check
 
 
@@ -340,8 +341,8 @@ def test_cube_mesh_convention_enforcement_is_idempotent(
         enforce_convention=False,
     ).load_all_sim_data()
 
-    enforced_once = io.enforce_mesh_convention(mesh)
-    enforced_twice = io.enforce_mesh_convention(enforced_once)
+    enforced_once = geom.enforce_mesh_convention(mesh)
+    enforced_twice = geom.enforce_mesh_convention(enforced_once)
 
     assert enforced_once.connect is not None
     assert enforced_twice.connect is not None
@@ -358,7 +359,7 @@ def test_tet14_cube_is_explicitly_unsupported_by_convention_tools() -> None:
     ).load_all_sim_data()
 
     with pytest.raises(NotImplementedError, match="supported nodes-per-element"):
-        io.check_mesh_convention(mesh)
+        geom.check_mesh_convention(mesh)
 
 
 @pytest.mark.parametrize("element_type", _SUPPORTED_CUBE_ELEMENTS)
@@ -370,9 +371,9 @@ def test_extracted_cube_surface_passes_the_convention_checker(
         dataset.element_case_output_path(element_type),
         enforce_convention=False,
     ).load_all_sim_data()
-    surface = io.extract_surf_mesh(io.enforce_mesh_convention(mesh))
+    surface = geom.extract_surf_mesh(geom.enforce_mesh_convention(mesh))
 
-    assert not io.check_mesh_convention(surface)
+    assert not geom.check_mesh_convention(surface)
 
 
 def test_extract_surf_mesh_handles_multiple_connectivity_tables() -> None:
@@ -386,7 +387,7 @@ def test_extract_surf_mesh_handles_multiple_connectivity_tables() -> None:
         },
     )
 
-    surf_mesh = io.extract_surf_mesh(mesh)
+    surf_mesh = geom.extract_surf_mesh(mesh)
 
     assert surf_mesh.connect is not None
     assert tuple(surf_mesh.connect.keys()) == ("connect1", "connect2")
@@ -403,7 +404,7 @@ def test_extract_surf_mesh_preserves_legacy_style_when_requested() -> None:
         connect={"connect1": np.array(((1,), (2,), (3,), (4,)), dtype=np.int64)},
     )
 
-    surf_mesh = io.extract_surf_mesh(mesh, enforce_convention=False)
+    surf_mesh = geom.extract_surf_mesh(mesh, enforce_convention=False)
 
     assert surf_mesh.connect is not None
     assert surf_mesh.connect["connect1"].shape == (3, 4)
@@ -415,7 +416,7 @@ def test_extract_surf_between_center_slice_hex8() -> None:
     mesh = mh.ExodusLoader(path).load_all_sim_data()
 
     # Slice at z = 0.005 (center line)
-    surf = io.extract_surf_between(
+    surf = geom.extract_surf_between(
         mesh,
         point=(0.0, 0.0, 0.005),
         normal=(0.0, 0.0, 1.0),
@@ -438,7 +439,7 @@ def test_extract_surf_between_boundary_slice_hex8() -> None:
     mesh = mh.ExodusLoader(path).load_all_sim_data()
 
     # Slice at z = 0.01 (top boundary)
-    surf = io.extract_surf_between(
+    surf = geom.extract_surf_between(
         mesh,
         point=(0.0, 0.0, 0.01),
         normal=(0.0, 0.0, 1.0),
@@ -458,7 +459,7 @@ def test_extract_surf_between_slab_hex8() -> None:
     mesh = mh.ExodusLoader(path).load_all_sim_data()
 
     # Slice from z = 0.005 to z = 0.01 (top half slab)
-    surf = io.extract_surf_between(
+    surf = geom.extract_surf_between(
         mesh,
         point=(0.0, 0.0, 0.005),
         normal=(0.0, 0.0, 1.0),
@@ -480,7 +481,7 @@ def test_extract_surf_between_raises_when_empty() -> None:
 
     # Try to slice at z = 0.05 (outside the 0.0 to 0.01 cube)
     with pytest.raises(ValueError, match="No elements/faces found"):
-        io.extract_surf_between(
+        geom.extract_surf_between(
             mesh,
             point=(0.0, 0.0, 0.05),
             normal=(0.0, 0.0, 1.0),
@@ -494,7 +495,7 @@ def test_extract_surf_between_boundary_slice_tet4() -> None:
     mesh = mh.ExodusLoader(path).load_all_sim_data()
 
     # Slice at z = 0.0 (bottom boundary)
-    surf = io.extract_surf_between(
+    surf = geom.extract_surf_between(
         mesh,
         point=(0.0, 0.0, 0.0),
         normal=(0.0, 0.0, 1.0),
@@ -515,7 +516,7 @@ def test_extract_surf_between_boundary_slice_hex27() -> None:
     mesh = mh.ExodusLoader(path).load_all_sim_data()
 
     # Slice at z = 0.01 (top boundary)
-    surf = io.extract_surf_between(
+    surf = geom.extract_surf_between(
         mesh,
         point=(0.0, 0.0, 0.01),
         normal=(0.0, 0.0, 1.0),
@@ -535,7 +536,7 @@ def test_extract_surf_between_boundary_slice_hex27() -> None:
 def test_extract_surf_mesh_tet4() -> None:
     path = dataset.element_case_output_path(dataset.EElemTest.TET4)
     mesh = mh.ExodusLoader(path).load_all_sim_data()
-    surf = io.extract_surf_mesh(mesh)
+    surf = geom.extract_surf_mesh(mesh)
     assert surf.connect is not None
     assert surf.connect["connect1"].shape == (24, 3)
     assert surf.coords.shape == (14, 3)
@@ -545,7 +546,7 @@ def test_extract_surf_mesh_tet4() -> None:
 def test_extract_surf_mesh_tet10() -> None:
     path = dataset.element_case_output_path(dataset.EElemTest.TET10)
     mesh = mh.ExodusLoader(path).load_all_sim_data()
-    surf = io.extract_surf_mesh(mesh)
+    surf = geom.extract_surf_mesh(mesh)
     assert surf.connect is not None
     assert surf.connect["connect1"].shape == (24, 6)
     assert surf.coords.shape == (50, 3)
@@ -556,7 +557,7 @@ def test_extract_surf_mesh_tet10() -> None:
 def test_extract_surf_mesh_hex8() -> None:
     path = dataset.element_case_output_path(dataset.EElemTest.HEX8)
     mesh = mh.ExodusLoader(path).load_all_sim_data()
-    surf = io.extract_surf_mesh(mesh)
+    surf = geom.extract_surf_mesh(mesh)
     assert surf.connect is not None
     assert surf.connect["connect1"].shape == (24, 4)
     assert surf.coords.shape == (26, 3)
@@ -566,7 +567,7 @@ def test_extract_surf_mesh_hex8() -> None:
 def test_extract_surf_mesh_hex20() -> None:
     path = dataset.element_case_output_path(dataset.EElemTest.HEX20)
     mesh = mh.ExodusLoader(path).load_all_sim_data()
-    surf = io.extract_surf_mesh(mesh)
+    surf = geom.extract_surf_mesh(mesh)
     assert surf.connect is not None
     assert surf.connect["connect1"].shape == (24, 8)
     assert surf.coords.shape == (74, 3)
@@ -577,7 +578,7 @@ def test_extract_surf_mesh_hex20() -> None:
 def test_extract_surf_mesh_hex27() -> None:
     path = dataset.element_case_output_path(dataset.EElemTest.HEX27)
     mesh = mh.ExodusLoader(path).load_all_sim_data()
-    surf = io.extract_surf_mesh(mesh)
+    surf = geom.extract_surf_mesh(mesh)
     assert surf.connect is not None
     assert surf.connect["connect1"].shape == (24, 9)
     assert surf.coords.shape == (98, 3)
