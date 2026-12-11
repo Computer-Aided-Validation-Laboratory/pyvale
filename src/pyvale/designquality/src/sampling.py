@@ -9,6 +9,7 @@ from scipy.stats import qmc
 from tabulate import tabulate
 
 from .generate_matrix import normalise_matrix
+from .generate_matrix import GenerateMatrix
 
 
 class SamplingQuality:
@@ -53,31 +54,41 @@ class SamplingQuality:
             variable can be easily predicted from others in the model.
         
         gather() -> None:
-            runs the above method and saves the variables correctly
-
-        display() -> None:
-            displays the calculated variables in a table alongside the ideal
-            values for them
+            runs the above method and saves the variables correctly and displays
+            the calculated variables in a table alongside the ideal values for them
     '''
 
-    def __init__(self, design_matrix:np.array):
+    def __init__(self, samples: int, parameters: list, plus_minus: list, design_matrix:np.array):
 
         self.normalised_matrix = normalise_matrix(design_matrix)
         self.design_matrix = design_matrix
+        self.samples = samples
+        self.parameters = parameters
+        self.plus_minus = plus_minus
 
-        self.maximin = None
-        self.nearest_neighbour = None
-        self.discrepancy = None
-        self.max_correlation = None
-        self.mean_correlation = None
-        self.condition_number = None
-        self.minimum_singular_value = None
-        self.singular_value_spectrum = None
-        self.effective_dimension = None
+        self.random_matrix = None
+        self.latin_hypercube_matrix = None
+        self.caretsian_matrix = None
+        self.number = None
+
+        self.matrix_generation()
+
+    def matrix_generation(self) -> None:
+        '''
+        docstring
+        '''
+        self.random_matrix, self.latin_hypercube_matrix, self.caretsian_matrix = GenerateMatrix(
+            samples=self.samples,
+            parameters=self.parameters,
+            plus_minus=self.plus_minus)
+
+        number = 2 if self.caretsian_matrix is None else 3
 
         self.gather()
 
-    def maximin_quality(self, *scaling) -> float:
+        return number
+
+    def maximin_quality(self, design_matrix, *scaling) -> float:
         '''
         method that calculates the minimin pairwise separation (maximin
         quality) of the design matrix (normalised to unit hypercube). Ideal
@@ -97,21 +108,21 @@ class SamplingQuality:
         scaled_parameters = int(len(scaling) / 2)
 
         for i in range(scaled_parameters):
-            self.design_matrix[:,scaling[i]] *= scaling[i+scaled_parameters]
+            design_matrix[:,scaling[i]] *= scaling[i+scaled_parameters]
 
-        unique_points = len(np.unique(self.design_matrix, axis = 0))
-        duplicate_points = len(self.design_matrix) - unique_points
+        unique_points = len(np.unique(design_matrix, axis = 0))
+        duplicate_points = len(design_matrix) - unique_points
 
         if duplicate_points == 0:
-            euclidean_distances = pdist(self.design_matrix)
+            euclidean_distances = pdist(design_matrix)
             maximin = euclidean_distances.min()
         else:
-            matrix = np.unique(self.design_matrix, axis = 0)
+            matrix = np.unique(design_matrix, axis = 0)
             euclidean_distances = pdist(matrix)
             maximin_unique = euclidean_distances
             maximin = maximin_unique * (unique_points/(unique_points + duplicate_points))
 
-        nearest_neighbour = cdist(self.design_matrix, self.design_matrix)
+        nearest_neighbour = cdist(design_matrix, design_matrix)
         np.fill_diagonal(nearest_neighbour, np.inf)
         nearest = np.mean(nearest_neighbour.min(axis = 1))
 
@@ -133,7 +144,7 @@ class SamplingQuality:
 
         return discrepancy
 
-    def pairwise_paramater_correlation(self) -> float:
+    def pairwise_paramater_correlation(self, input_matrix) -> float:
         '''
         calculates the maximum and mean pairwise parameter correlation of the
         design matrix - measures how accurately higher-dimensional data maps
@@ -146,7 +157,7 @@ class SamplingQuality:
             max_correlation (float): maximum pairwise parameter correlation
             mean_correlation (float): mean pairwise paraneter correlation
         '''
-        design_matrix  = self.normalised_matrix
+        design_matrix  = input_matrix # needs to be normalised
         correlation = np.corrcoef(design_matrix, rowvar = False)
         correlation_abs = np.abs(correlation)
 
@@ -220,32 +231,52 @@ class SamplingQuality:
         Returns:
             None
         '''
+        maximin, nearest_neighbour, discrepancy, max_correlation, mean_correlation = np.empty()
+        condition_number, minimum_singular_value, singular_value_spectrum, effective_dimension, vifs = np.empty()
 
-        self.maximin, self.nearest_neighbour = self.maximin_quality()
-        self.discrepancy = self.discrepancy_measure()
-        self.max_correlation, self.mean_correlation = self.pairwise_paramater_correlation()
-        self.condition_number, self.minimum_singular_value, self.singular_value_spectrum, self.effective_dimension = self.degeneracy_diagnostics()
-        self.vifs = self.scaling_diagnostics()
+        matrices = np.array([self.random_matrix, self.latin_hypercube_matrix, self.caretsian_matrix])
 
-        self.display()
+        if self.caretsian_matrix is None:
+            self.number = 2
+            maximin[2] = None
+            nearest_neighbour[2]= None
+            discrepancy[2]= None
+            max_correlation[2]= None
+            mean_correlation[2] = None
+            condition_number[2]= None
+            minimum_singular_value[2]= None
+            singular_value_spectrum[2]= None
+            effective_dimension[2]= None
+            vifs[2] = None
 
-    def display(self):
-        '''
-        displays the results of the class
+        for i in range(self.number):
+            maximin[i], nearest_neighbour[i] = np.round(self.maximin_quality(design_matrix=matrices[i]), decimals=3)
+            discrepancy[i] = np.round(self.discrepancy_measure(design_matrix=matrices[i]), decimals=3)
+            max_correlation[i], mean_correlation[i] = np.round(self.pairwise_paramater_correlation(design_matrix=matrices[i]), decimals=3)
+            condition_number[i], minimum_singular_value[i], singular_value_spectrum[i], effective_dimension[i] = np.round(self.degeneracy_diagnostics(design_matrix=matrices[i]), decimals=3)
+            vifs[i] = np.round(self.scaling_diagnostics(design_matrix=matrices[i]), decimals=3)
 
-        Args:
-            None
-    
-        Returns:
-            None
-        '''
-        print(tabulate([['Maximin Quality', round(self.maximin, 3), 'high'],
-                        ['Mean Nearest Neighbour', round(self.nearest_neighbour, 3), 'high'],
-                        ['Discrepancy Measure', round(self.discrepancy, 3), '0'],
-                        ['Maximum Correlation (pairwise)', round(self.max_correlation, 3), '0'],
-                        ['Mean Correlation (pairwise)', round(self.mean_correlation, 3), '0'],
-                        ['Condition Number', round(self.condition_number, 3), '< 10'],
-                        ['Minimum Singular Value', round(self.minimum_singular_value, 3), '!= 0'],
-                        ['Singular Value Spectrum', np.round(self.singular_value_spectrum, decimals=2), 'N/A'],
-                        ['Effective Dimension', round(self.effective_dimension, 3), '1'],
-                        ['Scaling Diagnostics', np.round(self.vifs, decimals=3), '1']], headers=['Diagnostic', 'Result', 'Ideal Result']))
+        if self.caretsian_matrix is None:
+            print(tabulate([['Maximin Quality', maximin[0], maximin[1],'high'],
+                            ['Mean Nearest Neighbour',nearest_neighbour[0], nearest_neighbour[1], 'high'],
+                            ['Discrepancy Measure', discrepancy[0], discrepancy[1], '0'],
+                            ['Maximum Correlation (pairwise)',max_correlation[0], discrepancy[1], '0'],
+                            ['Mean Correlation (pairwise)',mean_correlation[0], mean_correlation[1], '0'],
+                            ['Condition Number',condition_number[0], condition_number[1], '< 10'],
+                            ['Minimum Singular Value', minimum_singular_value[0], minimum_singular_value[1], '!= 0'],
+                            ['Singular Value Spectrum', singular_value_spectrum[0], singular_value_spectrum[1], 'N/A'],
+                            ['Effective Dimension', effective_dimension[0], effective_dimension[1], '1'],
+                            ['Scaling Diagnostics', vifs[0], vifs[1], '1']],
+                            headers=['Diagnostic','random_result','LHS_result','cartesian_result','Ideal Result']))
+        else:
+                        print(tabulate([['Maximin Quality', maximin[0], maximin[1],maximin[2] ,'high'],
+                            ['Mean Nearest Neighbour',nearest_neighbour[0], nearest_neighbour[1], nearest_neighbour[2], 'high'],
+                            ['Discrepancy Measure', discrepancy[0], discrepancy[1], discrepancy[2], '0'],
+                            ['Maximum Correlation (pairwise)',max_correlation[0], max_correlation[1], max_correlation[2], '0'],
+                            ['Mean Correlation (pairwise)',mean_correlation[0], mean_correlation[1], mean_correlation[2], '0'],
+                            ['Condition Number',condition_number[0], condition_number[1], condition_number[2], '< 10'],
+                            ['Minimum Singular Value', minimum_singular_value[0], minimum_singular_value[1], minimum_singular_value[2], '!= 0'],
+                            ['Singular Value Spectrum', singular_value_spectrum[0], singular_value_spectrum[1], singular_value_spectrum[2], 'N/A'],
+                            ['Effective Dimension', effective_dimension[0], effective_dimension[1], effective_dimension[2], '1'],
+                            ['Scaling Diagnostics', vifs[0], vifs[1], vifs[2], '1']],
+                            headers=['Diagnostic','random_result','LHS_result','cartesian_result','Ideal Result']))

@@ -21,12 +21,12 @@ POISSONS_RATIO = 0.33
 YOUNGS_MOD_PM = 500
 POISSONS_RATIO_PM = 0.05
 
-random_design_matrix, lhs_design_matrix, cartesian_grid_matrix = GenerateMatrix(samples=SAMPLES,
-                                                                                parameters = [YOUNGS_MOD, POISSONS_RATIO],
-                                                                                plus_minus =[YOUNGS_MOD_PM, POISSONS_RATIO_PM]).generate()
+random_design_matrix, lhs_design_matrix, cartesian_grid_matrix = GenerateMatrix(
+    samples=SAMPLES,
+    parameters=[YOUNGS_MOD, POISSONS_RATIO],
+    plus_minus=[YOUNGS_MOD_PM, POISSONS_RATIO_PM]).generate()
 
 SamplingQuality(design_matrix=random_design_matrix)
 
 # so this has an input matrix that was generated randomnly, I think we want to have maybe an *args input here and then can display the results and do it fot each matrix? have a statement in the run method that
 # determines how many inputs were given (like the length of the arg?) and runs the class that many times?
-

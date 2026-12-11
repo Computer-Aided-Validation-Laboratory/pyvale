@@ -182,7 +182,7 @@ def normalise_matrix(design_matrix: np.array) -> np.array:
     Returns:
         normalised_design_matrix (np.array) -> min-max scaled / normalised
         design matrix
-    ''' 
+    '''
     maximum_values = design_matrix.max(axis = 0, keepdims = True)
     minimum_values = design_matrix.min(axis = 0, keepdims = True)
 
