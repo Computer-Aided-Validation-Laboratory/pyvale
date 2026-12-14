@@ -107,6 +107,8 @@ static int32_t render_scene(const FeebeeScene& scene, const FeebeeConfig& config
         throw std::invalid_argument("Invalid Feebee scene.");
     }
     if (config.image_height <= 0 || config.image_width <= 0 || config.samples <= 0 ||
+        config.min_samples <= 0 || config.min_samples > config.samples ||
+        !std::isfinite(config.adaptive_error_threshold) || config.adaptive_error_threshold < 0.0 ||
         config.shading < FEEBEE_FLAT || config.shading > FEEBEE_ANGLE_AVERAGED ||
         config.texture_sampler < FEEBEE_NEAREST || config.texture_sampler > FEEBEE_QUINTIC_SPLINE ||
         config.max_depth < 1 || config.max_depth >= std::numeric_limits<int>::max() - 1 ||
@@ -194,6 +196,7 @@ static int32_t render_scene(const FeebeeScene& scene, const FeebeeConfig& config
             std::cout << "Rendering frame " << frame + 1 << "/" << scene.frame_count << std::endl;
             renderer::render_image(center, pixel_00, spacing, defocus, acceleration,
                                    config.image_height, config.image_width, config.samples,
+                                   config.min_samples, config.adaptive_error_threshold,
                                    output.directory ? &filename : nullptr, pixels);
         }
     }

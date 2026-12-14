@@ -219,6 +219,12 @@ def render_scene(image_height: int,
         raise ValueError("Feebee image dimensions must be positive.")
     if config.antialiasing_samples <= 0:
         raise ValueError("FeebeeConfig.antialiasing_samples must be positive.")
+    if config.min_samples <= 0:
+        raise ValueError("FeebeeConfig.min_samples must be positive.")
+    if config.min_samples > config.antialiasing_samples:
+        raise ValueError("FeebeeConfig.min_samples cannot exceed antialiasing_samples.")
+    if not np.isfinite(config.adaptive_error_threshold) or config.adaptive_error_threshold < 0.0:
+        raise ValueError("FeebeeConfig.adaptive_error_threshold must be a finite, non-negative value.")
 
     # 1. Assign default values depending on the render type if target frame count was not specified
     if frames_to_render is None:
@@ -318,6 +324,8 @@ def render_scene(image_height: int,
     cpp_render_scene(image_height,
                      image_width,
                      config.antialiasing_samples,
+                     config.min_samples,
+                     float(config.adaptive_error_threshold),
                      config.output_dir,
                      scene.timestep_count,
                      scene.camera_center,

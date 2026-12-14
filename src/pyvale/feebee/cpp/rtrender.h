@@ -8,6 +8,7 @@
 #define RTRENDER_H
 
 // STD header files 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <string>
@@ -71,6 +72,8 @@ namespace renderer{
         const int image_height,
         const int image_width,
         const int number_of_samples,
+        const int min_samples,
+        const double adaptive_error_threshold,
         std::filesystem::path* output_filepath,
         double* image);
 
@@ -138,7 +141,9 @@ namespace renderer{
      * @param[in] TLAS (const TLAS&) Top level acceleration structure (BVH) storing smaller BVHs for each mesh in its nodes.
      * @param[in] image_height (const int) Output image height
      * @param[in] image_width (const int) Output image width
-     * @param[in] number_of_samples (const int) Number of samples used for anti-aliasing
+     * @param[in] number_of_samples (const int) Maximum number of samples per pixel
+     * @param[in] min_samples (const int) Minimum samples before adaptive early exit
+     * @param[in] adaptive_error_threshold (const double) Luminance standard-error threshold; <= 0 disables adaptive early exit
      * @param[in] output_filepath (std::filesystem::path&) Filepath for the output image that will be written into, already storing the name
      *            of the image, but without extension. For example, /home/user1/pyvale-output/rtimage_1_cam0
      */
@@ -151,6 +156,8 @@ namespace renderer{
         const int image_height,
         const int image_width,
         const int number_of_samples,
+        const int min_samples,
+        const double adaptive_error_threshold,
         std::filesystem::path* output_filepath,
         double* image) {
 
@@ -172,7 +179,8 @@ namespace renderer{
         const EiVector3d pixel_row_1 = matrix_pixel_spacing.row(1);
         const EiVector3d defocus_row_0 = matrix_defocus_disc.row(0);
         const EiVector3d defocus_row_1 = matrix_defocus_disc.row(1);
-        const double color_scaling = 1.0 /number_of_samples; // Multiplication is faster than division, so we pre-divide it before looping
+        const int min_samples_clamped = std::clamp(min_samples, 1, number_of_samples);
+        const bool use_adaptive = adaptive_error_threshold > 0.0 && min_samples_clamped < number_of_samples;
 
         // Progress bar - useful for higher anti-aliasing and/or refractive scenes
         std::string bar_title = "Processing scanlines:";
@@ -186,6 +194,9 @@ namespace renderer{
                 // [SOBOL] One scramble value per pixel decorrelates the Sobol sequence between pixels (scrambled / randomized Sobol)
                 // Derived deterministically from (i, j), so runs are reproducible
                  const unsigned long long pixel_scramble = sobol_pixel_scramble(static_cast<uint32_t>(i), static_cast<uint32_t>(j));
+                int samples_taken = 0;
+                double luminance_mean = 0.0;
+                double luminance_m2 = 0.0;
                 for (size_t k = 0; k < number_of_samples; k++) {
                     // Exit the main loop in rtmain when CTRL+C is pressed
                     if (stop_request) continue;
@@ -217,15 +228,37 @@ namespace renderer{
                         //pixel_color += sample;
 
                         // [SOBOL] Pass the per-path sampler into the path tracer
-                        pixel_color += renderer::return_ray_color_stack(current_ray, TLAS, sampler);
+                        const EiVector3d sample_color = renderer::return_ray_color_stack(current_ray, TLAS, sampler);
                         //[MT19937 - LEGACY]
-                        //pixel_color += renderer::return_ray_color_stack(current_ray, TLAS);
+                        //const EiVector3d sample_color = renderer::return_ray_color_stack(current_ray, TLAS);
+                        pixel_color += sample_color;
+                        ++samples_taken;
+
+                        if (use_adaptive) {
+                            const double luminance = 0.2126 * sample_color.x()
+                                + 0.7152 * sample_color.y()
+                                + 0.0722 * sample_color.z();
+                            const double delta = luminance - luminance_mean;
+                            luminance_mean += delta / static_cast<double>(samples_taken);
+                            const double delta2 = luminance - luminance_mean;
+                            luminance_m2 += delta * delta2;
+
+                            if (samples_taken >= min_samples_clamped && samples_taken > 1) {
+                                const double variance = luminance_m2 / static_cast<double>(samples_taken - 1);
+                                const double standard_error = std::sqrt(variance / static_cast<double>(samples_taken));
+                                if (standard_error <= adaptive_error_threshold) {
+                                    break;
+                                }
+                            }
+                        }
 
                 
             }
                 const std::size_t pixel_index = i + j * image_width;
                 const std::size_t px_idx = pixel_index * 3;
                 // Divide by the number of samples to get the mean colour
+                const int safe_samples_taken = std::max(samples_taken, 1);
+                const double color_scaling = 1.0 / static_cast<double>(safe_samples_taken);
                 pixel_color = pixel_color * color_scaling;
                 // Clamp each channel to [0,1]
                 pixel_color = pixel_color.cwiseMax(0.0).cwiseMin(1.0); 

@@ -173,7 +173,12 @@ class FeebeeConfig:
         Refractive index of the medium that fills the scene. Defaults to
         1.0003.
     antialiasing_samples : int, optional
-        Number of samples evaluated for every pixel. Defaults to 1.
+        Maximum number of samples evaluated for every pixel. Defaults to 1.
+    min_samples : int, optional
+        Minimum number of samples before adaptive early exit. Defaults to 1.
+    adaptive_error_threshold : float, optional
+        Luminance standard-error threshold for adaptive early exit. A value
+        less than or equal to 0 disables adaptive sampling. Defaults to 0.0.
     shading : EFeebeeShading, optional
         Surface normal interpolation method. Defaults to
         ``EFeebeeShading.FLAT``.
@@ -194,6 +199,8 @@ class FeebeeConfig:
     )
     scene_refractive_index: float = 1.0003
     antialiasing_samples: int = 1
+    min_samples: int = 1
+    adaptive_error_threshold: float = 0.0
     shading: EFeebeeShading = EFeebeeShading.FLAT
     texture_sampler: EFeebeeTextureSampler = (
         EFeebeeTextureSampler.NEAREST_NEIGHBOUR

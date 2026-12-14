@@ -38,6 +38,7 @@ static bool has_shape(const Array& array, std::initializer_list<size_t> dimensio
 }
 
 static void render_scene(int image_height, int image_width, int number_of_samples,
+    int min_samples, double adaptive_error_threshold,
     const std::optional<std::filesystem::path>& output_directory, int timestep_count,
     const std::vector<nb::DRef<EiVector3d>>& camera_centers,
     const std::vector<nb::DRef<EiVector3d>>& pixel_00_centers,
@@ -132,8 +133,9 @@ static void render_scene(int image_height, int image_width, int number_of_sample
 
     const FeebeeScene scene{meshes.data(), mesh_count, cameras.data(), camera_count,
                             timestep_count, scene_refractive_indices.back()};
-    FeebeeConfig config{image_height, image_width, number_of_samples, shading_type,
-                        texture_sampler, max_depth, min_refractive_depth, omp_thread_count, 1, {}};
+    FeebeeConfig config{image_height, image_width, number_of_samples, min_samples, shading_type,
+                        texture_sampler, max_depth, min_refractive_depth, omp_thread_count, 1,
+                        adaptive_error_threshold, {}};
     Eigen::Map<EiVector3d>(config.background_color) = background_color;
 
     const size_t channels = grayscale_flag ? 1 : 3;
@@ -159,6 +161,7 @@ static void render_scene(int image_height, int image_width, int number_of_sample
 NB_MODULE(rtmaincpp, a) {
     a.def("cpp_render_scene", &render_scene,
         nb::arg("image_height"), nb::arg("image_width"), nb::arg("number_of_samples"),
+        nb::arg("min_samples"), nb::arg("adaptive_error_threshold"),
         nb::arg("output_directory").none(), nb::arg("timestep_count"),
         nb::arg("camera_centers"), nb::arg("pixel_00_centers"),
         nb::arg("matrix_pixel_spacings"), nb::arg("matrix_defocus_discs"),

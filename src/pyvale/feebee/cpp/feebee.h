@@ -98,13 +98,15 @@ typedef struct FeebeeScene {
 typedef struct FeebeeConfig {
     int32_t image_height;
     int32_t image_width;
-    int32_t samples;
+    int32_t samples;       /* Maximum samples per pixel. */
+    int32_t min_samples;   /* Minimum samples before adaptive early exit. */
     int32_t shading;
     int32_t texture_sampler;
     int32_t max_depth;
     int32_t min_refractive_depth;
     int32_t thread_count;  /* Zero uses the OpenMP default. */
     int32_t handle_sigint; /* Set to 1 to handle Ctrl+C during rendering. */
+    double adaptive_error_threshold; /* Luminance std-error threshold; <= 0 disables. */
     double background_color[3];
 } FeebeeConfig;
 
