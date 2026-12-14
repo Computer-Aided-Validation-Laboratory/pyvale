@@ -11,4 +11,4 @@ User workflow:
 import numpy as np
 
 from src.generate_matrix import GenerateMatrix
-from src.sampling import SamplingQuality
+from sampling_quality import SamplingQuality

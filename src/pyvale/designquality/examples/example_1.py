@@ -10,8 +10,7 @@ User Workflow:
 5. Explain why the rankings differ and why this says nothing about measurement usefulness
 '''
 
-from src.generate_matrix import GenerateMatrix
-from src.sampling import SamplingQuality
+import designquality
 
 SAMPLES = 20
 
@@ -21,7 +20,7 @@ POISSONS_RATIO = 0.33
 YOUNGS_MOD_PM = 500
 POISSONS_RATIO_PM = 0.05
 
-random_design_matrix, lhs_design_matrix, cartesian_grid_matrix = GenerateMatrix(
+random_design_matrix, lhs_design_matrix, cartesian_grid_matrix = designquality.GenerateMatrix(
     samples=SAMPLES,
     parameters=[YOUNGS_MOD, POISSONS_RATIO],
     plus_minus=[YOUNGS_MOD_PM, POISSONS_RATIO_PM]).generate()

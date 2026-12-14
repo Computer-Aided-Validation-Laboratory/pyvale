@@ -168,7 +168,8 @@ class GenerateMatrix:
         else:
             print('did not generate cartesian grid design matrix as parameter/samples values incompatible')
             cartesian_grid_design_matrix = None
-        
+
+        print(cartesian_grid_design_matrix)
         return random_design_matrix, latin_hypercube_design_matrix, cartesian_grid_design_matrix
 
 
@@ -197,3 +198,6 @@ def normalise_matrix(design_matrix: np.array) -> np.array:
 # might need to make it a bit better than this like is there a distribution that represents each parameter value
 # can do the bounds as some multiple of the standard deviations of the values - maybe ask joel what his inputs will
 # be.
+
+if __name__ == "__main__":
+    GenerateMatrix(samples = 80, parameters = [30, 50], plus_minus= [10, 20])
