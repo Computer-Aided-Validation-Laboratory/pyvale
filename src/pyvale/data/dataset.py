@@ -74,7 +74,7 @@ _DATA = pooch.create(
     path=pooch.os_cache("pyvale"),
     base_url=(
         "https://raw.githubusercontent.com/"
-        "Computer-Aided-Validation-Laboratory/pyvale-data/main/Data/"
+        "Computer-Aided-Validation-Laboratory/pyvale-data/feebee/Data/" # Temporarily changed main to feebee.
     ),
     version=None,
     registry={},
@@ -231,6 +231,21 @@ def dic_pattern_5mpx_path() -> Path:
         Path to Riley's packaged speckle image.
     """
     return riley.data.speckle_texture_path()
+
+
+def bunny_msh_path() -> Path:
+    """Return the quadratic Stanford bunny Gmsh mesh.
+
+    The mesh has quadratic 10-node tetrahedra and 6-node boundary triangles.
+    It is packaged directly with PyVale rather than downloaded on demand.
+
+    Returns
+    -------
+    Path
+        Path to the packaged Gmsh 2 mesh.
+    """
+    # return Path(files("pyvale.data").joinpath("bunny_curved.msh"))
+    return _data_path("feebee", "bunny_curved.msh")
 
 
 def thermal_2d_path() -> Path:

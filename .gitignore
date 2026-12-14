@@ -7,6 +7,7 @@
 pyvale-env/
 .venv/
 .pytest_cache/
+*.Identifier
 temp/
 .clangd
 
@@ -21,7 +22,9 @@ temp/
 *.blend
 *.csv
 *.json
+*.ppm
 *.bmp
+*.tif
 pyvale-output/
 pyvale-input/
 test-output/
@@ -38,6 +41,7 @@ refs/
 # Keep these as they are used for examples
 !src/pyvale/data/*.tiff
 !src/pyvale/data/*.e
+!src/pyvale/data/*.msh
 !src/pyvale/data/**/
 !src/pyvale/data/**
 !reports/images/*.png
@@ -59,6 +63,7 @@ refs/
 !tests/dataio/txt_gold/*.npy
 !tests/render/gold_riley/*.npy
 !tests/render/gold_riley/**/*.npy
+!tests/render/gold_feebee/*.npy
 !tests/render/gold_blender/*.npy
 !tests/render/gold_blender/**/*.npy
 !tests/render/gold_blender/**/*.yaml
@@ -279,6 +284,17 @@ cpp/Makefile
 
 # doxygen folder generated when compiling docs
 docs/source/doxygen
+
+tests/feebee/verif
+tests/feebee/bench
+
+# Keep these as they are used for the raytracer verification cases
+!tests/feebee/data/rabbits/*/*.csv
+!tests/feebee/data/texture/*.tiff
+
+!tests/raytracer/thesis-data/plate_hole/platehole3d_2mr_63f/*.csv
+tests/raytracer/thesis-output/app4_fea/ssaa_2_2
+tests/raytracer/thesis-output/app4_fea/ssaa_2_8
 
 .DS_Store
 
