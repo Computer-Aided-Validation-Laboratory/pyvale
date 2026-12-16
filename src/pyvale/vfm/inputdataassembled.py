@@ -15,7 +15,7 @@ import numpy as np
 import numpy.typing as npt
 
 from pyvale.vfm.experimentdata import EdgeConditions
-from pyvale.vfm.roi import VfmRegionOfInterest, convert_mask_to_physical_roi
+from pyvale.roi import Roi, convert_mask_to_physical_roi
 
 
 @dataclass(slots=True, frozen=True)
@@ -34,7 +34,7 @@ class AssembledData:
     strain: npt.NDArray[np.float64]
     force: npt.NDArray[np.float64]
     time: npt.NDArray[np.float64]
-    region_of_interest: VfmRegionOfInterest
+    roi: Roi
 
 
 def load_assembled_data(config: AssembledDataConfig) -> AssembledData:
@@ -71,5 +71,5 @@ def load_assembled_data(config: AssembledDataConfig) -> AssembledData:
         raise ValueError("Coordinates must be finite inside the specimen mask.")
     strain = strain.copy()
     strain[:, :, ~mask] = np.nan
-    roi = VfmRegionOfInterest.from_definition(convert_mask_to_physical_roi(mask, x, y, simplification_pixels=0.0))
+    roi = convert_mask_to_physical_roi(mask, x, y, simplification_pixels=0.0)
     return AssembledData(x, y, strain, force, time, roi)

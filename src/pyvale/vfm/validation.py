@@ -5,6 +5,7 @@
 #===============================================================================
 
 import numpy as np
+from pyvale.roi import sample_roi_definition_at_coordinates
 
 from pyvale.vfm.experimentdata import VfmInputData
 from pyvale.vfm.identificationconfig import (
@@ -123,7 +124,8 @@ def _collect_experiment_data_errors(
                 f"{field_name} must be float64, got {array.dtype}"
             )
 
-    specimen_mask = geometry.region_of_interest.sample_specimen_mask(
+    specimen_mask = sample_roi_definition_at_coordinates(
+        geometry.roi,
         geometry.x,
         geometry.y
     )

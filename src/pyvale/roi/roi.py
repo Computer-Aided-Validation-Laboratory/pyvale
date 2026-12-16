@@ -35,13 +35,13 @@ class VfmInputRoiArtifacts:
     metadata_json: Path
     mask_tiff: Path
     overlay_image: Path | None
-    roi_definition: RoiDefinition
+    roi_definition: Roi
     mask_shape: tuple[int, int]
     mask_pixel_count: int
 
 
 @dataclass(frozen=True)
-class RoiShape:
+class Shape:
     shape_type: Literal["rectangle", "circle", "polygon"]
     index: int
     is_cutting: bool
@@ -84,8 +84,10 @@ class RoiShape:
 
 
 @dataclass(frozen=True)
-class RoiDefinition:
-    shapes: tuple[RoiShape, ...] = ()
+class Roi:
+    """Shared region definition with an optional DIC seed in pixel coordinates."""
+
+    shapes: tuple[Shape, ...] = ()
     pixel_to_mm: float | None = None
     source_path: str | None = None
     mask_image_path: str | None = None
@@ -94,10 +96,36 @@ class RoiDefinition:
     generation: dict[str, object] = None  # type: ignore[assignment]
     metrics: dict[str, object] = None  # type: ignore[assignment]
     mask_array: np.ndarray | None = None
+    seed: tuple[int, int] | None = None
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "generation", {} if self.generation is None else dict(self.generation))
-        object.__setattr__(self, "metrics", {} if self.metrics is None else dict(self.metrics))
+        object.__setattr__(
+            self,
+            "generation",
+            {} if self.generation is None else dict(self.generation),
+        )
+        object.__setattr__(
+            self,
+            "metrics",
+            {} if self.metrics is None else dict(self.metrics),
+        )
+        if self.seed is not None:
+            valid_seed = isinstance(self.seed, (tuple, list)) and len(self.seed) == 2
+            if valid_seed:
+                valid_seed = all(
+                    isinstance(coordinate, (int, np.integer))
+                    and not isinstance(coordinate, (bool, np.bool_))
+                    for coordinate in self.seed
+                )
+            if not valid_seed:
+                raise ValueError(
+                    "Roi.seed must be an (x, y) pair of integer pixel coordinates."
+                )
+            object.__setattr__(
+                self,
+                "seed",
+                tuple(int(value) for value in self.seed),
+            )
 
     def rasterise_mask(self, image_shape: tuple[int, int] | None = None) -> np.ndarray:
         mask_from_shapes: np.ndarray | None = None
@@ -146,38 +174,6 @@ class RoiDefinition:
         return candidate
 
 
-@dataclass(frozen=True)
-class VfmRegionOfInterest:
-    """
-    Region of interest for a VFM specimen.
-
-    Defines which part of the measurement grid contains valid specimen data.
-    Construct one from a saved yaml file with ``from_yaml``, or from a
-    boolean specimen mask with ``convert_mask_to_physical_roi`` and
-    ``from_definition``
-    """
-
-    roi_definition: RoiDefinition
-
-    @classmethod
-    def from_yaml(cls, path: str | Path) -> "VfmRegionOfInterest":
-        return cls(load_roi_yaml(path))
-
-    @classmethod
-    def from_definition(cls, roi_definition: RoiDefinition) -> "VfmRegionOfInterest":
-        return cls(roi_definition)
-
-    def save_yaml(self, path: str | Path) -> Path:
-        return write_roi_yaml(self.roi_definition, path)
-
-    def sample_specimen_mask(
-        self,
-        x: np.ndarray,
-        y: np.ndarray,
-    ) -> np.ndarray:
-        return sample_roi_definition_at_coordinates(self.roi_definition, x, y)
-
-
 def load_roi_definition(
     input_path: str | Path,
     *,
@@ -185,7 +181,7 @@ def load_roi_definition(
     reference_image: str | Path | None = None,
     image_shape: tuple[int, int] | None = None,
     simplification_pixels: float = 1.0,
-) -> RoiDefinition:
+) -> Roi:
     """Load a ROI source and normalise it to the canonical VFM ROI definition.
     Supported inputs currently include:
     - reference-image ROI definitions such as MatchID ``.m2inp``/``.m3inp``
@@ -211,14 +207,34 @@ def load_roi_definition(
     return roi_definition
 
 
-def load_roi_yaml(path: str | Path) -> RoiDefinition:
+def load_roi_yaml(path: str | Path) -> Roi:
     """Load a DIC-compatible ROI YAML file."""
 
     return _parse_roi_yaml(Path(path))
 
 
+def roi_definition_from_entries(entries: list[dict[str, object]]) -> Roi:
+    """Build a shared ROI definition from legacy editor/YAML entries."""
+    shapes: list[Shape] = []
+    seed: tuple[int, int] | None = None
+    for entry in entries:
+        if entry.get("type") == "SeedROI":
+            if seed is not None:
+                raise ValueError("A Roi can contain only one DIC seed point.")
+            position = entry.get("pos")
+            if not isinstance(position, (list, tuple)) or len(position) != 2:
+                raise ValueError("SeedROI entries must contain a two-coordinate 'pos'.")
+            seed = (
+                int(np.floor(float(position[0]))),
+                int(np.floor(float(position[1]))),
+            )
+            continue
+        shapes.append(_yaml_entry_to_shape(entry, index=len(shapes)))
+    return Roi(shapes=tuple(shapes), seed=seed)
+
+
 def rasterise_roi_definition(
-    roi_definition: RoiDefinition,
+    roi_definition: Roi,
     *,
     image_shape: tuple[int, int] | None = None,
 ) -> np.ndarray:
@@ -227,7 +243,7 @@ def rasterise_roi_definition(
     return np.asarray(roi_definition.rasterise_mask(image_shape=image_shape), dtype=bool)
 
 
-def build_roi_geometry(roi_definition: RoiDefinition) -> BaseGeometry:
+def build_roi_geometry(roi_definition: Roi) -> BaseGeometry:
     """Convert the ROI definition into a shapely geometry."""
 
     additive_geometries: list[BaseGeometry] = []
@@ -251,7 +267,7 @@ def build_roi_geometry(roi_definition: RoiDefinition) -> BaseGeometry:
     return roi_geometry.buffer(0.0)
 
 
-def _roi_shape_to_geometry(shape: RoiShape) -> BaseGeometry:
+def _roi_shape_to_geometry(shape: Shape) -> BaseGeometry:
     """Convert one ROI shape to the equivalent shapely geometry."""
 
     if shape.shape_type == "polygon":
@@ -305,7 +321,7 @@ def sample_roi_mask_at_pixel_coordinates(
 
 
 def sample_roi_definition_at_pixel_coordinates(
-    roi_definition: RoiDefinition,
+    roi_definition: Roi,
     x_pixels: np.ndarray,
     y_pixels: np.ndarray,
     *,
@@ -318,7 +334,7 @@ def sample_roi_definition_at_pixel_coordinates(
 
 
 def sample_roi_definition_at_coordinates(
-    roi_definition: RoiDefinition,
+    roi_definition: Roi,
     x: np.ndarray,
     y: np.ndarray,
 ) -> np.ndarray:
@@ -347,13 +363,13 @@ def sample_roi_definition_at_coordinates(
 
 
 def convert_roi_definition_to_physical_coordinates(
-    roi_definition: RoiDefinition,
+    roi_definition: Roi,
     *,
     x: np.ndarray,
     y: np.ndarray,
     x_pixels: np.ndarray,
     y_pixels: np.ndarray,
-) -> RoiDefinition:
+) -> Roi:
     """Map a pixel-space ROI definition onto the physical DIC coordinates."""
 
     mapped_shapes = tuple(
@@ -373,7 +389,7 @@ def convert_roi_definition_to_physical_coordinates(
         "method": "bilinear-interpolation-on-dic-grid",
     }
 
-    return RoiDefinition(
+    return Roi(
         shapes=mapped_shapes,
         pixel_to_mm=None,
         source_path=roi_definition.source_path,
@@ -382,6 +398,7 @@ def convert_roi_definition_to_physical_coordinates(
         source_image_path=roi_definition.source_image_path,
         generation=generation,
         metrics=dict(roi_definition.metrics),
+        seed=roi_definition.seed,
     )
 
 
@@ -390,7 +407,7 @@ def convert_mask_to_physical_roi(
     x: np.ndarray,
     y: np.ndarray,
     simplification_pixels: float = 0.0,
-) -> RoiDefinition:
+) -> Roi:
     """Convert a DIC-grid specimen mask into a physical-coordinate ROI definition."""
 
     grid_mask = np.asarray(mask, dtype=bool)
@@ -469,7 +486,7 @@ def generate_vfm_input_roi(
         roi_yaml,
     )
     stored_mask_path = _relative_or_absolute_path(mask_tiff, roi_yaml.parent)
-    output_roi_definition = RoiDefinition(
+    output_roi_definition = Roi(
         shapes=roi_definition.shapes,
         pixel_to_mm=roi_definition.pixel_to_mm,
         source_path=str(roi_yaml),
@@ -516,7 +533,7 @@ def generate_vfm_input_roi(
 
 
 def write_roi_yaml(
-    roi_definition: RoiDefinition,
+    roi_definition: Roi,
     path: str | Path,
 ) -> Path:
     """Write a ROI definition to the DIC-compatible YAML format."""
@@ -555,7 +572,7 @@ def _load_source_roi(
     reference_image: Path | None,
     explicit_image_shape: tuple[int, int] | None,
     simplification_pixels: float,
-) -> tuple[RoiDefinition, np.ndarray]:
+) -> tuple[Roi, np.ndarray]:
     if source_kind == "matchid":
         source_roi_definition = parse_matchid_input_file(input_path)
         resolved_image_shape = _resolve_image_shape(
@@ -640,7 +657,7 @@ ExternallyResolvedSourceKind = Literal["matchid", "yaml", "mask-image", "mask-np
 
 def _resolve_image_shape(
     *,
-    roi_definition: RoiDefinition,
+    roi_definition: Roi,
     reference_image: Path | None,
     explicit_image_shape: tuple[int, int] | None,
 ) -> tuple[int, int]:
@@ -654,11 +671,11 @@ def _resolve_image_shape(
 
 
 def _shape_only_final_roi_definition(
-    roi_definition: RoiDefinition,
+    roi_definition: Roi,
     *,
     image_shape: tuple[int, int],
     simplification_pixels: float,
-) -> RoiDefinition:
+) -> Roi:
     final_mask = roi_definition.rasterise_mask(image_shape=image_shape)
     return _mask_polygonised_roi_definition(
         final_mask,
@@ -674,8 +691,8 @@ def _mask_polygonised_roi_definition(
     pixel_to_mm: float | None,
     source_image_path: str | None,
     simplification_pixels: float,
-) -> RoiDefinition:
-    return RoiDefinition(
+) -> Roi:
+    return Roi(
         shapes=_mask_to_polygon_roi_shapes(mask, simplification_pixels=simplification_pixels),
         pixel_to_mm=pixel_to_mm,
         source_image_path=source_image_path,
@@ -691,15 +708,15 @@ def _mask_polygonised_roi_definition(
 
 
 def _with_source_metadata(
-    roi_definition: RoiDefinition,
+    roi_definition: Roi,
     *,
     origin: str,
     source_path: Path,
-) -> RoiDefinition:
+) -> Roi:
     generation = dict(roi_definition.generation)
     generation["origin"] = origin
     generation["source_path"] = str(source_path)
-    return RoiDefinition(
+    return Roi(
         shapes=roi_definition.shapes,
         pixel_to_mm=roi_definition.pixel_to_mm,
         source_path=roi_definition.source_path,
@@ -711,43 +728,48 @@ def _with_source_metadata(
     )
 
 
-def _parse_roi_yaml(path: Path) -> RoiDefinition:
+def _parse_roi_yaml(path: Path) -> Roi:
     payload = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(payload, list):
         raise ValueError(f"ROI YAML '{path}' must contain a list of ROI entries.")
 
-    shapes: list[RoiShape] = []
+    shapes: list[Shape] = []
+    seed: tuple[int, int] | None = None
     for entry in payload:
         if not isinstance(entry, dict):
             raise ValueError(f"ROI YAML entry must be a mapping, got {type(entry)!r}.")
         if entry.get("type") == "SeedROI":
+            if seed is not None:
+                raise ValueError(f"ROI YAML '{path}' contains multiple seed points.")
+            position = entry.get("pos")
+            if not isinstance(position, (list, tuple)) or len(position) != 2:
+                raise ValueError(f"SeedROI entry in '{path}' needs a two-coordinate 'pos'.")
+            seed = (
+                int(np.floor(float(position[0]))),
+                int(np.floor(float(position[1]))),
+            )
             continue
         shapes.append(_yaml_entry_to_shape(entry, index=len(shapes)))
-    return RoiDefinition(shapes=tuple(shapes))
+    return Roi(shapes=tuple(shapes), seed=seed)
 
 
-def _yaml_entry_to_shape(entry: dict[str, object], *, index: int) -> RoiShape:
+def _yaml_entry_to_shape(entry: dict[str, object], *, index: int) -> Shape:
     roi_type = str(entry.get("type", ""))
     is_cutting = not bool(entry.get("add", True))
 
     if roi_type == "RectROI":
         x_pos, y_pos = map(float, entry["pos"])
         box_width, box_height = map(float, entry["size"])
-        return RoiShape(
-            shape_type="polygon",
+        return Shape(
+            shape_type="rectangle",
             index=index,
             is_cutting=is_cutting,
-            vertices=(
-                (x_pos, y_pos),
-                (x_pos + box_width, y_pos),
-                (x_pos + box_width, y_pos + box_height),
-                (x_pos, y_pos + box_height),
-            ),
+            rectangle=(x_pos, y_pos, box_width, box_height),
         )
     if roi_type == "CircleROI":
         centre_x, centre_y = map(float, entry["pos"])
         box_width, box_height = map(float, entry["size"])
-        return RoiShape(
+        return Shape(
             shape_type="polygon",
             index=index,
             is_cutting=is_cutting,
@@ -759,7 +781,7 @@ def _yaml_entry_to_shape(entry: dict[str, object], *, index: int) -> RoiShape:
             ),
         )
     if roi_type == "PolyLineROI":
-        return RoiShape(
+        return Shape(
             shape_type="polygon",
             index=index,
             is_cutting=is_cutting,
@@ -769,7 +791,7 @@ def _yaml_entry_to_shape(entry: dict[str, object], *, index: int) -> RoiShape:
 
 
 def _evaluate_shape_at_points(
-    shape: RoiShape,
+    shape: Shape,
     points_xy: np.ndarray,
     *,
     boundary_tolerance: float = 0.0,
@@ -805,13 +827,13 @@ def _evaluate_shape_at_points(
 
 
 def _map_shape_to_physical_coordinates(
-    shape: RoiShape,
+    shape: Shape,
     *,
     x: np.ndarray,
     y: np.ndarray,
     x_pixels: np.ndarray,
     y_pixels: np.ndarray,
-) -> RoiShape:
+) -> Shape:
     if shape.shape_type == "polygon":
         mapped_vertices = _map_pixel_points_to_physical_coordinates(
             np.asarray(shape.vertices, dtype=np.float64),
@@ -820,7 +842,7 @@ def _map_shape_to_physical_coordinates(
             x_pixels=x_pixels,
             y_pixels=y_pixels,
         )
-        return RoiShape(
+        return Shape(
             shape_type="polygon",
             index=shape.index,
             is_cutting=shape.is_cutting,
@@ -847,7 +869,7 @@ def _map_shape_to_physical_coordinates(
             x_pixels=x_pixels,
             y_pixels=y_pixels,
         )
-        return RoiShape(
+        return Shape(
             shape_type="polygon",
             index=shape.index,
             is_cutting=shape.is_cutting,
@@ -872,7 +894,7 @@ def _map_shape_to_physical_coordinates(
         x_pixels=x_pixels,
         y_pixels=y_pixels,
     )
-    return RoiShape(
+    return Shape(
         shape_type="polygon",
         index=shape.index,
         is_cutting=shape.is_cutting,
@@ -1118,7 +1140,7 @@ def _nearest_finite_grid_value(
     return float("nan")
 
 
-def _derive_shape_only_image_shape(shapes: tuple[RoiShape, ...]) -> tuple[int, int]:
+def _derive_shape_only_image_shape(shapes: tuple[Shape, ...]) -> tuple[int, int]:
     if not shapes:
         raise ValueError("Could not determine image shape from an empty shape-only ROI.")
 
@@ -1154,15 +1176,24 @@ def _relative_or_absolute_path(path: Path, base_dir: Path) -> str:
 
 
 def _write_roi_yaml(
-    roi_definition: RoiDefinition,
+    roi_definition: Roi,
     path: Path,
 ) -> Path:
     serialised = [_yaml_entry_from_shape(shape) for shape in roi_definition.shapes]
+    if roi_definition.seed is not None:
+        serialised.append(
+            {
+                "type": "SeedROI",
+                "pos": list(roi_definition.seed),
+                "size": [1, 1],
+                "add": True,
+            }
+        )
     path.write_text(yaml.safe_dump(serialised, sort_keys=False), encoding="utf-8")
     return path
 
 
-def _yaml_entry_from_shape(shape: RoiShape) -> dict[str, object]:
+def _yaml_entry_from_shape(shape: Shape) -> dict[str, object]:
     add_flag = not shape.is_cutting
     if shape.shape_type == "polygon":
         return {
@@ -1198,7 +1229,7 @@ def _write_vfm_roi_metadata_json(
     roi_yaml: Path,
     mask_tiff: Path,
     overlay_image: Path | None,
-    roi_definition: RoiDefinition,
+    roi_definition: Roi,
     mask_shape: tuple[int, int],
     mask_pixel_count: int,
 ) -> Path:
@@ -1218,13 +1249,13 @@ def _write_vfm_roi_metadata_json(
     return path
 
 
-def parse_matchid_input_file(path: str | Path) -> RoiDefinition:
+def parse_matchid_input_file(path: str | Path) -> Roi:
     source = Path(path)
     text = source.read_text(encoding="utf-8")
     conversion_match = re.search(r"<Conversion>=<([^>]+)>", text)
     pixel_to_mm = float(conversion_match.group(1)) if conversion_match else None
 
-    shapes: list[RoiShape] = []
+    shapes: list[Shape] = []
     mask_image_path: str | None = None
     mask_threshold = 0
     generation: dict[str, object] = {"origin": "matchid_input"}
@@ -1242,7 +1273,7 @@ def parse_matchid_input_file(path: str | Path) -> RoiDefinition:
             elif auto_mask_info["type"] == 3:
                 generation["automask_threshold"] = auto_mask_info.get("threshold")
 
-    return RoiDefinition(
+    return Roi(
         shapes=tuple(shapes),
         pixel_to_mm=pixel_to_mm,
         source_path=str(source),
@@ -1252,7 +1283,7 @@ def parse_matchid_input_file(path: str | Path) -> RoiDefinition:
     )
 
 
-def _parse_shape_line(line: str) -> RoiShape:
+def _parse_shape_line(line: str) -> Shape:
     extracted = re.search(r"<Shape>=<(.+)>", line)
     if extracted is None:
         raise ValueError(f"Could not parse ROI shape line: {line}")
@@ -1274,7 +1305,7 @@ def _parse_shape_line(line: str) -> RoiShape:
             trailing,
             is_cutting,
         )
-        return RoiShape(
+        return Shape(
             shape_type="rectangle",
             index=index,
             is_cutting=is_cutting,
@@ -1297,7 +1328,7 @@ def _parse_shape_line(line: str) -> RoiShape:
             trailing,
             is_cutting,
         )
-        return RoiShape(
+        return Shape(
             shape_type="circle",
             index=index,
             is_cutting=is_cutting,
@@ -1323,7 +1354,7 @@ def _parse_shape_line(line: str) -> RoiShape:
             trailing,
             is_cutting,
         )
-        return RoiShape(
+        return Shape(
             shape_type="polygon",
             index=index,
             is_cutting=is_cutting,
@@ -1380,9 +1411,9 @@ def _mask_to_polygon_roi_shapes(
     mask: np.ndarray,
     *,
     simplification_pixels: float,
-) -> tuple[RoiShape, ...]:
+) -> tuple[Shape, ...]:
     contours = _mask_boundary_contours(mask)
-    shapes: list[RoiShape] = []
+    shapes: list[Shape] = []
     for contour in contours:
         if contour.shape[0] < 4:
             continue
@@ -1394,10 +1425,10 @@ def _mask_to_polygon_roi_shapes(
             continue
         vertices = tuple((float(x_coord), float(y_coord)) for x_coord, y_coord in simplified)
         if area > 0.0:
-            shapes.append(RoiShape(shape_type="polygon", index=len(shapes), is_cutting=False, vertices=vertices))
+            shapes.append(Shape(shape_type="polygon", index=len(shapes), is_cutting=False, vertices=vertices))
         else:
             shapes.append(
-                RoiShape(shape_type="polygon", index=len(shapes), is_cutting=True, vertices=tuple(reversed(vertices)))
+                Shape(shape_type="polygon", index=len(shapes), is_cutting=True, vertices=tuple(reversed(vertices)))
             )
     return tuple(shapes)
 

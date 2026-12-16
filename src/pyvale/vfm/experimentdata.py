@@ -13,7 +13,12 @@ import numpy as np
 import numpy.typing as npt
 import yaml
 
-from pyvale.vfm.roi import VfmRegionOfInterest, convert_mask_to_physical_roi
+from pyvale.roi import (
+    Roi,
+    convert_mask_to_physical_roi,
+    load_yaml,
+    save_yaml,
+)
 
 
 @dataclass(slots=True)
@@ -45,11 +50,11 @@ class SpecimenGeometry:
     thickness: float
     """Out-of-plane thickness of the specimen (mm)"""
 
-    region_of_interest: VfmRegionOfInterest
+    roi: Roi
     """
     Region of interest defining which part of the specimen contains valid
-    data. A ``(y, x)`` boolean specimen mask can sampled from it with
-    ``region_of_interest.sample_specimen_mask(x, y)``
+    data. A ``(y, x)`` boolean specimen mask can be sampled from it with
+    ``pyvale.roi.sample_roi_definition_at_coordinates``.
     """
 
 
@@ -223,7 +228,7 @@ class VfmInputData:
         timesteps = np.load(timesteps_path)
 
         if roi_path.exists():
-            roi = VfmRegionOfInterest.from_yaml(roi_path)
+            roi = load_yaml(roi_path)
         else:
             print(
                 "Note: No region_of_interest.yaml found, generating a region "
@@ -231,13 +236,11 @@ class VfmInputData:
             )
             specimen_mask = np.isfinite(strain[0, 0, :, :])
 
-            roi = VfmRegionOfInterest.from_definition(
-                convert_mask_to_physical_roi(
-                    specimen_mask,
-                    x,
-                    y,
-                    simplification_pixels=0.0
-                )
+            roi = convert_mask_to_physical_roi(
+                specimen_mask,
+                x,
+                y,
+                simplification_pixels=0.0
             )
 
         edge_conditions = _unpack_edge_conditions(edge_conditions)
@@ -291,8 +294,9 @@ class VfmInputData:
         np.save(output_dir / "force.npy", self.boundary_conditions.force)
         np.save(output_dir / "time.npy", self.timesteps)
 
-        self.specimen_geometry.region_of_interest.save_yaml(
-            output_dir / "region_of_interest.yaml"
+        save_yaml(
+            self.specimen_geometry.roi,
+            output_dir / "region_of_interest.yaml",
         )
 
         experiment_data_file = output_dir / "experiment_data.yaml"

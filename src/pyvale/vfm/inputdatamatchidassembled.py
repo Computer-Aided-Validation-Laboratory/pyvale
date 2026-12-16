@@ -16,10 +16,10 @@ import numpy as np
 import numpy.typing as npt
 
 from pyvale.vfm.experimentdata import EdgeConditions
-from pyvale.vfm.roi import (
-    RoiDefinition,
-    RoiShape,
-    VfmRegionOfInterest,
+from pyvale.roi import (
+    Roi,
+    Shape,
+    Roi,
     convert_mask_to_physical_roi,
 )
 
@@ -53,7 +53,7 @@ class MatchIDAssembledData:
     strain: npt.NDArray[np.float64]
     force: npt.NDArray[np.float64]
     time: npt.NDArray[np.float64]
-    region_of_interest: VfmRegionOfInterest
+    roi: Roi
 
 
 def load_matchid_assembled_data(
@@ -108,13 +108,11 @@ def load_matchid_assembled_data(
     # Keep invalid values explicit so downstream code never treats them as
     # physical measurements; the ROI below excludes the same points.
     strain[:, :, ~common_valid_mask] = np.nan
-    region_of_interest = VfmRegionOfInterest.from_definition(
-        convert_mask_to_physical_roi(
-            common_valid_mask,
-            x,
-            y,
-            simplification_pixels=0.0,
-        )
+    vfm_roi = convert_mask_to_physical_roi(
+        common_valid_mask,
+        x,
+        y,
+        simplification_pixels=0.0,
     )
 
     # Align the force history with the DIC frames and place it in [Fx, Fy].
@@ -131,7 +129,7 @@ def load_matchid_assembled_data(
         strain=strain,
         force=force,
         time=time,
-        region_of_interest=region_of_interest,
+        roi=vfm_roi,
     )
 
 
