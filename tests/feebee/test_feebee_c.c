@@ -38,8 +38,9 @@ int main(void)
         .frame_count = 1, .refractive_index = 1
     };
     const FeebeeConfig config = {
-        .image_height = 9, .image_width = 9, .samples = 1, .max_depth = 1,
-        .thread_count = 1, .background_color = {0.1, 0.2, 0.3}
+        .image_height = 9, .image_width = 9, .samples = 1, .min_samples = 1,
+        .max_depth = 1, .thread_count = 1, .background_color = {0.1, 0.2, 0.3},
+        .print_level = 0
     };
     double pixels[9 * 9 * 3];
     FeebeeOutput output = {.pixels = pixels, .pixel_count = 3};

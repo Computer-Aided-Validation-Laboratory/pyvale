@@ -108,6 +108,7 @@ typedef struct FeebeeConfig {
     int32_t handle_sigint; /* Set to 1 to handle Ctrl+C during rendering. */
     double adaptive_error_threshold; /* Luminance std-error threshold; <= 0 disables. */
     double background_color[3];
+    int32_t print_level; /* 0 disables informational output; > 0 prints progress. */
 } FeebeeConfig;
 
 typedef struct FeebeeOutput {

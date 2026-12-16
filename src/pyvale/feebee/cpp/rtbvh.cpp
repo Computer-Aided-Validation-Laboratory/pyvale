@@ -900,7 +900,8 @@ inline void print_TLAS(TLAS &scene_TLAS){
 */
 
 // Main function allowing mixed surface types
-TLAS build_acceleration_structures(const FeebeeScene& scene, int shading_type, int timestep) {
+TLAS build_acceleration_structures(const FeebeeScene& scene, int shading_type,
+    int timestep, int print_level) {
 // Handles building all acceleration structures in the scene - bottom and top level
     const size_t scene_mesh_count = scene.mesh_count;
 
@@ -924,10 +925,12 @@ TLAS build_acceleration_structures(const FeebeeScene& scene, int shading_type, i
         const auto nodes_per_element = static_cast<ElementNodeCount>(mesh.nodes_per_element);
         const size_t mesh_element_count = mesh.element_count; // number of elements comprising the mesh WITHOUT timesteps
 
-        std::cout << "Mesh: " << mesh_idx << "; Timesteps: " << scene.frame_count
-                  << "; Elements: " << mesh_element_count
-                  << "; Nodes per element: " << mesh.nodes_per_element
-                  << "; Coordinates per node: " << int(NODE_COORDINATES) << '\n';
+        if (print_level > 0) {
+            std::cout << "Mesh: " << mesh_idx << "; Timesteps: " << scene.frame_count
+                      << "; Elements: " << mesh_element_count
+                      << "; Nodes per element: " << mesh.nodes_per_element
+                      << "; Coordinates per node: " << int(NODE_COORDINATES) << '\n';
+        }
 
         // Containers for calculated data for this mesh
         std::vector<std::array<double, NODE_COORDINATES>> mesh_element_centroids; // Store centroids for this mesh

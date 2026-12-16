@@ -10,6 +10,7 @@
 
 // STD header files 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 #include <filesystem>
@@ -67,6 +68,7 @@ namespace outputwriter{
     extern SaveImage8bitFn save_image_8bit;
     extern SaveImage16bitFn save_image_16bit;
     extern BitDepth bit_depth;
+    extern int32_t print_level;
 
     /**
      * @brief  Helper that writes 16-bit integers in Little-Endian byte order
@@ -91,6 +93,9 @@ namespace outputwriter{
 
     /// @brief Sets the desired bit depth for the output image.
     void set_depth(BitDepth depth);
+
+    /// @brief Sets the informational output level; zero disables progress messages.
+    void set_print_level(int32_t level);
 
     // ================================================================================
     // BMP and PPM

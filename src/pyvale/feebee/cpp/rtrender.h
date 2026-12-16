@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 #include <filesystem>
@@ -63,6 +64,8 @@ namespace renderer{
     extern EiVector3d background_color;
     /// @brief Maximum integer range used to multiply pixel colour values to get the desired bit depth.
     extern uint32_t max_code_range;
+    /// @brief Informational output level; zero disables progress messages.
+    extern int32_t print_level;
     // Alias for the renderer function pointer
     using RenderingFunction = void (*) (const EiVector3d& camera_center,
         const EiVector3d& pixel_00_center,
@@ -184,7 +187,7 @@ namespace renderer{
 
         // Progress bar - useful for higher anti-aliasing and/or refractive scenes
         std::string bar_title = "Processing scanlines:";
-        ProgressBar pbar(bar_title, image_height);
+        ProgressBar pbar(bar_title, image_height, renderer::print_level > 0);
         std::atomic<int> current_progress = 0;
 
         #pragma omp parallel for shared(stop_request) schedule(dynamic) 
@@ -193,7 +196,7 @@ namespace renderer{
                 EiVector3d pixel_color = EiVector3d::Zero();
                 // [SOBOL] One scramble value per pixel decorrelates the Sobol sequence between pixels (scrambled / randomized Sobol)
                 // Derived deterministically from (i, j), so runs are reproducible
-                 const unsigned long long pixel_scramble = sobol_pixel_scramble(static_cast<uint32_t>(i), static_cast<uint32_t>(j));
+                const unsigned long long pixel_scramble = sobol_pixel_scramble(static_cast<uint32_t>(i), static_cast<uint32_t>(j));
                 int samples_taken = 0;
                 double luminance_mean = 0.0;
                 double luminance_m2 = 0.0;
@@ -204,53 +207,53 @@ namespace renderer{
                     // [SOBOL] Sobol' point index = the sample number k within this pixel; same scramble for all samples of this pixel
                     SobolSampler sampler(static_cast<unsigned long long>(k), pixel_scramble);
                     // [SOBOL] Pixel anti-aliasing jitter from the reserved pixel dimensions (remapped from [0,1) to [-0.5, 0.5), much like we did for random_double)
-                     const std::array<double,2> jitter = sampler.pixel_jitter();
-                     double offset[2] = { jitter[0] - 0.5, jitter[1] - 0.5 };
+                    const std::array<double,2> jitter = sampler.pixel_jitter();
+                    double offset[2] = { jitter[0] - 0.5, jitter[1] - 0.5 };
                     //[MT19937 - LEGACY] white-noise AA jitter
                     //double offset[2] = { random_double() - 0.5, random_double() - 0.5 };
                     EiVector3d pixel_sample = pixel_00_center +
                         (i + offset[0]) * pixel_row_0 + (j + offset[1]) * pixel_row_1;
-                        Ray current_ray;
-                        if constexpr (camera_type == CameraType::THIN_LENS){
-                            // [SOBOL] Thin lens consumes the reserved lens dimensions
-                            current_ray = primary_ray_thin_lens(camera_center, pixel_sample, defocus_row_0, defocus_row_1, sampler);
-                            //[MT19937 - LEGACY]
-                            //current_ray = primary_ray_thin_lens(camera_center, pixel_sample, defocus_row_0, defocus_row_1);
-                        }
-                        else if constexpr (camera_type == CameraType::PINHOLE){
-                            current_ray = primary_ray_pinhole(camera_center, pixel_sample);
-                        }
-                        //Clamp fireflies - optional, makes images less bright
-                        //EiVector3d sample = return_ray_color_stack(current_ray, TLAS);
-                        //double lum = 0.2126*sample.x() + 0.7152*sample.y() + 0.0722*sample.z();
-                        //static constexpr double MAX_LUM = 10.0; // Tune per scene; hoist this out of the loop if using 
-                        //if (lum > MAX_LUM) sample *= MAX_LUM / lum;
-                        //pixel_color += sample;
-
-                        // [SOBOL] Pass the per-path sampler into the path tracer
-                        const EiVector3d sample_color = renderer::return_ray_color_stack(current_ray, TLAS, sampler);
+                    Ray current_ray;
+                    if constexpr (camera_type == CameraType::THIN_LENS){
+                        // [SOBOL] Thin lens consumes the reserved lens dimensions
+                        current_ray = primary_ray_thin_lens(camera_center, pixel_sample, defocus_row_0, defocus_row_1, sampler);
                         //[MT19937 - LEGACY]
-                        //const EiVector3d sample_color = renderer::return_ray_color_stack(current_ray, TLAS);
-                        pixel_color += sample_color;
-                        ++samples_taken;
+                        //current_ray = primary_ray_thin_lens(camera_center, pixel_sample, defocus_row_0, defocus_row_1);
+                    }
+                    else if constexpr (camera_type == CameraType::PINHOLE){
+                        current_ray = primary_ray_pinhole(camera_center, pixel_sample);
+                    }
+                    //Clamp fireflies - optional, makes images less bright
+                    //EiVector3d sample = return_ray_color_stack(current_ray, TLAS);
+                    //double lum = 0.2126*sample.x() + 0.7152*sample.y() + 0.0722*sample.z();
+                    //static constexpr double MAX_LUM = 10.0; // Tune per scene; hoist this out of the loop if using 
+                    //if (lum > MAX_LUM) sample *= MAX_LUM / lum;
+                    //pixel_color += sample;
 
-                        if (use_adaptive) {
-                            const double luminance = 0.2126 * sample_color.x()
-                                + 0.7152 * sample_color.y()
-                                + 0.0722 * sample_color.z();
-                            const double delta = luminance - luminance_mean;
-                            luminance_mean += delta / static_cast<double>(samples_taken);
-                            const double delta2 = luminance - luminance_mean;
-                            luminance_m2 += delta * delta2;
+                    // [SOBOL] Pass the per-path sampler into the path tracer
+                    const EiVector3d sample_color = renderer::return_ray_color_stack(current_ray, TLAS, sampler);
+                    //[MT19937 - LEGACY]
+                    //const EiVector3d sample_color = renderer::return_ray_color_stack(current_ray, TLAS);
+                    pixel_color += sample_color;
+                    ++samples_taken;
 
-                            if (samples_taken >= min_samples_clamped && samples_taken > 1) {
-                                const double variance = luminance_m2 / static_cast<double>(samples_taken - 1);
-                                const double standard_error = std::sqrt(variance / static_cast<double>(samples_taken));
-                                if (standard_error <= adaptive_error_threshold) {
-                                    break;
-                                }
+                    if (use_adaptive) {
+                        const double luminance = 0.2126 * sample_color.x()
+                            + 0.7152 * sample_color.y()
+                            + 0.0722 * sample_color.z();
+                        const double delta = luminance - luminance_mean;
+                        luminance_mean += delta / static_cast<double>(samples_taken);
+                        const double delta2 = luminance - luminance_mean;
+                        luminance_m2 += delta * delta2;
+
+                        if (samples_taken >= min_samples_clamped && samples_taken > 1) {
+                            const double variance = luminance_m2 / static_cast<double>(samples_taken - 1);
+                            const double standard_error = std::sqrt(variance / static_cast<double>(samples_taken));
+                            if (standard_error <= adaptive_error_threshold) {
+                                break;
                             }
                         }
+                    }
 
                 
             }
@@ -339,6 +342,9 @@ namespace renderer{
      * @param bit_depth (BitDepth) Desired bit-depth of the output image.
      */
     void set_max_code_range(const BitDepth bit_depth);
+
+    /// @brief Sets the informational output level; zero disables progress messages.
+    void set_print_level(int32_t level);
 
     /// @brief Picks the rendering function based on the grayscale setting, bit-depth, output format and camera model.
     void set_rendering_function(const bool grayscale,

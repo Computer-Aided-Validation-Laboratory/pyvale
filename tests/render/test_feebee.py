@@ -141,6 +141,18 @@ def test_feebee_checks_higher_order_connectivity() -> None:
         render.Feebee().verify_input(render.Scene3D([mesh], [make_camera()]))
 
 
+def test_feebee_config_rejects_negative_print_level() -> None:
+    """Informational output cannot be configured below silent mode."""
+    assert render.FeebeeConfig().print_level == 1
+    shader = render.FeebeeColourShader(np.ones((1, 1, 3)))
+    config = render.FeebeeConfig(print_level=-1)
+
+    with pytest.raises(render.RenderInputError, match="print_level"):
+        render.Feebee(config).verify_input(
+            render.Scene3D([make_mesh(shader)], [make_camera()]),
+        )
+
+
 def test_feebee_texture_shader_accepts_nodal_uvs() -> None:
     """Feebee accepts its backend-owned texture shader representation."""
     shader = render.FeebeeTextureShader(

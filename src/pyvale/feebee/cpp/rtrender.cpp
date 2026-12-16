@@ -30,14 +30,12 @@ namespace renderer{
     int MAX_DEPTH = 2;
     EiVector3d background_color = EiVector3d::Zero();
     uint32_t max_code_range = 255u; // Defaults to maximum for 8-bit
+    int32_t print_level = 0;
     RenderingFunction render_image = nullptr;
 
     EiVector3d return_ray_color_stack(const Ray& primary_ray,
         const TLAS& TLAS,
         const SobolSampler& sampler){ // [SOBOL] Per-path sdampler for this pixel sample
-
-        // Assign material interaction function pointer
-        void (*ray_material_interaction_ptr)(const RayState& current_state, HitRecord& intersection_record, const EiVector3d& albedo, std::vector<RayState>& stack, EiVector3d& total_color, const double offset); 
 
         //std::vector<RayState> stack; // Not thread safe
         thread_local std::vector<RayState> stack; // Thread safe
@@ -71,28 +69,25 @@ namespace renderer{
             }
             const bool has_absorption = absorption.x() > 0.0 || absorption.y() > 0.0 || absorption.z() > 0.0; // Save ourselves having to compute exponentials if there is no absorption
 
+            // Apply Beer-Lambert absorption globally for the traversed path segment
+            if (has_absorption) {
+                const double distance = hit_anything ? intersection_record.t : 1e30; // 1e30 = escaped distance (apply a huge distance to account for light lost traveling out of the scene)
+                // Otherwise, since we store t from the ray equation ray(t) = origin_vector + t * direction_vector
+                // t = (intersection_record.point_intersection - current_ray.origin).norm() (this has been confirmed within the code, too)
+                // => path_length = t
+                apply_absorption(current_state.accumulated_color, absorption, distance);
+            }
+
             // Handle escaping rays
             if (!hit_anything) {
-                if (has_absorption) {
-                    // Apply a huge distance to account for light lost traveling out of the scene
-                    apply_absorption(current_state.accumulated_color, absorption, 1e30);
-                }
                 total_color += current_state.accumulated_color.cwiseProduct(renderer::background_color); // Background colour
                 //total_color += current_state.accumulated_color.cwiseProduct(ray_blue_sky(current_ray)); // Sky colour
                 continue; // Early termination - no bounces here anyway
             }
 
-            // Apply Beer-Lambert absorption globally for the traversed path segment
-            if (has_absorption){
-                // Since we store t from the ray equation ray(t) = origin_vector + t * direction_vector
-                // t = (intersection_record.point_intersection - current_ray.origin).norm() (this has been confirmed within the code, too)
-                // => path_length = t
-                apply_absorption(current_state.accumulated_color, absorption, intersection_record.t);
-            }
-        
 
             // Assign material interaction function pointer
-            ray_material_interaction_ptr = intersection_record.ray_material_ptr;
+            const auto ray_material_interaction_ptr = intersection_record.ray_material_ptr;
 
             // Adaptive offset to avoid self-intersection (shadow acne)
             // Calculated here as we use it here (nested dielectrics) as well as in material interactions
@@ -261,6 +256,10 @@ namespace renderer{
         background_color = color;
     }
 
+    void set_print_level(const int32_t level){
+        print_level = level;
+    }
+
     void set_max_code_range(const BitDepth bit_depth){
         switch(bit_depth){
             case BitDepth::BIT_8:
@@ -352,309 +351,3 @@ void mock_ray_shoot(const EiVector3d& camera_center,
     //pixel_color += renderer::return_ray_color_stack(mock_ray, TLAS);
     std::cerr << "Final color: " << pixel_color.x() << ", " << pixel_color.y() << ", " << pixel_color.z() << std::endl;
 }
-
-// ================================================================================
-// Old versions of return_ray_color in case they are helpful for debugging/dev
-// ================================================================================
-
-// Same as above but withous nested dielectrics, i.e., pure Beer-Lambert
-/*
-EiVector3d return_ray_color_stack(const Ray& primary_ray,
-    const double scene_ri,
-    const TLAS& TLAS){
-
-    EiVector3d total_color = EiVector3d::Zero();
-    thread_local std::vector<RayState> stack;
-    stack.clear();
-    stack.reserve(MAX_DEPTH);
-    stack.emplace_back(primary_ray, scene_ri);
-
-    void (*ray_material_interaction_ptr)(const RayState& current_state, HitRecord& intersection_record, const EiVector3d& albedo, std::vector<RayState>& stack, EiVector3d& total_color, const double offset);
-
-    while(!stack.empty()){
-        RayState current_state = stack.back();
-        stack.pop_back();
-        const Ray& current_ray = current_state.ray;
-
-        HitRecord intersection_record;
-        IntersectionOutput intersection;
-        const bool hit_anything = intersect_TLAS(current_ray, TLAS, intersection, intersection_record);
-
-        if (!hit_anything) {
-            total_color += current_state.accumulated_color.cwiseProduct(ray_blue_sky(current_ray));
-            continue;
-        }
-
-        // Determine if the intersected material is refractive.
-        // Refractive materials manage their own absorption (Beer-Lambert) internally,
-        // so we must NOT apply it here — doing so causes double-absorption and black output.
-        const bool is_refractive = (intersection_record.ray_material_ptr == &ray_refractive<ObjectType::SOLID>
-                                 || intersection_record.ray_material_ptr == &ray_refractive<ObjectType::SHELL>);
-
-
-        // Assign material interaction function pointer
-        ray_material_interaction_ptr = intersection_record.ray_material_ptr;
-
-        // Adaptive offset to avoid self-intersection (shadow acne).
-        // std::max guards against underflow near the world origin.
-        const double adaptive_offset = std::numeric_limits<double>::epsilon() * OFFSET_MAG *
-            std::max({1.0,
-            std::fabs(intersection_record.point_intersection.x()),
-            std::fabs(intersection_record.point_intersection.y()),
-            std::fabs(intersection_record.point_intersection.z())});
-
-        // Hard depth cap with ambient fallback to avoid pure-black truncated paths
-        if (current_state.depth >= MAX_DEPTH) {
-            EiVector3d ambient_fallback = ray_blue_sky(current_ray) * 0.2;
-            total_color += current_state.accumulated_color.cwiseProduct(intersection_record.emission + ambient_fallback);
-            continue;
-        }
-
-        EiVector3d albedo = intersection_record.face_color;
-
-        if (current_state.depth > MAX_DEPTH / 2) {
-            // Russian roulette early termination
-            // For refractive materials, face_color is an absorption coefficient (sigma_a), not a reflectance
-            // We use albedo = attenuation = (1,1,1) for refractive materials so Russian roulette (RR) never fires against them here;
-            // ray_refractive handles its own internal RR separately.
-            EiVector3d rr_albedo = is_refractive ? EiVector3d(1.0, 1.0, 1.0) : albedo;
-            double p = std::clamp(rr_albedo.maxCoeff(), 0.1, 0.95);
-            if (random_double() > p) {
-                total_color += current_state.accumulated_color.cwiseProduct(intersection_record.emission);
-                continue;
-            }
-            // Only rescale albedo for non-refractive materials; dielectrics pass attenuation=(1,1,1)
-            // into ray_refractive regardless, so scaling face_color here would corrupt the absorption coefficient stored in the same variable
-            if (!is_refractive) {
-                albedo /= p;
-            }
-        }
-
-        ray_material_interaction_ptr(current_state, intersection_record, albedo, stack, total_color, adaptive_offset);
-
-    } // Stack while loop
-
-    return total_color;
-}
-*/
-
-/*
-// Previous version without nested refractive materials or Beer-Lambert
-EiVector3d return_ray_color_stack_nr(const Ray& primary_ray, const double scene_ri, const TLAS& TLAS){
-    EiVector3d total_color = EiVector3d::Zero();
-    std::vector<RayState> stack;
-    stack.reserve(MAX_DEPTH);
-    stack.emplace_back(primary_ray, scene_ri);
-    void (*ray_material_interaction_ptr)(const RayState& current_state, HitRecord& intersection_record, const EiVector3d& albedo, std::vector<RayState>& stack, EiVector3d& total_color); // Pointer to the function determining the interaction between the ray and the mesh material
-
-    while(!stack.empty()){
-        RayState current_state = stack.back();
-        stack.pop_back();
-        current_state.ray.direction.stableNormalize();
-        Ray current_ray = current_state.ray;
-
-        HitRecord intersection_record; // Create HitRecord struct
-        // Look for the first intersection for this ray
-        IntersectionOutput intersection;
-        intersect_TLAS(current_ray, TLAS, intersection, intersection_record);
-
-        ray_material_interaction_ptr = intersection_record.ray_material_ptr;
-        //intersection_record.temp_flat_shading(); // Temporary function to swap shading normal with geometric normal and test flat shading before it is implemented as its own separate option
-
-        if (intersection_record.t == std::numeric_limits<double>::infinity()) {
-            //const EiVector3d blue_sky(0.5, 0.5, 0.5);
-            const EiVector3d blue_sky = ray_blue_sky(current_ray); // Early termination - no bounces here anyway
-            total_color += current_state.accumulated_color.cwiseProduct(blue_sky);
-            continue;
-        }
-        
-        EiVector3d emitted = intersection_record.emission;
-        EiVector3d albedo = intersection_record.face_color;
-        
-        // Explicit depth limit with ambient fallback
-        if (current_state.depth >= MAX_DEPTH) {
-        //    // Add a fallback ambient color to compensate for truncated energy 
-            // Avoids the "plain black shadows" caused by zero light return
-            EiVector3d ambient_fallback = ray_blue_sky(current_ray) * 0.2; 
-            total_color += current_state.accumulated_color.cwiseProduct(emitted + ambient_fallback);
-            continue; 
-        }
-        
-        if (current_state.depth > MAX_DEPTH/2) { // Start early termination if we are at least halfway through the maximum allowed depth
-            // Russian roulette early termination
-            double p = std::max({albedo.x(), albedo.y(), albedo.z()});
-            // Clamp to prevent infinite loops (p=1.0) and division by zero (p=0.0)
-            p = std::clamp(p, 0.05, 0.95); 
-            if (random_double() > p){  // Note: for multi-threading this will have to be replaced with thread_local generator
-            //if ((double)rand() / RAND_MAX > p){ // std rand() won't work if we multi-thread this (mutex lock) + has poor statistical distribution
-                //return emitted;
-                total_color += current_state.accumulated_color.cwiseProduct(emitted);
-                continue;
-            }
-            albedo /= p;
-        }
-        // Process ray and update the stack and total color based on the material of the intersected mesh
-        ray_material_interaction_ptr(current_state, intersection_record, albedo, stack, total_color);
-    } // Stack while loop
-    return total_color;
-} 
-*/
-
-/*
-// This a new radiance function with lighting
-EiVector3d return_ray_color_new(const Ray& ray,
-                           const TLAS& TLAS,
-                           int depth = 0) {
-
-    HitRecord rec; // Create HitRecord struct
-    // Look for intersection
-    IntersectionOutput intersection;
-    intersect_TLAS(ray, TLAS, intersection, rec);
-
-    // rec.material = DIFFUSE;
-
-    // Blue sky gradient
-    if (rec.t == std::numeric_limits<double>::infinity() 
-        || rec.material == NOT_DEFINED) {
-        double a = 0.5 * (ray.direction(1) + 1.0);
-        static EiVector3d white, blue;
-        white << 1.0, 1.0, 1.0;
-        blue << 0.5, 0.7, 1.0;
-        return (1.0 - a) * white + a * blue;
-    }
-
-    set_face_normal(ray, rec.normal_surface);
-
-    EiVector3d emitted = rec.emission;
-    EiVector3d albedo = rec.face_color;
-
-    // Russian roulette
-    double p = std::max({albedo.x(), albedo.y(), albedo.z()});
-    if (depth > 5) {
-        if ((double)rand() / RAND_MAX > p)
-            return emitted;
-        albedo /= p;
-    }
-
-    switch (rec.material) {
-
-    case UNLIT: {
-        return rec.face_color;
-
-    }
-
-    case DIFFUSE: { // Diffuse
-        EiVector3d w = rec.normal_surface;
-
-        EiVector3d u =
-            ((fabs(w.x()) > 0.1 ? EiVector3d(0,1,0) : EiVector3d(1,0,0))
-            .cross(w)).normalized();
-
-        EiVector3d v = w.cross(u);
-
-        double r1 = 2 * std::numbers::pi * ((double)rand() / RAND_MAX);
-        double r2 = (double)rand() / RAND_MAX;
-        double r2s = sqrt(r2);
-
-        EiVector3d d =
-            (u * cos(r1) * r2s +
-             v * sin(r1) * r2s +
-             w * sqrt(1 - r2)).normalized();
-
-        Ray ray_new;
-        ray_new.origin = rec.point_intersection;
-        ray_new.direction = d;
-
-        return emitted + albedo.cwiseProduct(
-            return_ray_color_new(ray_new, TLAS, depth + 1)
-        );
-    }
-
-    case SPECULAR: {// Specular (mirror)
-        EiVector3d reflected =
-            ray.direction - 2 * ray.direction.dot(rec.normal_surface) * rec.normal_surface;
-        
-        Ray ray_new;
-        ray_new.origin = rec.point_intersection;
-        ray_new.direction = reflected;
-
-        return emitted + albedo.cwiseProduct(
-            return_ray_color_new(ray_new, TLAS, depth + 1)
-        );
-    }
-
-    case REFRACTIVE: {// Refraction (dielectric)
-        EiVector3d n = rec.normal_surface;
-        EiVector3d nl = (ray.direction.dot(n) < 0) ? n : -n;
-    
-        EiVector3d reflected =
-            ray.direction - 2 * ray.direction.dot(n) * n;
-    
-        Ray reflected_ray;
-        reflected_ray.origin = rec.point_intersection;
-        reflected_ray.direction = reflected;
-    
-        bool into = ray.direction.dot(nl) < 0; // entering or exiting
-    
-        double ri_surrounding = 1.0;   // air
-        double ri_material = 1.5;   // glass
-        double ri_ratio = into ? ri_surrounding / ri_material : ri_material / ri_surrounding;
-    
-        double dot_incidence = ray.direction.dot(nl);
-        double cos_transmission2 = 1 - ri_ratio * ri_ratio * (1 - dot_incidence * dot_incidence);
-    
-        // Total internal reflection
-        if (cos_transmission2 < 0) {
-            return emitted + albedo.cwiseProduct(
-                return_ray_color_new(reflected_ray, TLAS, depth + 1)
-            );
-        }
-    
-        EiVector3d dir_transmission =
-            (ray.direction * ri_ratio -
-             n * ((into ? 1 : -1) * (dot_incidence * ri_ratio + sqrt(cos_transmission2)))).normalized();
-    
-        // Schlick approximation
-        double a = ri_material - ri_surrounding;
-        double b = ri_material + ri_surrounding;
-        double R0 = (a * a) / (b * b);
-    
-        double c = 1 - (into ? -dot_incidence : dir_transmission.dot(n));
-        double reflectance = R0 + (1 - R0) * c * c * c * c * c;
-        double transmittance = 1 - reflectance;
-    
-        // Russian roulette between reflection and refraction
-        double P = 0.25 + 0.5 * reflectance;
-        double P_reflect = reflectance / P;
-        double P_transmit = transmittance / (1 - P);
-    
-        if (depth > 2) {
-            if ((double)rand() / RAND_MAX < P) {
-                return emitted + albedo.cwiseProduct(
-                    return_ray_color_new(reflected_ray, TLAS, depth + 1) * P_reflect
-                );
-            } else {
-                Ray refracted_ray;
-                refracted_ray.origin = rec.point_intersection;
-                refracted_ray.direction = dir_transmission;
-    
-                return emitted + albedo.cwiseProduct(
-                    return_ray_color_new(refracted_ray, TLAS, depth + 1) * P_transmit
-                );
-            }
-        } else {
-            Ray refracted_ray;
-            refracted_ray.origin = rec.point_intersection;
-            refracted_ray.direction = dir_transmission;
-    
-            return emitted + albedo.cwiseProduct(
-                return_ray_color_new(reflected_ray, TLAS, depth + 1) * reflectance +
-                return_ray_color_new(refracted_ray, TLAS, depth + 1) * transmittance
-            );
-        }
-    }
-    }
-
-    return emitted;
-}
-*/

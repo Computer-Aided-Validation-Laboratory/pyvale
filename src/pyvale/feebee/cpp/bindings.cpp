@@ -58,7 +58,7 @@ static void render_scene(int image_height, int image_width, int number_of_sample
     const nb::DRef<EiVector3d>& background_color, int texture_sampler,
     int shading_type, int max_depth, int min_refractive_depth, bool grayscale_flag,
     int output_format, int bit_depth, int channel_count, int omp_thread_count,
-    const std::optional<ImageArray>& images)
+    int print_level, const std::optional<ImageArray>& images)
 {
     const size_t camera_count = camera_centers.size();
     if (pixel_00_centers.size() != camera_count || matrix_pixel_spacings.size() != camera_count ||
@@ -135,7 +135,7 @@ static void render_scene(int image_height, int image_width, int number_of_sample
                             timestep_count, scene_refractive_indices.back()};
     FeebeeConfig config{image_height, image_width, number_of_samples, min_samples, shading_type,
                         texture_sampler, max_depth, min_refractive_depth, omp_thread_count, 1,
-                        adaptive_error_threshold, {}};
+                        adaptive_error_threshold, {}, print_level};
     Eigen::Map<EiVector3d>(config.background_color) = background_color;
 
     const size_t channels = grayscale_flag ? 1 : 3;
@@ -174,7 +174,7 @@ NB_MODULE(rtmaincpp, a) {
         nb::arg("shading_type"), nb::arg("max_depth"), nb::arg("min_refractive_depth"),
         nb::arg("grayscale_flag"), nb::arg("output_format"), nb::arg("bit_depth"),
         nb::arg("channel_count"), nb::arg("omp_thread_count"),
-        nb::arg("images").none().noconvert() = nb::none(),
+        nb::arg("print_level"), nb::arg("images").none().noconvert() = nb::none(),
         "Render scene using ray tracing.");
 }
 // Output_directory=None enables memory-only rendering, and images=None creates a file-only call.

@@ -766,11 +766,13 @@ inline void set_BLAS_intersection_color(BLAS &mesh_bvh,
  *            material, refractive index, nesting priority, and shell thickness.
  * @param[in] shading_type Feebee shading mode identifier, cast to ShadingType.
  * @param[in] timestep Zero-based frame index, less than scene.frame_count.
+ * @param[in] print_level Informational output level; zero suppresses progress.
  *
  * @return The top-level acceleration structure and its per-mesh BLASes.
  *         Borrowed texture buffers must remain valid while the TLAS is in use.
  */
-TLAS build_acceleration_structures(const FeebeeScene& scene, int shading_type, int timestep);
+TLAS build_acceleration_structures(const FeebeeScene& scene, int shading_type,
+    int timestep, int print_level);
 
 
 #endif // RTBVH_H

@@ -192,6 +192,9 @@ class FeebeeConfig:
         Minimum deterministic depth before refractive paths may terminate.
     output_dir : pathlib.Path or None, optional
         Directory in which Feebee will write rendered image files.
+    print_level : int, optional
+        Informational terminal output level. ``0`` suppresses progress output;
+        values greater than zero print render progress. Defaults to 1.
     """
 
     background_colour: np.ndarray = field(
@@ -208,6 +211,7 @@ class FeebeeConfig:
     max_depth: int | None = None
     min_refractive_depth: int | None = None
     output_dir: Path | None = None
+    print_level: int = 1
 
     def __post_init__(self) -> None:
         """Store background colour and output directory in normal form."""
@@ -745,6 +749,14 @@ def _verify_config(config: FeebeeConfig) -> tuple[ValidationIssue, ...]:
                 "config.texture_sampler",
                 "TYPE",
                 "Expected EFeebeeTextureSampler.",
+            ),
+        )
+    if not isinstance(config.print_level, int) or config.print_level < 0:
+        issues.append(
+            ValidationIssue(
+                "config.print_level",
+                "VALUE",
+                "Expected a non-negative integer.",
             ),
         )
     issues.extend(_verify_depths(config.max_depth, config.min_refractive_depth))

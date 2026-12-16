@@ -14,6 +14,7 @@ namespace outputwriter{
     SaveImage8bitFn save_image_8bit = nullptr;
     SaveImage16bitFn save_image_16bit = nullptr;
     BitDepth bit_depth = BitDepth::BIT_8;
+    int32_t print_level = 0;
 
     // Helper that writes 16-bit integers in Little-Endian byte order
     static inline void write_16bit(std::ofstream& image_file,
@@ -49,6 +50,10 @@ namespace outputwriter{
 
     void set_depth(BitDepth depth){
         bit_depth = depth;
+    }
+
+    void set_print_level(int32_t level){
+        print_level = level;
     }
 
     void saveBMP_24bit(const std::vector<uint8_t>& pixel_buffer,
@@ -111,7 +116,7 @@ namespace outputwriter{
         }
 
         image_file.close();
-        std::cout << "\r Done. \n";
+        if (print_level > 0) std::cout << "\r Done. \n";
     }
 
     void saveBMP_8bit(const std::vector<uint8_t>& pixel_buffer,
@@ -188,7 +193,7 @@ namespace outputwriter{
         }
 
         image_file.close();
-        std::cout << "\r Done. \n";
+        if (print_level > 0) std::cout << "\r Done. \n";
     }
 
     void savePPM(const std::vector<uint8_t>& pixel_buffer,
@@ -209,7 +214,7 @@ namespace outputwriter{
         image_file.write(reinterpret_cast<const char*>(pixel_buffer.data()), pixel_buffer.size());
 
         image_file.close();
-        std::cout << "\r Done. \n";
+        if (print_level > 0) std::cout << "\r Done. \n";
     }
 
     // Setter

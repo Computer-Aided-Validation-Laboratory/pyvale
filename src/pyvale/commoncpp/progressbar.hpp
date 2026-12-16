@@ -31,23 +31,26 @@ private:
     bool started;
     std::size_t last_progress_chars;
     double next_update_percent;
+    bool enabled;
 
     static constexpr int BAR_WIDTH = 36;
     static constexpr double UPDATE_INTERVAL_PERCENT = 1.0;
 
 public:
     // Constructor
-    ProgressBar(const std::string& msg, int total_iters)
+    ProgressBar(const std::string& msg, int total_iters, bool enabled_ = true)
         : message(msg),
           total_iterations(total_iters),
           current_iter(0),
           last_iter(0),
           started(false),
           last_progress_chars(0),
-          next_update_percent(0.0) {}
+          next_update_percent(0.0),
+          enabled(enabled_) {}
 
     // Update progress
     void update(int iteration) {
+        if (!enabled) return;
         current_iter = std::clamp(iteration, 0, total_iterations);
         double percent = 100.0;
         if (total_iterations > 0) {
@@ -118,6 +121,7 @@ public:
 
     // Finish — leaves both message and progress bar visible, cursor on new line
     void finish() {
+        if (!enabled) return;
         if (started && current_iter < total_iterations) {
             update(total_iterations);
         }

@@ -64,7 +64,12 @@ def check_uniform_elements(scene: Scene):
     elements_detected = set(scene.nodes_per_element) # Remove duplicates
     return len(elements_detected) == 1 # True if all element types are the same
 
-def set_depths(scene: Scene, max_depth: int | None, min_refractive_depth: int | None) -> tuple[int, int]:
+def set_depths(
+    scene: Scene,
+    max_depth: int | None,
+    min_refractive_depth: int | None,
+    print_level: int,
+) -> tuple[int, int]:
     """
     Checks and sets the maximum depth for secondary rays.
 
@@ -76,6 +81,8 @@ def set_depths(scene: Scene, max_depth: int | None, min_refractive_depth: int | 
         The maximum depth for secondary rays.
     min_refractive_depth: int | None
          Minimum depth for refractive materials to track rays deterministically.
+    print_level: int
+        Informational output level; zero suppresses progress messages.
 
     Returns:
     --------
@@ -101,10 +108,12 @@ def set_depths(scene: Scene, max_depth: int | None, min_refractive_depth: int | 
         if max_depth >= 2147483646 or min_refractive_depth >= 2147483646:
             raise ValueError("Maximum depth cannot be greater than 2147483646 as it will overflow the integer.")
         if max_depth > 500 or min_refractive_depth > 500: # Warn but do not throw an error, maybe it is a legitimate use (although unlikely)
-            print(f"Depth exceeds 500 - this is very high. Proceed at your own risk.")
+            if print_level > 0:
+                print(f"Depth exceeds 500 - this is very high. Proceed at your own risk.")
         # If there are dielectrics and they're not shells
         if min_refractive_depth < 4 and dielectric_count > 0 and (dielectric_count - solid_count) > 0:
-            print("WARNING: Setting minimum refractive depth below 4 will likely lead to incorrect renders and missing reflections.")
+            if print_level > 0:
+                print("WARNING: Setting minimum refractive depth below 4 will likely lead to incorrect renders and missing reflections.")
     else:
         min_refr_depth_base = 4 # This is our default starting refractive value, regardless of the case
         nested_dielectric_count = len(set(scene.mesh_priorities))
@@ -121,7 +130,8 @@ def set_depths(scene: Scene, max_depth: int | None, min_refractive_depth: int | 
             # If scene only contains specular and/or diffuse materials, we usually can get away with way less
             else:
                 max_depth = 15
-            print(f"Maximum depth not set. Automatically set value to {max_depth}.")
+            if print_level > 0:
+                print(f"Maximum depth not set. Automatically set value to {max_depth}.")
         if min_refractive_depth is None:
             if material_type_to_int(EFeebeeMaterialType.REFRACTIVE) in scene.materials:
                 # More than 3 different priority (nestedness) values => Likely highely nested scenario => Need more depth
@@ -142,7 +152,8 @@ def set_depths(scene: Scene, max_depth: int | None, min_refractive_depth: int | 
             # If scene only contains specular and/or diffuse materials, we usually can get away with way less
             else:
                 min_refractive_depth = min_refr_depth_base
-            print(f"Minimum refractive depth not set. Automatically set value to {min_refractive_depth}.")
+            if print_level > 0:
+                print(f"Minimum refractive depth not set. Automatically set value to {min_refractive_depth}.")
             
     if requested_max_depth is not None:
         max_depth = requested_max_depth
@@ -225,6 +236,9 @@ def render_scene(image_height: int,
         raise ValueError("FeebeeConfig.min_samples cannot exceed antialiasing_samples.")
     if not np.isfinite(config.adaptive_error_threshold) or config.adaptive_error_threshold < 0.0:
         raise ValueError("FeebeeConfig.adaptive_error_threshold must be a finite, non-negative value.")
+    print_level = config.print_level
+    if not isinstance(print_level, int) or print_level < 0:
+        raise ValueError("FeebeeConfig.print_level must be a non-negative integer.")
 
     # 1. Assign default values depending on the render type if target frame count was not specified
     if frames_to_render is None:
@@ -255,38 +269,43 @@ def render_scene(image_height: int,
     # 4. Texture sampling always uses a backend integer code, even for solid surfaces
     texture_sampler_code = texture_sampler_to_int(config.texture_sampler)
     if SurfType.TEXTURE in scene.surface_types:
-        print(f"Texture sampler: {config.texture_sampler.value}.")
+        if print_level > 0:
+            print(f"Texture sampler: {config.texture_sampler.value}.")
 
     # 5. Build the refractive index list with the scene RI at the end so the renderer needs fewer arguments while mesh indexing stays consistent
     refractive_indices = [*scene.refractive_indices, config.scene_refractive_index]
 
     # 6. Shading type
     shading = config.shading
-    if shading == EFeebeeShading.FLAT:
-        print("Flat shading selected. Geometric normals will be used for all elements.")
-    elif shading == EFeebeeShading.BLENDED:
-        print("Blended shading selected. Angle-averaged node normals will be used for TRI3, and Jacobians for QUAD4, QUAD8, QUAD9, and TRI6.")
-    elif shading == EFeebeeShading.ANGLE_AVERAGED:
-        print("Angle-averaged shading selected. Angle-averaged node normals will be used for all elements.")
+    if print_level > 0:
+        if shading == EFeebeeShading.FLAT:
+            print("Flat shading selected. Geometric normals will be used for all elements.")
+        elif shading == EFeebeeShading.BLENDED:
+            print("Blended shading selected. Angle-averaged node normals will be used for TRI3, and Jacobians for QUAD4, QUAD8, QUAD9, and TRI6.")
+        elif shading == EFeebeeShading.ANGLE_AVERAGED:
+            print("Angle-averaged shading selected. Angle-averaged node normals will be used for all elements.")
     shading_code = shading_to_int(shading)
     
     # 7. Image format setting
     # Set default
     if image_format is None:
         image_format = ImageFormat(OutputFormat.IMG_BMP_8BIT, BitDepth.BIT_8, ChannelCount.MONO, True)
-        print(f"Output format not selected. Automatically set to {image_format.output_format}.")
+        if print_level > 0:
+            print(f"Output format not selected. Automatically set to {image_format.output_format}.")
     # No checks - these are performed at creation of ImageFormat, which is immutable afterwards
     grayscale = image_format.grayscale
 
     if SurfType.TEXTURE in scene.surface_types and not grayscale:
         # This will not break the renderer, so just display an information
-        print("Please note that colorful textures are currently not supported and they will still be sampled in grayscale.")
+        if print_level > 0:
+            print("Please note that colorful textures are currently not supported and they will still be sampled in grayscale.")
 
     # Check and set max depth
     max_depth, min_refractive_depth = set_depths(
         scene,
         config.max_depth,
         config.min_refractive_depth,
+        print_level,
     )
 
     if omp_thread_count is not None:
@@ -319,7 +338,8 @@ def render_scene(image_height: int,
             dtype=np.float64,
         )
     if config.output_dir is not None:
-        print(f"The output will be written to: {config.output_dir}")
+        if print_level > 0:
+            print(f"The output will be written to: {config.output_dir}")
     
     cpp_render_scene(image_height,
                      image_width,
@@ -353,5 +373,6 @@ def render_scene(image_height: int,
                      image_format.bit_depth,
                      image_format.channel_count,
                      omp_thread_count,
+                     print_level,
                      images)
     return images

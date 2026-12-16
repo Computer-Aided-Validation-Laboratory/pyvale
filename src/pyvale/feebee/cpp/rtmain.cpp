@@ -114,7 +114,7 @@ static int32_t render_scene(const FeebeeScene& scene, const FeebeeConfig& config
         config.max_depth < 1 || config.max_depth >= std::numeric_limits<int>::max() - 1 ||
         config.min_refractive_depth < 0 ||
         config.min_refractive_depth >= std::numeric_limits<int>::max() - 1 || config.thread_count < 0 ||
-        (config.handle_sigint != 0 && config.handle_sigint != 1)) {
+        (config.handle_sigint != 0 && config.handle_sigint != 1) || config.print_level < 0) {
         throw std::invalid_argument("Invalid Feebee render configuration.");
     }
     if ((!output.pixels && !output.directory) ||
@@ -169,14 +169,17 @@ static int32_t render_scene(const FeebeeScene& scene, const FeebeeConfig& config
         outputwriter::set_depth(bit_depth);
         outputwriter::set(format, ChannelCount(output.channel_count));
     }
+    outputwriter::set_print_level(config.print_level);
     renderer::set_depth(config.max_depth);
     renderer::set_background(Eigen::Map<const EiVector3d>(config.background_color));
-    materials::set_scene_ri(static_cast<float>(scene.refractive_index));
+    renderer::set_print_level(config.print_level);
+    materials::set_scene_ri(static_cast<double>(scene.refractive_index));
     materials::set_dielectric_rr_depth(config.min_refractive_depth);
 
     using CameraMatrix = Eigen::Matrix<double, 2, 3, Eigen::RowMajor>;
     for (int frame = 0; frame < scene.frame_count && !stop_request; ++frame) {
-        const TLAS acceleration = build_acceleration_structures(scene, config.shading, frame);
+        const TLAS acceleration = build_acceleration_structures(
+            scene, config.shading, frame, config.print_level);
         for (size_t camera_idx = 0; camera_idx < scene.camera_count && !stop_request; ++camera_idx) {
             const FeebeeCamera& camera = scene.cameras[camera_idx];
             const Eigen::Map<const EiVector3d> center(camera.center);
@@ -193,7 +196,9 @@ static int32_t render_scene(const FeebeeScene& scene, const FeebeeConfig& config
             double* pixels = output.pixels
                 ? output.pixels + (frame * scene.camera_count + camera_idx) * image_size
                 : nullptr;
-            std::cout << "Rendering frame " << frame + 1 << "/" << scene.frame_count << std::endl;
+            if (config.print_level > 0) {
+                std::cout << "Rendering frame " << frame + 1 << "/" << scene.frame_count << std::endl;
+            }
             renderer::render_image(center, pixel_00, spacing, defocus, acceleration,
                                    config.image_height, config.image_width, config.samples,
                                    config.min_samples, config.adaptive_error_threshold,
