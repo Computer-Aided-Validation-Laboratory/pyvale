@@ -15,14 +15,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-15, macos-26]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-15]
         include:
           - os: macos-15
             llvm: llvm@15
             macos_deployment_target: "15.0"
-          - os: macos-26
-            llvm: llvm@20
-            macos_deployment_target: "26.0"
     steps:
       - uses: actions/checkout@v4
 
@@ -46,7 +43,7 @@ jobs:
           output-dir: wheelhouse
           config-file: "{package}/pyproject.toml"
         env:
-          CIBW_SKIP: "*-win32 pp* *musllinux*"
+          CIBW_SKIP: "*-win32 pp* *musllinux* cp*t-*"
 
           CIBW_ENVIRONMENT_WINDOWS: >
             PATH="C:/vcpkg/installed/x64-windows/bin;$PATH"
@@ -70,6 +67,9 @@ jobs:
         with:
           name: pyvale-wheels-${{ matrix.os }}-${{ strategy.job-index }}
           path: ./wheelhouse/*.whl
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
 
 
   build_sdist:
@@ -85,22 +85,36 @@ jobs:
         with:
           name: pyvale-sdist
           path: dist/*.tar.gz
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
 
   upload_pypi:
     needs: [build_wheels, build_sdist]
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
+      contents: read
       id-token: write
     if: github.event_name == 'release' && github.event.action == 'published'
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
       - uses: actions/download-artifact@v4
         with:
           pattern: pyvale-*
           path: dist
           merge-multiple: true
 
-      # upload to pypi
+      - name: Verify published files and stage missing distributions
+        id: prepare_upload
+        run: |
+          has_missing=$(python scripts/prepare_pypi_upload.py "$GITHUB_REF_NAME" dist dist-to-publish)
+          echo "has_missing=$has_missing" >> "$GITHUB_OUTPUT"
+
       - uses: pypa/gh-action-pypi-publish@release/v1
-        #with:
-        #  repository-url: https://test.pypi.org/legacy/
+        if: steps.prepare_upload.outputs.has_missing == 'true'
+        with:
+          packages-dir: dist-to-publish/

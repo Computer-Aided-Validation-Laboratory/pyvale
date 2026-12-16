@@ -31,29 +31,24 @@ def0 = dataset.dic_plate_rigid_cam0_def_small()
 def1 = dataset.dic_plate_rigid_cam1_def_small()
 
 ref0_hydro = dataset.dic_plate_with_hydro_cam0_ref()
-ref1_hydro = dataset.dic_plate_with_hydro_cam1_ref()
 def0_hydro = dataset.dic_plate_with_hydro_cam0_def()
-def1_hydro = dataset.dic_plate_with_hydro_cam1_def()
 
 def0_25px = dataset.dic_plate_rigid_cam0_def_25px()
 def0_50px = dataset.dic_plate_rigid_cam0_def_50px()
 
 
-calib_rigid_file = TEST_DIR / "calib_rigid.txt"
-calib_rigid = calib.loadtxt(calib_rigid_file)
-
-calib_hole_file = TEST_DIR / "calib_hole.txt"
-calib_hole = calib.loadtxt(calib_hole_file)
+calib_rigid = calib.loadtxt(dataset.dic_ex08_stereo_calibration())
 
 
 def_large = [def0_25px, def0_50px]
 
 roi_rigid = dic.RegionOfInterest(ref_image=ref0)
-roi_hydro = dic.RegionOfInterest(ref_image=ref0)
-roi_rigid.rect_boundary(left=0,right=100,bottom=100,top=0)
-roi_hydro.rect_boundary(left=10,right=10,bottom=10,top=10)
+roi_hydro = dic.RegionOfInterest(ref_image=ref0_hydro)
+roi_rigid.rect_boundary(left=400, right=400, bottom=650, top=650)
+roi_hydro.rect_boundary(left=400, right=400, bottom=580, top=580)
 
-seed = [50,200]
+plate_seed = [520, 770]
+synthetic_seed = [50, 200]
 
 # ------------------------------------------------------------------------------
 # Images
@@ -86,6 +81,7 @@ def_arr_scaled_offset = (def_arr_float * scale + offset).astype(original_dtype)
 # Ground truth displacements
 # ------------------------------------------------------------------------------
 u = [0.0, 0.4, 0.8, 1.0]
+RIGID_MM_PER_PX = 0.1
 
 
 # ------------------------------------------------------------------------------
@@ -108,6 +104,11 @@ def dic_temp_dir(tmp_path: Path) -> Generator[Path, None, None]:
     _clean_dir_contents(tmp_path)
     yield tmp_path
     _clean_dir_contents(tmp_path)
+
+
+@pytest.fixture(params=["FALM", "ICGN"])
+def optimizer(request: pytest.FixtureRequest) -> str:
+    return request.param
 
 
 @pytest.fixture(autouse=True)
@@ -156,6 +157,10 @@ def validate(
 ) -> None:
     output_files = sorted(glob.glob(str(output_pattern)))
 
+    if stereo:
+        # Stereo output include reconstructed ref img.
+        output_files.sort(key=lambda file: ("ref_img" not in Path(file).name, file))
+
     assert len(output_files) == len(gt), (
         f"Expected {len(gt)} output files but found {len(output_files)}"
     )
@@ -169,10 +174,10 @@ def validate(
 
         if stereo:
             # check horizontal displacement MM
-            validate_col(output_file, -0.01 * gt_i, 13, rtol, atol_stereo)
+            validate_col(output_file, RIGID_MM_PER_PX * gt_i, 13, rtol, atol_stereo)
 
             # check vertical displacement MM
-            validate_col(output_file, 0.01 * gt_i, 14, rtol, atol_stereo)
+            validate_col(output_file, -RIGID_MM_PER_PX * gt_i, 14, rtol, atol_stereo)
 
 
 def validate_hydro(
@@ -195,10 +200,12 @@ def validate_hydro(
         u = dic_data[:, 2]
         v = dic_data[:, 3]
 
-        cx = (249.0) / 2.0
-        cy = (399.0) / 2.0
-        width = 999.0
-        height = 1499.0
+        # The 100 x 150 mm specimen spans 1000 x 1500 px in cam0.
+        # Subset coordinates index pixel centres, hence the half-pixel offset.
+        cx = calib_rigid.cam0.cx - 0.5
+        cy = calib_rigid.cam0.cy - 0.5
+        width = 1000.0
+        height = 1500.0
 
         u_gt = 2.0 * edge_disp * (x - cx) / width
         v_gt = 2.0 * edge_disp * (y - cy) / height
@@ -219,16 +226,65 @@ def validate_hydro(
         )
 
 
+def test_2d_returned_results_match_saved_text_results(
+    dic_temp_dir: Path, optimizer: str
+) -> None:
+    """The in-memory result should contain the same values as text output."""
+    output_prefix = "test_in_memory_"
+
+    common_args = dict(
+        reference=ref0,
+        deformed=def0,
+        roi_mask=roi_rigid.mask,
+        seed=plate_seed,
+        subset_size=31,
+        subset_step=15,
+        max_displacement=60,
+        correlation_criteria="ZNSSD",
+        shape_function="AFFINE",
+        method="RASTER",
+        output_basepath=dic_temp_dir,
+        output_prefix=output_prefix,
+        output_below_threshold=True,
+        image_filter_kernel=1,
+        optimizer=optimizer,
+    )
+    dic.calculate_2d(**common_args, output_results=False)
+    returned = dic.calculate_2d(
+        **common_args,
+        output_results=True,
+        layout="column",
+    )
+
+    output_files = sorted(dic_temp_dir.glob(f"{output_prefix}*.csv"))
+    input_files = sorted(files)
+    assert len(output_files) == len(input_files)
+    assert returned.filenames == [file.name for file in input_files]
+
+    for frame, output_file in enumerate(output_files):
+        saved = np.loadtxt(output_file, skiprows=1, delimiter=",")
+        np.testing.assert_allclose(saved[:, 0], returned.ss_x)
+        np.testing.assert_allclose(saved[:, 1], returned.ss_y)
+        np.testing.assert_allclose(saved[:, 2], returned.u_px[frame], equal_nan=True)
+        np.testing.assert_allclose(saved[:, 3], returned.v_px[frame], equal_nan=True)
+        np.testing.assert_allclose(saved[:, 4], returned.mag_px[frame], equal_nan=True)
+        np.testing.assert_array_equal(saved[:, 5], returned.converged[frame])
+        np.testing.assert_allclose(saved[:, 6], returned.cost[frame], equal_nan=True)
+        np.testing.assert_allclose(saved[:, 7], returned.ftol[frame], equal_nan=True)
+        np.testing.assert_allclose(saved[:, 8], returned.xtol[frame], equal_nan=True)
+        np.testing.assert_allclose(saved[:, 9], returned.niter[frame], equal_nan=True)
+
+
 # ------------------------------------------------------------------------------
 # SSD
 # ------------------------------------------------------------------------------
 
-def test_2d_ssd_rigid(dic_temp_dir: Path) -> None:
+def test_2d_ssd_rigid(dic_temp_dir: Path, optimizer: str) -> None:
     dic.calculate_2d(
         reference=ref0,
         deformed=def0,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -238,6 +294,7 @@ def test_2d_ssd_rigid(dic_temp_dir: Path) -> None:
         output_basepath=dic_temp_dir,
         output_prefix="test_ssd_rigid_",
         image_filter_kernel=1,
+        optimizer=optimizer,
     )
 
     output_files = dic_temp_dir / "test_ssd_rigid_*.csv"
@@ -248,12 +305,12 @@ def test_2d_ssd_rigid(dic_temp_dir: Path) -> None:
 # NSSD
 # ------------------------------------------------------------------------------
 
-def test_2d_nssd_scaled_image_rigid(dic_temp_dir: Path) -> None:
+def test_2d_nssd_scaled_image_rigid(dic_temp_dir: Path, optimizer: str) -> None:
     dic.calculate_2d(
         reference=ref_arr,
         deformed=def_arr_scaled,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -263,6 +320,7 @@ def test_2d_nssd_scaled_image_rigid(dic_temp_dir: Path) -> None:
         output_basepath=dic_temp_dir,
         output_prefix="test_2d_nssd_scaled_image_rigid_",
         image_filter_kernel=1,
+        optimizer=optimizer,
     )
 
     output_file = (
@@ -279,12 +337,13 @@ def test_2d_nssd_scaled_image_rigid(dic_temp_dir: Path) -> None:
 
 def test_2d_znssd_scaled_offset_image_rigid(
     dic_temp_dir: Path,
+    optimizer: str,
 ) -> None:
     dic.calculate_2d(
         reference=ref_arr,
         deformed=def_arr_scaled_offset,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -294,6 +353,7 @@ def test_2d_znssd_scaled_offset_image_rigid(
         output_basepath=dic_temp_dir,
         output_prefix="test_2d_znssd_scaled_offset_image_rigid_",
         image_filter_kernel=1,
+        optimizer=optimizer,
     )
 
     output_file = (
@@ -308,12 +368,14 @@ def test_2d_znssd_scaled_offset_image_rigid(
 # Raster ZNSSD Affine
 # ------------------------------------------------------------------------------
 
-def test_2d_image_scan_znssd_affine(dic_temp_dir: Path) -> None:
+def test_2d_image_scan_znssd_affine(
+    dic_temp_dir: Path, optimizer: str
+) -> None:
     dic.calculate_2d(
         reference=ref0,
         deformed=def0,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -323,6 +385,7 @@ def test_2d_image_scan_znssd_affine(dic_temp_dir: Path) -> None:
         output_basepath=dic_temp_dir,
         output_prefix="test_2d_image_scan_znssd_affine_",
         image_filter_kernel=1,
+        optimizer=optimizer,
     )
 
     validate(
@@ -336,12 +399,14 @@ def test_2d_image_scan_znssd_affine(dic_temp_dir: Path) -> None:
 # Raster ZNSSD Rigid
 # ------------------------------------------------------------------------------
 
-def test_2d_image_scan_znssd_rigid(dic_temp_dir: Path) -> None:
+def test_2d_image_scan_znssd_rigid(
+    dic_temp_dir: Path, optimizer: str
+) -> None:
     dic.calculate_2d(
         reference=ref0,
         deformed=def0,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -351,6 +416,7 @@ def test_2d_image_scan_znssd_rigid(dic_temp_dir: Path) -> None:
         output_basepath=dic_temp_dir,
         output_prefix="test_2d_image_scan_znssd_rigid_",
         image_filter_kernel=1,
+        optimizer=optimizer,
     )
 
     validate(
@@ -364,12 +430,14 @@ def test_2d_image_scan_znssd_rigid(dic_temp_dir: Path) -> None:
 # Raster NSSD
 # ------------------------------------------------------------------------------
 
-def test_2d_image_scan_nssd_affine(dic_temp_dir: Path) -> None:
+def test_2d_image_scan_nssd_affine(
+    dic_temp_dir: Path, optimizer: str
+) -> None:
     dic.calculate_2d(
         reference=ref0,
         deformed=def0,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -379,6 +447,7 @@ def test_2d_image_scan_nssd_affine(dic_temp_dir: Path) -> None:
         output_basepath=dic_temp_dir,
         output_prefix="test_2d_image_scan_nssd_affine_",
         image_filter_kernel=1,
+        optimizer=optimizer,
     )
 
     validate(
@@ -392,12 +461,12 @@ def test_2d_image_scan_nssd_affine(dic_temp_dir: Path) -> None:
 # Multiwindow RG
 # ------------------------------------------------------------------------------
 
-def test_2d_rg_znssd_affine(dic_temp_dir: Path) -> None:
+def test_2d_rg_znssd_affine(dic_temp_dir: Path, optimizer: str) -> None:
     dic.calculate_2d(
         reference=ref0,
         deformed=def0,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -407,6 +476,7 @@ def test_2d_rg_znssd_affine(dic_temp_dir: Path) -> None:
         output_basepath=dic_temp_dir,
         output_prefix="test_2d_rg_znssd_affine_",
         image_filter_kernel=1,
+        optimizer=optimizer,
     )
 
     validate(
@@ -419,12 +489,12 @@ def test_2d_rg_znssd_affine(dic_temp_dir: Path) -> None:
 # Multiwindow RG
 # ------------------------------------------------------------------------------
 
-def test_2d_rg_znssd_quad(dic_temp_dir: Path) -> None:
+def test_2d_rg_znssd_quad(dic_temp_dir: Path, optimizer: str) -> None:
     dic.calculate_2d(
         reference=ref0,
         deformed=def0,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -434,6 +504,7 @@ def test_2d_rg_znssd_quad(dic_temp_dir: Path) -> None:
         output_basepath=dic_temp_dir,
         output_prefix="test_2d_rg_znssd_quad_",
         image_filter_kernel=1,
+        optimizer=optimizer,
     )
 
     validate(
@@ -446,12 +517,14 @@ def test_2d_rg_znssd_quad(dic_temp_dir: Path) -> None:
 # singlewindow RG
 # ------------------------------------------------------------------------------
 
-def test_2d_singlewindow_znssd_affine(dic_temp_dir: Path) -> None:
+def test_2d_singlewindow_znssd_affine(
+    dic_temp_dir: Path, optimizer: str
+) -> None:
     dic.calculate_2d(
         reference=ref0,
         deformed=def0,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -461,6 +534,7 @@ def test_2d_singlewindow_znssd_affine(dic_temp_dir: Path) -> None:
         output_basepath=dic_temp_dir,
         output_prefix="test_2d_rg_znssd_affine_",
         image_filter_kernel=1,
+        optimizer=optimizer,
     )
 
     validate(
@@ -473,12 +547,12 @@ def test_2d_singlewindow_znssd_affine(dic_temp_dir: Path) -> None:
 # Large displacement FFT with mutlwindow
 # ------------------------------------------------------------------------------
 
-def test_2d_multiwindow_fft_large(dic_temp_dir: Path) -> None:
+def test_2d_multiwindow_fft_large(dic_temp_dir: Path, optimizer: str) -> None:
     dic.calculate_2d(
         reference=ref0,
         deformed=def_large,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=32,
         subset_step=16,
         max_displacement=100,
@@ -488,6 +562,7 @@ def test_2d_multiwindow_fft_large(dic_temp_dir: Path) -> None:
         output_basepath=dic_temp_dir,
         output_prefix="test_fft_",
         image_filter_kernel=1,
+        optimizer=optimizer,
     )
 
     outputs = [
@@ -503,12 +578,14 @@ def test_2d_multiwindow_fft_large(dic_temp_dir: Path) -> None:
 # Large displacement FFT with mutlwindow
 # ------------------------------------------------------------------------------
 
-def test_2d_multiwindow_rg_fft_large(dic_temp_dir: Path) -> None:
+def test_2d_multiwindow_rg_fft_large(
+    dic_temp_dir: Path, optimizer: str
+) -> None:
     dic.calculate_2d(
         reference=ref0,
         deformed=def_large,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=100,
@@ -518,6 +595,7 @@ def test_2d_multiwindow_rg_fft_large(dic_temp_dir: Path) -> None:
         output_basepath=dic_temp_dir,
         output_prefix="test_fft_",
         image_filter_kernel=1,
+        optimizer=optimizer,
     )
 
     outputs = [
@@ -533,12 +611,14 @@ def test_2d_multiwindow_rg_fft_large(dic_temp_dir: Path) -> None:
 # Large displacement FFT with singlewindow
 # ------------------------------------------------------------------------------
 
-def test_2d_singlewindow_fft_large(dic_temp_dir: Path) -> None:
+def test_2d_singlewindow_fft_large(
+    dic_temp_dir: Path, optimizer: str
+) -> None:
     dic.calculate_2d(
         reference=ref0,
         deformed=def_large,
         roi_mask=roi_rigid.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=100,
@@ -548,6 +628,7 @@ def test_2d_singlewindow_fft_large(dic_temp_dir: Path) -> None:
         output_basepath=dic_temp_dir,
         output_prefix="test_fft_",
         image_filter_kernel=1,
+        optimizer=optimizer,
     )
 
     outputs = [
@@ -564,12 +645,14 @@ def test_2d_singlewindow_fft_large(dic_temp_dir: Path) -> None:
 # Multiwindow RG
 # ------------------------------------------------------------------------------
 
-def test_2d_hydro_rg_znssd_affine(dic_temp_dir: Path) -> None:
+def test_2d_hydro_rg_znssd_affine(
+    dic_temp_dir: Path, optimizer: str
+) -> None:
     dic.calculate_2d(
         reference=ref0_hydro,
         deformed=def0_hydro,
         roi_mask=roi_hydro.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=21,
         subset_step=10,
         max_displacement=2,
@@ -579,6 +662,7 @@ def test_2d_hydro_rg_znssd_affine(dic_temp_dir: Path) -> None:
         output_basepath=dic_temp_dir,
         output_prefix="test_hydro_",
         image_filter_kernel=1,
+        optimizer=optimizer,
     )
 
     validate_hydro(
@@ -591,12 +675,14 @@ def test_2d_hydro_rg_znssd_affine(dic_temp_dir: Path) -> None:
 # Multiwindow RG
 # ------------------------------------------------------------------------------
 
-def test_2d_hydro_rg_znssd_quad(dic_temp_dir: Path) -> None:
+def test_2d_hydro_rg_znssd_quad(
+    dic_temp_dir: Path, optimizer: str
+) -> None:
     dic.calculate_2d(
         reference=ref0_hydro,
         deformed=def0_hydro,
         roi_mask=roi_hydro.mask,
-        seed=seed,
+        seed=plate_seed,
         subset_size=21,
         subset_step=10,
         max_displacement=2,
@@ -606,6 +692,7 @@ def test_2d_hydro_rg_znssd_quad(dic_temp_dir: Path) -> None:
         output_basepath=dic_temp_dir,
         output_prefix="test_hydro_",
         image_filter_kernel=1,
+        optimizer=optimizer,
     )
 
     validate_hydro(
@@ -618,13 +705,65 @@ def test_2d_hydro_rg_znssd_quad(dic_temp_dir: Path) -> None:
 # STEREO
 # ------------------------------------------------------------------------------
 
-def test_3d_rg_znssd_affine(dic_temp_dir: Path) -> None:
+@pytest.mark.parametrize("reference_error_px", [0, 3])
+def test_3d_rejects_final_epipolar_error(
+    dic_temp_dir: Path, reference_error_px: int,
+) -> None:
+    image = np.random.default_rng(43).integers(0, 256, (128, 128), dtype=np.uint8)
+    right_reference = np.roll(image, (reference_error_px, -5), axis=(0, 1))
+    left_deformed = np.roll(image, 1, axis=1)
+    right_deformed = np.roll(left_deformed, (3 - reference_error_px, -5), axis=(0, 1))
+    camera = calib.CamIntrinsics(300., 300., 0., 64., 64., np.zeros(5))
+    calibration = calib.Calib(camera, camera, np.array([-20., 0., 0.]), np.zeros(3))
+    roi = dic.RegionOfInterest(image)
+    roi.rect_boundary(left=24, right=24, bottom=24, top=24)
+
+    result = dic.calculate_3d(
+        reference=[image, right_reference],
+        deformed=[left_deformed[None, ...], right_deformed[None, ...]],
+        roi_mask=roi.mask,
+        calibration=calibration,
+        seed=[64, 64],
+        subset_size=21,
+        subset_step=10,
+        max_displacement=8,
+        epi_search_distance=12,
+        epi_distance_threshold=2,
+        image_filter_kernel=1,
+        method="SINGLEWINDOW_RG",
+        output_results=False,
+        output_basepath=dic_temp_dir,
+        num_threads=1,
+        print_level=0,
+    )
+
+    stereo = result.stereo
+    assert stereo is not None and stereo.epi_dist_px is not None
+    rejected_frame = 0 if reference_error_px else 1
+    rejected = stereo.epi_dist_px[rejected_frame] > 2
+    assert np.any(rejected)
+    np.testing.assert_allclose(stereo.epi_dist_px[rejected_frame, rejected], 3, atol=0.1)
+    assert stereo.converged is not None and np.all(stereo.converged[rejected_frame, rejected])
+    for field in (stereo.x_mm, stereo.y_mm, stereo.z_mm, stereo.u_mm, stereo.v_mm, stereo.w_mm):
+        assert np.all(np.isnan(field[rejected_frame, rejected]))
+
+    if reference_error_px:
+        accepted_geometry = np.isfinite(stereo.epi_dist_px[1]) & (stereo.epi_dist_px[1] <= 2)
+        without_reference = rejected & accepted_geometry
+        assert np.any(without_reference)
+        for field in (stereo.u_mm, stereo.v_mm, stereo.w_mm):
+            assert np.all(np.isnan(field[1, without_reference]))
+    else:
+        assert np.any(np.isfinite(stereo.x_mm[0]))
+
+
+def test_3d_rg_znssd_affine(dic_temp_dir: Path, optimizer: str) -> None:
     dic.calculate_3d(
         reference=[ref0, ref1],
         deformed=[def0, def1],
         roi_mask=roi_rigid.mask,
-        calibration=calib_hole,
-        seed=seed,
+        calibration=calib_rigid,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -634,24 +773,27 @@ def test_3d_rg_znssd_affine(dic_temp_dir: Path) -> None:
         output_basepath=dic_temp_dir,
         output_prefix="test_3d_rg_znssd_affine_",
         image_filter_kernel=1,
+        optimizer=optimizer,
     )
 
     validate(
         dic_temp_dir / "test_3d_rg_znssd_affine_*.csv",
         u,
         atol=0.01,
-        atol_stereo=0.0001,
+        atol_stereo=0.001,
         stereo=True,
     )
 
 
-def test_3d_rg_znssd_affine_incremental(dic_temp_dir: Path) -> None:
+def test_3d_rg_znssd_affine_incremental(
+    dic_temp_dir: Path, optimizer: str
+) -> None:
     dic.calculate_3d(
         reference=[ref0, ref1],
         deformed=[def0, def1],
         roi_mask=roi_rigid.mask,
-        calibration=calib_hole,
-        seed=seed,
+        calibration=calib_rigid,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -663,6 +805,7 @@ def test_3d_rg_znssd_affine_incremental(dic_temp_dir: Path) -> None:
         output_basepath=dic_temp_dir,
         output_prefix="test_3d_rg_znssd_incremental_affine_",
         image_filter_kernel=1,
+        optimizer=optimizer,
     )
 
     validate(
@@ -670,17 +813,17 @@ def test_3d_rg_znssd_affine_incremental(dic_temp_dir: Path) -> None:
         gt=u,
         stereo=True,
         atol=0.01,
-        atol_stereo=0.0001,
+        atol_stereo=0.001,
     )
 
 
-def test_3d_rg_znssd_quad(dic_temp_dir: Path) -> None:
+def test_3d_rg_znssd_quad(dic_temp_dir: Path, optimizer: str) -> None:
     dic.calculate_3d(
         reference=[ref0, ref1],
         deformed=[def0, def1],
         roi_mask=roi_rigid.mask,
-        calibration=calib_hole,
-        seed=seed,
+        calibration=calib_rigid,
+        seed=plate_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=60,
@@ -690,6 +833,7 @@ def test_3d_rg_znssd_quad(dic_temp_dir: Path) -> None:
         output_basepath=dic_temp_dir,
         output_prefix="test_3d_rg_znssd_quad_",
         image_filter_kernel=1,
+        optimizer=optimizer,
     )
 
     validate(
@@ -697,11 +841,11 @@ def test_3d_rg_znssd_quad(dic_temp_dir: Path) -> None:
         gt=u,
         stereo=True,
         atol=0.01,
-        atol_stereo=0.0005,
+        atol_stereo=0.005,
     )
 
 
-def test_f32_support(dic_temp_dir: Path) -> None:
+def test_f32_support(dic_temp_dir: Path, optimizer: str) -> None:
     np.random.seed(100)
     ref_arr = np.random.uniform(0, 200, size=(400, 400)).astype(np.float32)
     def_arr = np.roll(ref_arr, 1, axis=1)
@@ -714,13 +858,14 @@ def test_f32_support(dic_temp_dir: Path) -> None:
         reference=ref_arr,
         deformed=def_arr,
         roi_mask=roi.mask,
-        seed=seed,
+        seed=synthetic_seed,
         subset_size=31,
         subset_step=15,
         max_displacement=10,
         output_basepath=dic_temp_dir,
         output_prefix="test_f32_support_",
         image_filter_kernel=1,
+        optimizer=optimizer,
     )
 
     validate(
@@ -729,5 +874,120 @@ def test_f32_support(dic_temp_dir: Path) -> None:
         stereo=False,
         atol=0.001,
         atol_stereo=0.00001,
+    )
+
+
+@pytest.mark.parametrize("interpolation_routine", ["BSPLINE", "HERMITE"])
+def test_f64_support_with_filter(
+    dic_temp_dir: Path,
+    interpolation_routine: str,
+    optimizer: str,
+) -> None:
+    np.random.seed(100)
+    ref_arr = np.random.uniform(0, 200, size=(400, 400)).astype(np.float64)
+    def_arr = np.roll(ref_arr, 1, axis=1)
+    def_arr = np.roll(def_arr, -1, axis=0)
+
+    roi = dic.RegionOfInterest(ref_arr)
+    roi.rect_boundary(10, 10, 10, 10)
+
+    dic.calculate_2d(
+        reference=ref_arr,
+        deformed=def_arr,
+        roi_mask=roi.mask,
+        seed=synthetic_seed,
+        subset_size=31,
+        subset_step=15,
+        max_displacement=10,
+        interpolation_routine=interpolation_routine,
+        method="RASTER",
+        output_basepath=dic_temp_dir,
+        output_prefix=f"test_f64_{interpolation_routine.lower()}_filter_",
+        image_filter_kernel=5,
+        optimizer=optimizer,
+    )
+
+    validate(
+        dic_temp_dir / f"test_f64_{interpolation_routine.lower()}_filter_*.csv",
+        gt=[1.0],
+        stereo=False,
+        atol=0.01,
+        atol_stereo=0.00001,
+    )
+
+
+@pytest.mark.parametrize("fft_precision", ["F32", "F64"])
+def test_f64_support_with_fft(
+    dic_temp_dir: Path,
+    fft_precision: str,
+    optimizer: str,
+) -> None:
+    np.random.seed(100)
+    ref_arr = np.random.uniform(0, 200, size=(400, 400)).astype(np.float64)
+    def_arr = np.roll(ref_arr, 1, axis=1)
+    def_arr = np.roll(def_arr, -1, axis=0)
+
+    roi = dic.RegionOfInterest(ref_arr)
+    roi.rect_boundary(10, 10, 10, 10)
+
+    dic.calculate_2d(
+        reference=ref_arr,
+        deformed=def_arr,
+        roi_mask=roi.mask,
+        seed=synthetic_seed,
+        subset_size=31,
+        subset_step=15,
+        max_displacement=10,
+        method="MULTIWINDOW_RG",
+        fft_precision=fft_precision,
+        output_basepath=dic_temp_dir,
+        output_prefix=f"test_f64_fft_{fft_precision.lower()}_",
+        image_filter_kernel=1,
+        optimizer=optimizer,
+    )
+
+    validate(
+        dic_temp_dir / f"test_f64_fft_{fft_precision.lower()}_*.csv",
+        gt=[1.0],
+        stereo=False,
+        atol=0.01,
+        atol_stereo=0.00001,
+    )
+
+
+def test_f64_stereo_support(dic_temp_dir: Path, optimizer: str) -> None:
+    reference = [
+        np.asarray(Image.open(path), dtype=np.float64)
+        for path in (ref0, ref1)
+    ]
+    deformed = [
+        np.stack([np.asarray(Image.open(path), dtype=np.float64) for path in paths])
+        for paths in (def0, def1)
+    ]
+
+    dic.calculate_3d(
+        reference=reference,
+        deformed=deformed,
+        roi_mask=roi_rigid.mask,
+        calibration=calib_rigid,
+        seed=plate_seed,
+        subset_size=31,
+        subset_step=15,
+        max_displacement=60,
+        correlation_criteria="ZNSSD",
+        shape_function="AFFINE",
+        method="MULTIWINDOW_RG",
+        output_basepath=dic_temp_dir,
+        output_prefix="test_f64_stereo_",
+        image_filter_kernel=1,
+        optimizer=optimizer,
+    )
+
+    validate(
+        dic_temp_dir / "test_f64_stereo_*.csv",
+        u,
+        atol=0.01,
+        atol_stereo=0.001,
+        stereo=True,
     )
 

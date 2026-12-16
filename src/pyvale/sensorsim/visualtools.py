@@ -8,6 +8,7 @@
 This module contains utility functions used for creating pyvale visualisations.
 """
 
+from copy import deepcopy
 from pathlib import Path
 import numpy as np
 import vtk #NOTE: has to be here to fix latex bug in pyvista/vtk
@@ -15,6 +16,7 @@ import vtk #NOTE: has to be here to fix latex bug in pyvista/vtk
 # NOTE: causes output to console to be suppressed unfortunately
 # NOTE: May2025 still needs include but does not suppress console output
 import pyvista as pv
+from pyvale.sensorsim.visualbackend import _configure_windows_headless_backend
 from pyvale.sensorsim.visualopts import (VisOptsSimSensors,
                                     VisOptsImageSave,
                                     EImageType,
@@ -37,7 +39,6 @@ def create_pv_plotter(subplots, vis_opts: VisOptsSimSensors) -> pv.Plotter:
 
     pv_plot = pv.Plotter(shape=(1,subplots), window_size=vis_opts.window_size_px)
     pv_plot.set_background(vis_opts.background_colour)
-    pv.global_theme.font.color = vis_opts.font_colour
     pv_plot.add_axes_at_origin(labels_off=True)
     return pv_plot
 

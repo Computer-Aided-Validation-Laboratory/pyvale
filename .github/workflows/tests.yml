@@ -33,6 +33,12 @@ jobs:
         with:
           python-version: '3.13'
 
+      - name: Install Windows headless rendering dependencies
+        if: runner.os == 'Windows'
+        uses: pyvista/setup-headless-display-action@10e6efb97af3cd1523828f0e22c39f0e4567f3e4 # v5.2.0
+        with:
+          install-mesa3d-offscreen: true
+
       - name: Set default compiler on macOS to GCC
         if: startsWith(matrix.os, 'macos')
         run: |
@@ -43,7 +49,7 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: |
           sudo apt update
-          sudo apt install -y libegl1 libgl1 libxext6 libx11-6
+          sudo apt install -y libegl1 libgl1 libglu1-mesa libxext6 libx11-6
 
       - name: Install libtiff (macOS)
         if: startsWith(matrix.os, 'macos')
@@ -81,3 +87,16 @@ jobs:
         if: ${{ !startsWith(matrix.os, 'macos') || contains(matrix.os, 'intel') }}
         shell: bash -el {0}
         run: pytest -v tests/render/.
+
+      - name: Run Rabbit and Gmsh integration tests and tutorials
+        env:
+          MPLBACKEND: Agg
+        run: python -m pytest -v tests/mooseherder tests/examples/test_mooseherder_examples.py
+
+      - name: Run validation and data I/O tests and tutorials
+        shell: bash
+        env:
+          MPLBACKEND: Agg
+        run: |
+          python -m pytest -v tests/valid tests/dataio tests/examples/test_valid_examples.py \
+            -k 'not ex11_valid_sensorsim_import and not ex12_parallel_valid_ir_camera'
