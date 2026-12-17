@@ -65,6 +65,11 @@ _This policy has been adapted from the [Ghostty AI policy](https://github.com/gh
 
 You can clone the pyvale repository at https://github.com/Computer-Aided-Validation-Laboratory/pyvale. 
 
+To install pyvale for development, you will need to have `libtiff` installed:
+```shell
+sudo apt update && sudo apt install -y libtiff-dev
+```
+
 Use the following command in the pyvale directory to install pyvale for development:
 ```shell
 pip install pyvale -e .
