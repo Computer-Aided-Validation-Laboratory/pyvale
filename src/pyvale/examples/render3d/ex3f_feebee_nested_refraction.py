@@ -86,9 +86,8 @@ outer_glass = simdata_to_rtmesh(
     anchor=Anchor.CENTER,
     world_rotation=vessel_rot,
 )
-outer_glass.set_colour(
-    material_type=EFeebeeMaterialType.REFRACTIVE,
-    material=MaterialPresets.GLASS_SODA_LIME,
+outer_glass.set_material(
+    MaterialPresets.GLASS_SODA_LIME,
     priority=0,
     reference_thickness=0.05,
 )
@@ -101,9 +100,8 @@ inner_water = simdata_to_rtmesh(
     anchor=Anchor.CENTER,
     world_rotation=vessel_rot,
 )
-inner_water.set_colour(
-    material_type=EFeebeeMaterialType.REFRACTIVE,
-    material=MaterialPresets.WATER,
+inner_water.set_material(
+    MaterialPresets.WATER,
     priority=1,
     reference_thickness=0.38,
 )

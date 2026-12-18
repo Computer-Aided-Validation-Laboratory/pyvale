@@ -107,10 +107,7 @@ copper_sphere = any_mesh_to_rtmesh(
     anchor=Anchor.CENTER,
 )
 snap_to(copper_sphere, floor_mesh, axis=Axis.Y, align=(), gap=0.0, stack_above=True, rotate=True)
-copper_sphere.set_colour(
-    material_type=EFeebeeMaterialType.SPECULAR,
-    material=MaterialPresets.COPPER,
-)
+copper_sphere.set_material(MaterialPresets.COPPER)
 
 # 2. Refractive solid borosilicate glass sphere (MeshType.SOLID)
 glass_sphere = any_mesh_to_rtmesh(
@@ -121,14 +118,14 @@ glass_sphere = any_mesh_to_rtmesh(
     anchor=Anchor.CENTER,
 )
 snap_to(glass_sphere, floor_mesh, axis=Axis.Y, align=(), gap=0.0, stack_above=True, rotate=True)
-glass_sphere.set_colour(
-    material_type=EFeebeeMaterialType.REFRACTIVE,
-    material=MaterialPresets.GLASS_BOROSILICATE,
+glass_sphere.set_material(
+    MaterialPresets.GLASS_BOROSILICATE,
     reference_thickness=0.22,
 )
 
 # 3. Refractive thin-shell tinted acrylic cube (FeebeeMaterial shell)
 tinted_acrylic = FeebeeMaterial(
+    material_type=EFeebeeMaterialType.REFRACTIVE,
     colour=np.array([0.65, 0.85, 0.98]),
     refractive_index=1.490,
     is_shell=True,
@@ -143,9 +140,8 @@ shell_cube = simdata_to_rtmesh(
     world_rotation=Rotation.from_euler("y", -25.0, degrees=True),
 )
 snap_to(shell_cube, floor_mesh, axis=Axis.Y, align=(), gap=0.0, stack_above=True, rotate=True)
-shell_cube.set_colour(
-    material_type=EFeebeeMaterialType.REFRACTIVE,
-    material=tinted_acrylic,
+shell_cube.set_material(
+    tinted_acrylic,
     reference_thickness=0.015,
 )
 

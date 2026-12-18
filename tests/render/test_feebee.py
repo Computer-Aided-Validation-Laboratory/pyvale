@@ -20,6 +20,7 @@ from pyvale.feebee.rtmesh import (
     make_axis_rotation,
 )
 from pyvale.feebee.rtoutputformat import BitDepth, ChannelCount, ImageFormat, OutputFormat
+from pyvale.feebee.rtpresets import MaterialPresets
 
 
 def make_camera() -> render.Camera:
@@ -335,6 +336,81 @@ def test_feebee_output_options_reject_32_bit_depth() -> None:
     """The convenience API keeps the existing 32-bit rejection."""
     with pytest.raises(ValueError, match="BitDepth"):
         render.Feebee(file_format="tiff", bit_depth=32)
+
+
+def test_material_presets_carry_default_transport_types() -> None:
+    """Named presets know how they should be rendered by default."""
+    assert (
+        MaterialPresets.COPPER.material_type
+        is render.EFeebeeMaterialType.SPECULAR
+    )
+    assert (
+        MaterialPresets.GLASS_BOROSILICATE.material_type
+        is render.EFeebeeMaterialType.REFRACTIVE
+    )
+    assert (
+        MaterialPresets.CONCRETE.material_type
+        is render.EFeebeeMaterialType.DIFFUSE
+    )
+
+
+def test_rtmesh_set_material_uses_preset_defaults() -> None:
+    """set_material reads the transport model and colour from the preset."""
+    mesh = make_native_mesh()
+
+    mesh.set_material(MaterialPresets.COPPER)
+
+    assert mesh.material_type is render.EFeebeeMaterialType.SPECULAR
+    assert isinstance(mesh.shader, render.FeebeeColourShader)
+    assert (
+        mesh.shader.material.material_type
+        is render.EFeebeeMaterialType.SPECULAR
+    )
+    np.testing.assert_allclose(
+        mesh.shader.material.colour,
+        MaterialPresets.COPPER.colour,
+    )
+    np.testing.assert_allclose(
+        mesh.shader.colours,
+        np.full((1, 1, 3), MaterialPresets.COPPER.colour),
+    )
+
+
+def test_rtmesh_set_material_overrides_without_mutating_preset() -> None:
+    """Call-time overrides apply to a copy of the shared preset."""
+    mesh = make_native_mesh()
+
+    mesh.set_material(
+        MaterialPresets.GLASS_BOROSILICATE,
+        priority=1,
+        reference_thickness=0.22,
+    )
+
+    assert mesh.material_type is render.EFeebeeMaterialType.REFRACTIVE
+    assert mesh.priority == 1
+    assert isinstance(mesh.shader, render.FeebeeColourShader)
+    assert mesh.shader.material is not MaterialPresets.GLASS_BOROSILICATE
+    assert mesh.shader.material.priority == 1
+    assert MaterialPresets.GLASS_BOROSILICATE.priority == 0
+    np.testing.assert_allclose(
+        mesh.shader.colours[0, 0],
+        -np.log(MaterialPresets.GLASS_BOROSILICATE.colour) / 0.22,
+    )
+
+
+def test_rtmesh_set_material_accepts_transport_override() -> None:
+    """An explicit transport model overrides the preset default."""
+    mesh = make_native_mesh()
+
+    mesh.set_material(MaterialPresets.COPPER, material_type="DIFFUSE")
+
+    assert mesh.material_type is render.EFeebeeMaterialType.DIFFUSE
+    assert isinstance(mesh.shader, render.FeebeeColourShader)
+    assert mesh.shader.material.material_type is render.EFeebeeMaterialType.DIFFUSE
+    assert (
+        MaterialPresets.COPPER.material_type
+        is render.EFeebeeMaterialType.SPECULAR
+    )
 
 
 def test_rtmesh_set_colour_applies_face_colours() -> None:

@@ -108,7 +108,7 @@ class Scene:
         else:
             raise ValueError(
                 "RTMesh has no Feebee surface shader. "
-                "Call set_colour() or set_texture() first.",
+                "Call set_material(), set_colour(), or set_texture() first.",
             )
         self.surface_types.append(rtmesh.surface_type) # Will be used for determining coloring
         self.materials.append(material_type_to_int(rtmesh.material_type))

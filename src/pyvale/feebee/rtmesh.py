@@ -17,7 +17,7 @@ from pathlib import Path
 from scipy.spatial.transform import Rotation
 from enum import StrEnum, IntEnum
 from typing import Literal
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 from collections import defaultdict
@@ -687,6 +687,60 @@ class RTMesh:
             else:
                 self.thickness = thickness
 
+    def set_material(
+        self,
+        material: FeebeeMaterial,
+        *,
+        material_type: FeebeeMaterialTypeLike | None = None,
+        priority: int | None = None,
+        reference_thickness: float | None = None,
+    ) -> None:
+        """Apply a material using its default light transport model.
+
+        Parameters
+        ----------
+        material : FeebeeMaterial
+            Material supplying the colour, transport model, refractive index,
+            nesting priority and shell properties. The material is copied
+            before overrides are applied, so shared presets are not mutated.
+        material_type : FeebeeMaterialTypeLike, optional
+            Override the transport model stored on ``material``.
+        priority : int, optional
+            Override the refractive nesting priority stored on ``material``.
+        reference_thickness : float or None, optional
+            Thickness used to convert a refractive tint into absorption.
+
+        Raises
+        ------
+        TypeError
+            If ``material`` is not a ``FeebeeMaterial``.
+        """
+        if not isinstance(material, FeebeeMaterial):
+            raise TypeError("material must be a FeebeeMaterial.")
+
+        resolved_type = EFeebeeMaterialType(
+            material.material_type if material_type is None else material_type,
+        )
+        resolved_priority = material.priority if priority is None else priority
+        resolved_material = replace(
+            material,
+            material_type=resolved_type,
+            priority=resolved_priority,
+            colour=np.array(material.colour, dtype=np.float64, copy=True),
+        )
+
+        self.set_surface(
+            SurfType.FIELD_COLOR,
+            surface_fill=resolved_material.colour,
+            material_type=resolved_type,
+            priority=resolved_priority,
+            refractive_index=resolved_material.refractive_index,
+            mesh_type=MeshType.SHELL if resolved_material.is_shell else MeshType.SOLID,
+            thickness=resolved_material.thickness if resolved_material.is_shell else None,
+            reference_thickness=reference_thickness,
+            material=resolved_material,
+        )
+
     def set_colour(self, colour: np.ndarray | None = None,
                    *,
                    material_type: FeebeeMaterialTypeLike = EFeebeeMaterialType.UNLIT,
@@ -815,7 +869,8 @@ class RTMesh:
                     reference_thickness: float | None = None, 
                     material: FeebeeMaterial | None = None) -> None:
         """
-        Low-level surface configuration. Prefer ``set_colour`` or ``set_texture``.
+        Low-level surface configuration. Prefer ``set_material``,
+        ``set_colour`` or ``set_texture``.
 
         Surface fill can be either a solid color, an array of colors, or a
         texture array, depending on the surface type. This method keeps the

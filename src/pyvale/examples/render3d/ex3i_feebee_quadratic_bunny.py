@@ -309,14 +309,10 @@ for position, height, yaw, roll, material_name in bunnies:
             material_type=EFeebeeMaterialType.UNLIT,
         )
     elif material_name == "copper":
-        bunny.set_colour(
-            material_type=EFeebeeMaterialType.SPECULAR,
-            material=MaterialPresets.COPPER,
-        )
+        bunny.set_material(MaterialPresets.COPPER)
     elif material_name == "honey":
-        bunny.set_colour(
-            material_type=EFeebeeMaterialType.REFRACTIVE,
-            material=MaterialPresets.HONEY_LIQUID,
+        bunny.set_material(
+            MaterialPresets.HONEY_LIQUID,
             reference_thickness=0.5,
         )
     elif material_name == "cyan":
@@ -325,10 +321,7 @@ for position, height, yaw, roll, material_name in bunnies:
             material_type=EFeebeeMaterialType.UNLIT,
         )
     elif material_name == "tungsten":
-        bunny.set_colour(
-            material_type=EFeebeeMaterialType.SPECULAR,
-            material=MaterialPresets.TUNGSTEN,
-        )
+        bunny.set_material(MaterialPresets.TUNGSTEN)
     elif material_name == "pink":
         bunny.set_colour(
             np.array([0.895, 0.44, 0.755]),
