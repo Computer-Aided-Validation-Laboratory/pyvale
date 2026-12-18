@@ -82,13 +82,12 @@ plate_mesh = simdata_to_rtmesh(
 # Setting the surface and rendering
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 # Every ``RTMesh`` must have its surface configured before it is added to the
-# scene. ``"FIELD_COLOR"`` with ``"UNLIT"`` renders a flat solid colour without
+# scene. ``set_colour`` with ``"UNLIT"`` renders a flat solid colour without
 # lighting or shadows. This is useful for quick geometry checks. The same
 # options also accept their enum equivalents; see the later examples.
 
-plate_mesh.set_surface(
-    surface_type="FIELD_COLOR",
-    surface_fill=np.array([0.25, 0.42, 0.62]),
+plate_mesh.set_colour(
+    np.array([0.25, 0.42, 0.62]),
     material_type="UNLIT",
 )
 if SHOW_SCENE_VISUALISER:

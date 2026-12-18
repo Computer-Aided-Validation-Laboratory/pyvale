@@ -38,7 +38,6 @@ from pyvale.feebee.rtcamera import Camera
 from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
-    SurfType,
     simdata_to_rtmesh,
 )
 # %%
@@ -99,17 +98,15 @@ unwrapper = BlenderUnwrapper()
 
 unwrapper.add_rtmesh(plate_mesh)
 unwrapper.smart_unwrap()
-plate_mesh.set_surface(
-    surface_type=SurfType.TEXTURE,
-    surface_fill=speckle_img,
+plate_mesh.set_texture(
+    speckle_img,
     material_type=EFeebeeMaterialType.DIFFUSE,
 )
 
 unwrapper.add_rtmesh(cube_mesh)
 unwrapper.smart_unwrap()
-cube_mesh.set_surface(
-    surface_type=SurfType.TEXTURE,
-    surface_fill=speckle_img,
+cube_mesh.set_texture(
+    speckle_img,
     material_type=EFeebeeMaterialType.DIFFUSE,
 )
 

@@ -44,7 +44,6 @@ from pyvale.feebee.rtcamera import Camera
 from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
-    SurfType,
     simdata_to_rtmesh,
 )
 from pyvale.feebee.rtpresets import MaterialPresets
@@ -87,8 +86,7 @@ outer_glass = simdata_to_rtmesh(
     anchor=Anchor.CENTER,
     world_rotation=vessel_rot,
 )
-outer_glass.set_surface(
-    surface_type=SurfType.FIELD_COLOR,
+outer_glass.set_colour(
     material_type=EFeebeeMaterialType.REFRACTIVE,
     material=MaterialPresets.GLASS_SODA_LIME,
     priority=0,
@@ -103,8 +101,7 @@ inner_water = simdata_to_rtmesh(
     anchor=Anchor.CENTER,
     world_rotation=vessel_rot,
 )
-inner_water.set_surface(
-    surface_type=SurfType.FIELD_COLOR,
+inner_water.set_colour(
     material_type=EFeebeeMaterialType.REFRACTIVE,
     material=MaterialPresets.WATER,
     priority=1,
@@ -127,9 +124,8 @@ plate_mesh = simdata_to_rtmesh(
 unwrapper = BlenderUnwrapper()
 unwrapper.add_rtmesh(plate_mesh)
 unwrapper.smart_unwrap()
-plate_mesh.set_surface(
-    surface_type=SurfType.TEXTURE,
-    surface_fill=speckle_img,
+plate_mesh.set_texture(
+    speckle_img,
     material_type=EFeebeeMaterialType.DIFFUSE,
 )
 

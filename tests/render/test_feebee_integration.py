@@ -49,7 +49,7 @@ def make_triangle_mesh(frame_offsets: tuple[float, ...], *, position_x: float = 
     displacements = np.zeros((len(frame_offsets), mesh.node_count, 3))
     displacements[:, :, 0] = np.asarray(frame_offsets)[:, None]
     mesh.add_temporal_displacement(displacements)
-    mesh.set_surface(surface_fill=np.array((1.0, 0.5, 0.0)))
+    mesh.set_colour(np.array((1.0, 0.5, 0.0)))
     return mesh
 
 

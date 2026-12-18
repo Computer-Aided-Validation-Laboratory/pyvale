@@ -35,7 +35,6 @@ from pyvale.feebee.rtcamera import Camera
 from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
-    SurfType,
     simdata_to_rtmesh,
     snap_to,
 )
@@ -122,23 +121,20 @@ snap_to(plate_mesh, floor_mesh, axis=Axis.Y, align=(), gap=0.0, stack_above=True
 speckle_img = image_grayscale(image_load(dataset.dic_pattern_5mpx_path()))
 unwrapper = BlenderUnwrapper()
 
-floor_mesh.set_surface(
-    SurfType.FIELD_COLOR,
-    surface_fill=np.array([0.78, 0.78, 0.78]),
+floor_mesh.set_colour(
+    np.array([0.78, 0.78, 0.78]),
     material_type=EFeebeeMaterialType.DIFFUSE,
 )
-small_cube.set_surface(
-    SurfType.FIELD_COLOR,
-    surface_fill=np.array([0.25, 0.68, 0.25]),
+small_cube.set_colour(
+    np.array([0.25, 0.68, 0.25]),
     material_type=EFeebeeMaterialType.DIFFUSE,
 )
 
 for textured_mesh in (block_mesh, plate_mesh):
     unwrapper.add_rtmesh(textured_mesh)
     unwrapper.smart_unwrap()
-    textured_mesh.set_surface(
-        SurfType.TEXTURE,
-        surface_fill=speckle_img,
+    textured_mesh.set_texture(
+        speckle_img,
         material_type=EFeebeeMaterialType.DIFFUSE,
     )
 

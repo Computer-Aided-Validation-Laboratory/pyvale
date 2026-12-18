@@ -43,7 +43,6 @@ from pyvale.feebee.rtcamera import Camera
 from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
-    SurfType,
     simdata_to_rtmesh,
 )
 
@@ -96,9 +95,8 @@ plate_mesh = simdata_to_rtmesh(
 unwrapper = BlenderUnwrapper()
 unwrapper.add_rtmesh(plate_mesh)
 unwrapper.smart_unwrap()
-plate_mesh.set_surface(
-    SurfType.TEXTURE,
-    surface_fill=speckle_img,
+plate_mesh.set_texture(
+    speckle_img,
     material_type=EFeebeeMaterialType.DIFFUSE,
 )
 if SHOW_SCENE_VISUALISER:
@@ -158,9 +156,8 @@ near_cube = simdata_to_rtmesh(
     anchor=Anchor.CENTER,
     world_rotation=rot,
 )
-near_cube.set_surface(
-    SurfType.FIELD_COLOR,
-    surface_fill=np.array([0.25, 0.65, 0.85]),
+near_cube.set_colour(
+    np.array([0.25, 0.65, 0.85]),
     material_type=EFeebeeMaterialType.DIFFUSE,
 )
 
@@ -172,9 +169,8 @@ far_cube = simdata_to_rtmesh(
     anchor=Anchor.CENTER,
     world_rotation=rot,
 )
-far_cube.set_surface(
-    SurfType.FIELD_COLOR,
-    surface_fill=np.array([0.85, 0.45, 0.25]),
+far_cube.set_colour(
+    np.array([0.85, 0.45, 0.25]),
     material_type=EFeebeeMaterialType.DIFFUSE,
 )
 

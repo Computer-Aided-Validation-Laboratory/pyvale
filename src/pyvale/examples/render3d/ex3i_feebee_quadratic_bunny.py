@@ -46,7 +46,6 @@ from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
     RTMesh,
-    SurfType,
     any_mesh_to_rtmesh,
 )
 from pyvale.feebee.rtpresets import MaterialPresets
@@ -225,9 +224,8 @@ for use_manual_seams, output_dir in ((False, automatic_dir), (True, speckle_dir)
         unwrapper.add_rtmesh(speckle_bunny)
         unwrapper.smart_unwrap()
 
-    speckle_bunny.set_surface(
-        surface_type=SurfType.TEXTURE,
-        surface_fill=speckle_img,
+    speckle_bunny.set_texture(
+        speckle_img,
         material_type=EFeebeeMaterialType.DIFFUSE,
     )
     if use_manual_seams and SHOW_SCENE_VISUALISER:
@@ -305,41 +303,35 @@ for position, height, yaw, roll, material_name in bunnies:
     )
 
     if material_name == "speckled":
-        bunny.set_custom_uvs(manual_uvs)
-        bunny.set_surface(
-            surface_type=SurfType.TEXTURE,
-            surface_fill=speckle_img,
+        bunny.set_texture(
+            speckle_img,
+            uvs=manual_uvs,
             material_type=EFeebeeMaterialType.UNLIT,
         )
     elif material_name == "copper":
-        bunny.set_surface(
-            surface_type=SurfType.FIELD_COLOR,
+        bunny.set_colour(
             material_type=EFeebeeMaterialType.SPECULAR,
             material=MaterialPresets.COPPER,
         )
     elif material_name == "honey":
-        bunny.set_surface(
-            surface_type=SurfType.FIELD_COLOR,
+        bunny.set_colour(
             material_type=EFeebeeMaterialType.REFRACTIVE,
             material=MaterialPresets.HONEY_LIQUID,
             reference_thickness=0.5,
         )
     elif material_name == "cyan":
-        bunny.set_surface(
-            surface_type=SurfType.FIELD_COLOR,
-            surface_fill=np.array([0.20, 0.85, 0.95]),
+        bunny.set_colour(
+            np.array([0.20, 0.85, 0.95]),
             material_type=EFeebeeMaterialType.UNLIT,
         )
     elif material_name == "tungsten":
-        bunny.set_surface(
-            surface_type=SurfType.FIELD_COLOR,
+        bunny.set_colour(
             material_type=EFeebeeMaterialType.SPECULAR,
             material=MaterialPresets.TUNGSTEN,
         )
     elif material_name == "pink":
-        bunny.set_surface(
-            surface_type=SurfType.FIELD_COLOR,
-            surface_fill=np.array([0.895, 0.44, 0.755]),
+        bunny.set_colour(
+            np.array([0.895, 0.44, 0.755]),
             material_type=EFeebeeMaterialType.UNLIT,
         )
     else:

@@ -106,7 +106,10 @@ class Scene:
             self._add_texture(rtmesh.shader.texture)
             self.face_colors.append(np.zeros(shape=(1,1))) # Append a small array of zeros, only so we have matching indices but this data should never be accessed. Hacky solution, to be resolved better
         else:
-            raise ValueError("RTMesh has no Feebee surface shader. Call set_surface() first.")
+            raise ValueError(
+                "RTMesh has no Feebee surface shader. "
+                "Call set_colour() or set_texture() first.",
+            )
         self.surface_types.append(rtmesh.surface_type) # Will be used for determining coloring
         self.materials.append(material_type_to_int(rtmesh.material_type))
         self.nodes_per_element.append(rtmesh.nodes_per_element) # Will help assign appropriate functions in ray_tracer

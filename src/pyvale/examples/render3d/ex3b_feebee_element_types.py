@@ -37,7 +37,6 @@ from pyvale.feebee.rtcamera import Camera
 from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
-    SurfType,
     any_mesh_to_rtmesh,
     simdata_to_rtmesh,
 )
@@ -89,9 +88,8 @@ for elem_type, pos, colour in simdata_specs:
         anchor=Anchor.CENTER,
         world_rotation=cube_rot,
     )
-    mesh.set_surface(
-        surface_type=SurfType.FIELD_COLOR,
-        surface_fill=colour,
+    mesh.set_colour(
+        colour,
         material_type=EFeebeeMaterialType.DIFFUSE,
     )
     meshes.append(mesh)
@@ -119,9 +117,8 @@ sphere_mesh = any_mesh_to_rtmesh(
     world_position=np.array([0.0, -0.15, -1.45]),
     anchor=Anchor.CENTER,
 )
-sphere_mesh.set_surface(
-    surface_type=SurfType.FIELD_COLOR,
-    surface_fill=np.array([0.25, 0.78, 0.78]),
+sphere_mesh.set_colour(
+    np.array([0.25, 0.78, 0.78]),
     material_type=EFeebeeMaterialType.DIFFUSE,
 )
 meshes.append(sphere_mesh)

@@ -42,6 +42,16 @@ def make_mesh(shader: object) -> render.Mesh3D:
     )
 
 
+def make_native_mesh() -> RTMesh:
+    """Create a single triangular native mesh for surface API tests."""
+    return RTMesh(
+        node_coords=np.array(((-1.0, -1.0, 0.0), (1.0, -1.0, 0.0), (0.0, 1.0, 0.0))),
+        connectivity=np.array(((0, 1, 2),)),
+        node_count=3,
+        element_count=1,
+    )
+
+
 def test_feebee_renders_validated_scene_to_memory() -> None:
     """The public renderer returns a common, in-memory image stack."""
     material = render.FeebeeMaterial(render.EFeebeeMaterialType.UNLIT)
@@ -259,6 +269,61 @@ def test_feebee_output_options_reject_32_bit_depth() -> None:
     """The convenience API keeps the existing 32-bit rejection."""
     with pytest.raises(ValueError, match="BitDepth"):
         render.Feebee(file_format="tiff", bit_depth=32)
+
+
+def test_rtmesh_set_colour_applies_face_colours() -> None:
+    """set_colour configures the native colour shader without SurfType."""
+    mesh = make_native_mesh()
+    colour = np.array([0.25, 0.5, 0.75])
+
+    mesh.set_colour(colour, material_type="UNLIT")
+
+    assert mesh.surface_type is SurfType.FIELD_COLOR
+    assert isinstance(mesh.shader, render.FeebeeColourShader)
+    np.testing.assert_allclose(
+        mesh.shader.colours,
+        np.full((1, 1, 3), colour),
+    )
+
+
+def test_rtmesh_set_colour_rejects_colour_and_material() -> None:
+    """A direct colour and a material colour must not be ambiguous."""
+    mesh = make_native_mesh()
+    material = render.FeebeeMaterial(render.EFeebeeMaterialType.DIFFUSE)
+
+    with pytest.raises(ValueError, match="either colour or material"):
+        mesh.set_colour(np.ones(3), material=material)
+
+
+def test_rtmesh_set_texture_installs_uvs_after_switching_from_colour() -> None:
+    """set_texture keeps supplied UVs when replacing a colour surface."""
+    mesh = make_native_mesh()
+    texture = np.full((4, 4), 0.4)
+    uvs = np.array(((0.0, 0.0), (1.0, 0.0), (0.5, 1.0)))
+
+    mesh.set_colour(np.ones(3), material_type="UNLIT")
+    mesh.set_texture(texture, uvs=uvs, material_type="UNLIT")
+
+    assert mesh.surface_type is SurfType.TEXTURE
+    assert isinstance(mesh.shader, render.FeebeeTextureShader)
+    np.testing.assert_allclose(mesh.shader.texture, texture)
+    assert mesh.shader.uvs.shape == (1, 3, 2)
+
+
+def test_rtmesh_set_texture_keeps_image_when_material_has_colour() -> None:
+    """A material supplies shading but must not replace the texture image."""
+    mesh = make_native_mesh()
+    texture = np.full((4, 4), 0.6)
+    uvs = np.array(((0.0, 0.0), (1.0, 0.0), (0.5, 1.0)))
+
+    mesh.set_texture(
+        texture,
+        uvs=uvs,
+        material=render.FeebeeMaterial(render.EFeebeeMaterialType.DIFFUSE),
+    )
+
+    assert isinstance(mesh.shader, render.FeebeeTextureShader)
+    np.testing.assert_allclose(mesh.shader.texture, texture)
 
 
 def test_rtmesh_string_options_are_normalised() -> None:

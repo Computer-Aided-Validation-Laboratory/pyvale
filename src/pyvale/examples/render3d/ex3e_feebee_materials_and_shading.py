@@ -42,7 +42,6 @@ from pyvale.feebee.rtcamera import Camera
 from pyvale.feebee.rtmesh import (
     Anchor,
     Axis,
-    SurfType,
     any_mesh_to_rtmesh,
     simdata_to_rtmesh,
     snap_to,
@@ -94,9 +93,8 @@ floor_mesh = simdata_to_rtmesh(
     anchor=Anchor.TOP,
 )
 floor_mesh.rotate(Rotation.from_euler("x", 10.0, degrees=True))
-floor_mesh.set_surface(
-    SurfType.FIELD_COLOR,
-    surface_fill=np.array([0.75, 0.75, 0.75]),
+floor_mesh.set_colour(
+    np.array([0.75, 0.75, 0.75]),
     material_type=EFeebeeMaterialType.DIFFUSE,
 )
 
@@ -109,8 +107,7 @@ copper_sphere = any_mesh_to_rtmesh(
     anchor=Anchor.CENTER,
 )
 snap_to(copper_sphere, floor_mesh, axis=Axis.Y, align=(), gap=0.0, stack_above=True, rotate=True)
-copper_sphere.set_surface(
-    SurfType.FIELD_COLOR,
+copper_sphere.set_colour(
     material_type=EFeebeeMaterialType.SPECULAR,
     material=MaterialPresets.COPPER,
 )
@@ -124,8 +121,7 @@ glass_sphere = any_mesh_to_rtmesh(
     anchor=Anchor.CENTER,
 )
 snap_to(glass_sphere, floor_mesh, axis=Axis.Y, align=(), gap=0.0, stack_above=True, rotate=True)
-glass_sphere.set_surface(
-    SurfType.FIELD_COLOR,
+glass_sphere.set_colour(
     material_type=EFeebeeMaterialType.REFRACTIVE,
     material=MaterialPresets.GLASS_BOROSILICATE,
     reference_thickness=0.22,
@@ -147,8 +143,7 @@ shell_cube = simdata_to_rtmesh(
     world_rotation=Rotation.from_euler("y", -25.0, degrees=True),
 )
 snap_to(shell_cube, floor_mesh, axis=Axis.Y, align=(), gap=0.0, stack_above=True, rotate=True)
-shell_cube.set_surface(
-    SurfType.FIELD_COLOR,
+shell_cube.set_colour(
     material_type=EFeebeeMaterialType.REFRACTIVE,
     material=tinted_acrylic,
     reference_thickness=0.015,
@@ -163,9 +158,8 @@ backdrop_cube = simdata_to_rtmesh(
     anchor=Anchor.CENTER,
 )
 snap_to(backdrop_cube, floor_mesh, axis=Axis.Y, align=(), gap=0.0, stack_above=True, rotate=True)
-backdrop_cube.set_surface(
-    SurfType.FIELD_COLOR,
-    surface_fill=np.array([0.92, 0.52, 0.47]),
+backdrop_cube.set_colour(
+    np.array([0.92, 0.52, 0.47]),
     material_type=EFeebeeMaterialType.UNLIT,
 )
 
