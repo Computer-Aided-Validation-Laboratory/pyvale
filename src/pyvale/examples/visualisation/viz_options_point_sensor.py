@@ -248,6 +248,9 @@ pv_plot.show()
 pv_plot = sens.plot_point_sensors_on_sim([sens_array, disp_sens], [field_key, "disp_x"])
 pv_plot.show()
 
+pv_plot = sens.plot_point_sensors_on_sim([disp_sens, sens_array], ["disp_x",field_key])
+pv_plot.show()
+
 
 #%%
 # We determined manually by moving camera in interative mode and then

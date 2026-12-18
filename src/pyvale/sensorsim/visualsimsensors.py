@@ -301,11 +301,6 @@ def plot_point_sensors_on_sim(sensor_array: SensorsPoint,
         vis_opts = VisOptsSimSensors()
 
     
-    # sim_data = sensor_array.get_field().get_sim_data()
-    # vis_opts.colour_bar_lims = get_colour_lims(
-    #     sim_data.node_vars[comp_key][:,time_step],
-    #     vis_opts.colour_bar_lims)
-    
     if type(sensor_array) == SensorsPoint:
         sensor_arraylist = [sensor_array]
     else:
@@ -328,16 +323,6 @@ def plot_point_sensors_on_sim(sensor_array: SensorsPoint,
 
     pv_plot = create_pv_plotter(len(sensor_arraylist), vis_opts)
 
-    # sim_data = sensor_array.get_field().get_sim_data()
-    # vis_opts.colour_bar_lims = get_colour_lims(
-    #     sim_data.node_vars[comp_key][:,time_step],
-    #     vis_opts.colour_bar_lims)
-
-    # sim_data = sensor_arraylist[0]._field.get_sim_data()
-    # vis_opts.colour_bar_lims = get_colour_lims(
-    #     sim_data.node_vars[comp_key[0]][:,time_step],
-    #     vis_opts.colour_bar_lims)
-
     for i in range(len(sensor_arraylist)):
         sim_data = sensor_arraylist[i]._field.get_sim_data()
         vis_opts.colour_bar_lims = get_colour_lims(
@@ -346,8 +331,8 @@ def plot_point_sensors_on_sim(sensor_array: SensorsPoint,
 
         
 
-        # if type(sensor_array) == List:
-        #     sensor_array = sensor_array[0]
+        if type(sensor_array) == List:
+            sensor_array = sensor_array[0]
 
         if perturbed_sens_pos is not None:
             sensor_pos_pert = perturbed_sens_pos
@@ -359,10 +344,8 @@ def plot_point_sensors_on_sim(sensor_array: SensorsPoint,
                 .get_sens_data_accumulated()
                 .positions
             )
+        
         pv_plot.subplot(0,i)
-        if sensor_pos_pert is not None:
-            pv_plot = add_sensor_points_pert(pv_plot,sensor_pos_pert,vis_opts)
-
         
         sensor_pos_nom = sensor_arraylist[i]._sensor_data.positions   
         descriptor = sensor_arraylist[i].get_descriptor()
