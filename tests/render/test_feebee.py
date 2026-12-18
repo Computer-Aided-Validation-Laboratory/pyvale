@@ -6,10 +6,12 @@
 """Contract tests for the Feebee renderer."""
 
 import numpy as np
+import pyvista as pv
 import pytest
 from scipy.spatial.transform import Rotation
 
 from pyvale import render
+from pyvale.feebee.rtcamera import Camera as NativeCamera
 from pyvale.feebee.rtmesh import (
     MeshType,
     RTMesh,
@@ -50,6 +52,70 @@ def make_native_mesh() -> RTMesh:
         node_count=3,
         element_count=1,
     )
+
+
+def test_feebee_camera_from_view_matches_native_camera() -> None:
+    """The render entry point builds the same native Feebee camera."""
+    camera = render.feebee_camera_from_view(
+        image_size=(640, 360),
+        vertical_fov_deg=24.0,
+        position=(0.0, 0.0, 0.0),
+        target=(0.0, 0.0, -1.0),
+    )
+    expected = NativeCamera(
+        image_width=640,
+        image_height=360,
+        camera_center=np.array([0.0, 0.0, 0.0]),
+        point_camera_target=np.array([0.0, 0.0, -1.0]),
+        angle_vertical_view=24.0,
+    )
+
+    assert camera.image_width == expected.image_width
+    assert camera.image_height == expected.image_height
+    np.testing.assert_allclose(camera.camera_center, expected.camera_center)
+    np.testing.assert_allclose(camera.point_camera_target, expected.point_camera_target)
+    np.testing.assert_allclose(camera.pixel_00_center, expected.pixel_00_center)
+    np.testing.assert_allclose(camera.matrix_pixel_spacing, expected.matrix_pixel_spacing)
+
+
+def test_feebee_camera_from_view_rejects_coincident_points() -> None:
+    """A zero-length view direction is reported clearly."""
+    with pytest.raises(ValueError, match="coincident"):
+        render.feebee_camera_from_view(
+            image_size=(16, 16),
+            vertical_fov_deg=45.0,
+            position=(0.0, 0.0, 0.0),
+            target=(0.0, 0.0, 0.0),
+        )
+
+
+def test_feebee_mesh_accepts_pyvista_grid_without_writing_file(
+    tmp_path,
+) -> None:
+    """In-memory PyVista meshes match the saved-file conversion path."""
+    grid = (
+        pv.Sphere(radius=0.5, theta_resolution=8, phi_resolution=8)
+        .triangulate()
+        .cast_to_unstructured_grid()
+    )
+    grid.clear_data()
+    options = {
+        "target_size": 0.18,
+        "size_axis": "Y",
+        "world_position": np.array([0.0, -0.15, -1.45]),
+        "anchor": "CENTER",
+    }
+
+    mesh = render.feebee_mesh(grid, **options)
+    assert list(tmp_path.iterdir()) == []
+    assert isinstance(mesh, RTMesh)
+
+    sphere_path = tmp_path / "sphere.vtk"
+    grid.save(sphere_path)
+    expected = render.feebee_mesh(sphere_path, **options)
+    assert isinstance(expected, RTMesh)
+    np.testing.assert_allclose(mesh.node_coords, expected.node_coords)
+    np.testing.assert_array_equal(mesh.connectivity, expected.connectivity)
 
 
 def test_feebee_renders_validated_scene_to_memory() -> None:

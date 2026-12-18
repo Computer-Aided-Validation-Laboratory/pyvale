@@ -69,10 +69,12 @@ from .feebee import (
     EFeebeeShading,
     EFeebeeTextureSampler,
     Feebee,
+    feebee_camera_from_view,
     FeebeeColourShader,
     FeebeeConfig,
     FeebeeMaterial,
     FeebeeTextureShader,
+    feebee_mesh,
 )
 from .imagetools import (
     EImageType,
@@ -209,6 +211,8 @@ __all__ = [
     "create_example_images_platehole",
     "create_example_images_rigid",
     "evenly_spaced_frame_indices",
+    "feebee_camera_from_view",
+    "feebee_mesh",
     "first_last_frame_indices",
     "focal_length_from_resolution",
     "format_image_number",

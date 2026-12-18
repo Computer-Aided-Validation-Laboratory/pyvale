@@ -28,9 +28,12 @@ from .verifyinput import raise_if_issues, verify_scene_3d
 
 
 if TYPE_CHECKING:
+    import meshio
+    import pyvista as pv
+
     from pyvale.feebee import Scene
     from pyvale.feebee.rtcamera import Camera as NativeCamera
-    from pyvale.feebee.rtmesh import RTMesh
+    from pyvale.feebee.rtmesh import AnchorLike, AxisLike, RTMesh
     from pyvale.feebee.rtoutputformat import (
         BitDepth,
         BitDepthLike,
@@ -266,6 +269,108 @@ class FeebeeConfig:
         )
         if self.output_dir is not None:
             self.output_dir = Path(self.output_dir)
+
+
+def feebee_camera_from_view(
+    image_size: tuple[int, int] | np.ndarray,
+    vertical_fov_deg: float,
+    position: np.ndarray | tuple[float, float, float],
+    target: np.ndarray | tuple[float, float, float],
+    *,
+    up: np.ndarray | tuple[float, float, float] | None = None,
+    focal_length: float = 0.0,
+    angle_cone_deg: float = 0.0,
+) -> NativeCamera:
+    """Create a native Feebee camera from a view specification.
+
+    Parameters
+    ----------
+    image_size : tuple or np.ndarray
+        Image dimensions in pixels as ``(width, height)``.
+    vertical_fov_deg : float
+        Vertical field of view in degrees.
+    position : np.ndarray or tuple
+        Camera position in world coordinates.
+    target : np.ndarray or tuple
+        World-space point at which the camera looks.
+    up : np.ndarray or tuple, optional
+        Preferred world-space up direction. Defaults to ``(0, 1, 0)``.
+    focal_length : float, optional
+        Focus distance in world units. ``0`` uses the distance to ``target``.
+    angle_cone_deg : float, optional
+        Aperture cone angle in degrees for depth-of-field blur. ``0`` disables
+        blur.
+
+    Returns
+    -------
+    pyvale.feebee.rtcamera.Camera
+        Native Feebee camera suitable for ``Scene3D`` and ``SceneVisualiser``.
+    """
+    from pyvale.feebee.rtcamera import Camera as NativeCamera
+
+    width, height = int(image_size[0]), int(image_size[1])
+    if width <= 0 or height <= 0:
+        raise ValueError("Feebee image size must have positive width and height.")
+    if not 0.0 < float(vertical_fov_deg) < 180.0:
+        raise ValueError("Feebee vertical field of view must be between 0 and 180 degrees.")
+    if focal_length < 0.0 or angle_cone_deg < 0.0:
+        raise ValueError("Feebee focal length and cone angle must be non-negative.")
+
+    position_world = np.asarray(position, dtype=np.float64)
+    target_world = np.asarray(target, dtype=np.float64)
+    if position_world.shape != (3,) or target_world.shape != (3,):
+        raise ValueError("Feebee camera position and target must be 3-vectors.")
+    if np.linalg.norm(target_world - position_world) < 1.0e-12:
+        raise ValueError("Feebee camera position and look-at target are coincident.")
+
+    camera = NativeCamera(
+        image_width=width,
+        image_height=height,
+        camera_center=position_world,
+        point_camera_target=target_world,
+        angle_vertical_view=float(vertical_fov_deg),
+        focal_length=float(focal_length),
+        angle_cone=float(angle_cone_deg),
+    )
+    if up is not None:
+        up_world = np.asarray(up, dtype=np.float64)
+        if up_world.shape != (3,):
+            raise ValueError("Feebee camera up direction must be a 3-vector.")
+        camera.vector_view_up = up_world
+        camera.create_basis_matrices()
+    return camera
+
+
+def feebee_mesh(
+    source: Path | meshio.Mesh | pv.UnstructuredGrid | pv.PolyData,
+    *,
+    world_position: np.ndarray | None = None,
+    world_rotation: Rotation | None = None,
+    target_size: float | None = None,
+    size_axis: AxisLike | None = None,
+    anchor: AnchorLike = "CENTER",
+    rotation_axis: AxisLike | np.ndarray | None = None,
+    rotation_angle_deg: float = 0.0,
+    rotation_pivot: np.ndarray | None = None,
+) -> RTMesh | list[RTMesh]:
+    """Convert a mesh file or in-memory mesh into native Feebee meshes.
+
+    This is the ``pyvale.render`` entry point for ``any_mesh_to_rtmesh``.
+    In-memory PyVista and meshio meshes avoid writing intermediate files.
+    """
+    from pyvale.feebee.rtmesh import any_mesh_to_rtmesh
+
+    return any_mesh_to_rtmesh(
+        source,
+        world_position=world_position,
+        world_rotation=world_rotation,
+        target_size=target_size,
+        size_axis=size_axis,
+        anchor=anchor,
+        rotation_axis=rotation_axis,
+        rotation_angle_deg=rotation_angle_deg,
+        rotation_pivot=rotation_pivot,
+    )
 
 
 def _container_output_format(
@@ -1179,4 +1284,6 @@ __all__ = [
     "FeebeeConfig",
     "FeebeeMaterial",
     "FeebeeTextureShader",
+    "feebee_camera_from_view",
+    "feebee_mesh",
 ]

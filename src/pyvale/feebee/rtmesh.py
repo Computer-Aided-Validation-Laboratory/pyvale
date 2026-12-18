@@ -2643,7 +2643,50 @@ def process_mesh_elements(mmesh: meshio.Mesh) -> tuple [None, None] | tuple[mesh
         print("Mixed element type meshes are currently not supported.")
         return None, None
 
-def any_mesh_to_rtmesh(pypath: Path,
+def _meshio_mesh_from_source(source) -> meshio.Mesh:
+    """Return a meshio mesh from a path or an in-memory mesh object."""
+    if isinstance(source, meshio.Mesh):
+        return source
+
+    if isinstance(source, (pv.UnstructuredGrid, pv.PolyData)):
+        grid = (
+            source.cast_to_unstructured_grid()
+            if isinstance(source, pv.PolyData)
+            else source
+        )
+        from meshio._vtk_common import vtk_to_meshio_type
+
+        cells = []
+        for cell_type, connectivity in grid.cells_dict.items():
+            try:
+                cell_name = vtk_to_meshio_type[int(cell_type)]
+            except KeyError as exc:
+                raise ValueError(f"Unsupported PyVista cell type: {cell_type}.") from exc
+            cells.append((cell_name, np.asarray(connectivity)))
+        return meshio.Mesh(
+            points=np.asarray(grid.points, dtype=np.float64),
+            cells=cells,
+        )
+
+    if isinstance(source, Path):
+        pypath = source
+        file_type = pypath.suffix.lower()
+        if file_type != ".vtk" and file_type != ".vtu":
+            print("Non-VTK mesh. Converting to ensure index winding compatibility...")
+            converted_filepath = pypath.parent / "temp"
+            if file_type == ".vol":
+                _convert_netgen_mesh(pypath, converted_filepath)
+            else:
+                _convert_any_to_vtk_mesh(pypath, converted_filepath)
+            pypath = converted_filepath.with_suffix(".vtk")
+        return meshio.read(pypath)
+
+    raise TypeError(
+        "Expected a Path, meshio.Mesh, or PyVista UnstructuredGrid/PolyData.",
+    )
+
+
+def any_mesh_to_rtmesh(pypath: Path | meshio.Mesh | pv.UnstructuredGrid | pv.PolyData,
                        world_position: np.ndarray = None,
                        world_rotation: Rotation = None,
                        target_size: float | None = None,
@@ -2660,8 +2703,8 @@ def any_mesh_to_rtmesh(pypath: Path,
 
     Parameters:
     -----------
-    pypath: Path
-        The path to the mesh to convert.
+    pypath: Path | meshio.Mesh | pyvista.UnstructuredGrid | pyvista.PolyData
+        Mesh file path or in-memory mesh to convert.
     world_position: np.ndarray
         Optional. The position of the mesh in world coordinates.
     world_rotation: Rotation
@@ -2699,21 +2742,8 @@ def any_mesh_to_rtmesh(pypath: Path,
     if rotation_axis is not None:
         world_rotation = make_axis_rotation(rotation_axis, rotation_angle_deg, degrees=True)
 
-    # File-type checking and conversions to ensure compatible index winding
-    file_type = pypath.suffix.lower()
-    # Check if mesh is .vtk and convert if not to ensure winding compatibility
-    if file_type != ".vtk" and file_type != ".vtu":
-        print(f"Non-VTK mesh. Converting to ensure index winding compatibility...")
-        converted_filepath = Path.joinpath(pypath.parent, "temp") # Path to save the converted mesh in the same directory
-        # Implement as "switch" statement in case we discover that other types also need special treatment to convert
-        match file_type:
-            case ".vol":
-                _convert_netgen_mesh(pypath, converted_filepath)
-                pypath = converted_filepath.with_suffix(".vtk") # Update path to read the mesh from
-            case _:
-                _convert_any_to_vtk_mesh(pypath, converted_filepath)
-                pypath = converted_filepath.with_suffix(".vtk") # Update path to read the mesh from
-    mesh = meshio.read(pypath)
+    # Paths are converted when needed; in-memory meshes skip the file round trip
+    mesh = _meshio_mesh_from_source(pypath)
     # Check what element types are in the mesh
     element_types = len(mesh.cells_dict)
     if element_types >= 1:
