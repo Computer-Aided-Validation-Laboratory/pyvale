@@ -13,7 +13,7 @@ import warnings
 import numpy as np
 import numpy.typing as npt
 from scipy.signal import correlate, correlate2d
-from pyvale.roi import sample_roi_definition_at_coordinates
+from pyvale.roi import sample_at_physical
 
 from pyvale.vfm.experimentdata import EEdgeCondition, VfmInputData
 from pyvale.vfm.metric import MetricResult
@@ -301,7 +301,7 @@ def _build_equilibrium_gap_operator(
     specimen_geometry = experiment_data.specimen_geometry
 
     # Build mask of valid points (points within specimen and with finite x, y, area)
-    specimen_mask = sample_roi_definition_at_coordinates(
+    specimen_mask = sample_at_physical(
         specimen_geometry.roi,
         specimen_geometry.x,
         specimen_geometry.y,

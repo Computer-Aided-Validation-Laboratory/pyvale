@@ -54,7 +54,7 @@ class SpecimenGeometry:
     """
     Region of interest defining which part of the specimen contains valid
     data. A ``(y, x)`` boolean specimen mask can be sampled from it with
-    ``pyvale.roi.sample_roi_definition_at_coordinates``.
+    ``pyvale.roi.sample_at_physical``.
     """
 
 

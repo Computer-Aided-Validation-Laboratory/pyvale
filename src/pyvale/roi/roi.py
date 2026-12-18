@@ -1,14 +1,15 @@
-#===============================================================================
+# ===============================================================================
 # pyvale: the python validation engine
 # License: MIT
 # Copyright (C) 2025 The Computer Aided Validation Team
-#===============================================================================
+# ===============================================================================
 
 from __future__ import annotations
 
 import os
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from enum import Enum
 import json
 from pathlib import Path, PureWindowsPath
 import re
@@ -25,19 +26,15 @@ from shapely.ops import unary_union
 import yaml
 
 
-VfmInputRoiSourceKind = Literal["auto", "matchid", "yaml", "old-yaml", "mask-image", "mask-npy", "mask-text"]
+VfmInputRoiSourceKind = Literal[
+    "auto", "matchid", "yaml", "old-yaml", "mask-image", "mask-npy", "mask-text"
+]
 
 
-@dataclass(frozen=True)
-class VfmInputRoiArtifacts:
-    source_kind: str
-    roi_yaml: Path
-    metadata_json: Path
-    mask_tiff: Path
-    overlay_image: Path | None
-    roi_definition: Roi
-    mask_shape: tuple[int, int]
-    mask_pixel_count: int
+class RoiMaskFormat(Enum):
+    TIFF = "TIFF"
+    NUMPY = "NUMPY"
+    TXT = "TXT"
 
 
 @dataclass(frozen=True)
@@ -61,9 +58,14 @@ class Shape:
 
         if self.shape_type == "rectangle":
             if self.rectangle is None:
-                raise ValueError("Rectangle ROI shape is missing rectangle coordinates.")
+                raise ValueError(
+                    "Rectangle ROI shape is missing rectangle coordinates."
+                )
             x_origin, y_origin, box_width, box_height = self.rectangle
-            drawer.rectangle((x_origin, y_origin, x_origin + box_width, y_origin + box_height), fill=1)
+            drawer.rectangle(
+                (x_origin, y_origin, x_origin + box_width, y_origin + box_height),
+                fill=1,
+            )
         elif self.shape_type == "circle":
             if self.center is None or self.radius is None:
                 raise ValueError("Circle ROI shape is missing its center or radius.")
@@ -83,7 +85,7 @@ class Shape:
         return np.asarray(image, dtype=bool)
 
 
-@dataclass(frozen=True)
+@dataclass
 class Roi:
     """Shared region definition with an optional DIC seed in pixel coordinates."""
 
@@ -99,16 +101,8 @@ class Roi:
     seed: tuple[int, int] | None = None
 
     def __post_init__(self) -> None:
-        object.__setattr__(
-            self,
-            "generation",
-            {} if self.generation is None else dict(self.generation),
-        )
-        object.__setattr__(
-            self,
-            "metrics",
-            {} if self.metrics is None else dict(self.metrics),
-        )
+        self.generation = {} if self.generation is None else dict(self.generation)
+        self.metrics = {} if self.metrics is None else dict(self.metrics)
         if self.seed is not None:
             valid_seed = isinstance(self.seed, (tuple, list)) and len(self.seed) == 2
             if valid_seed:
@@ -121,17 +115,15 @@ class Roi:
                 raise ValueError(
                     "Roi.seed must be an (x, y) pair of integer pixel coordinates."
                 )
-            object.__setattr__(
-                self,
-                "seed",
-                tuple(int(value) for value in self.seed),
-            )
+            self.seed = tuple(int(value) for value in self.seed)
 
     def rasterise_mask(self, image_shape: tuple[int, int] | None = None) -> np.ndarray:
         mask_from_shapes: np.ndarray | None = None
         if self.shapes:
             if image_shape is None and self.mask_image_path is None:
-                raise ValueError("image_shape is required when rasterising a shape-only ROI.")
+                raise ValueError(
+                    "image_shape is required when rasterising a shape-only ROI."
+                )
             if image_shape is None:
                 image_shape = _load_mask_array(self.resolve_mask_image_path()).shape
             height, width = _normalise_image_shape(image_shape)
@@ -195,8 +187,10 @@ def load_roi_definition(
     """
 
     resolved_input = Path(input_path)
-    resolved_reference_image = Path(reference_image) if reference_image is not None else None
-    resolved_source_kind = infer_vfm_input_roi_source_kind(resolved_input, explicit_kind=source_kind)
+    resolved_reference_image = (
+        Path(reference_image) if reference_image is not None else None
+    )
+    resolved_source_kind = _infer_source_kind(resolved_input, explicit_kind=source_kind)
     roi_definition, _ = _load_source_roi(
         resolved_input,
         source_kind=resolved_source_kind,
@@ -207,14 +201,21 @@ def load_roi_definition(
     return roi_definition
 
 
-def load_roi_yaml(path: str | Path) -> Roi:
-    """Load a DIC-compatible ROI YAML file."""
+def load_yaml(
+    path: str | Path,
+    *,
+    seed: tuple[int, int] | None = None,
+) -> Roi:
+    """Load an ROI from YAML, optionally overriding its pixel-coordinate seed."""
 
-    return _parse_roi_yaml(Path(path))
+    loaded_roi = _parse_roi_yaml(Path(path))
+    if seed is not None:
+        return replace(loaded_roi, seed=seed)
+    return loaded_roi
 
 
-def roi_definition_from_entries(entries: list[dict[str, object]]) -> Roi:
-    """Build a shared ROI definition from legacy editor/YAML entries."""
+def roi_from_gui(entries: list[dict[str, object]]) -> Roi:
+    """Build an ROI from the GUI's internal shape entries."""
     shapes: list[Shape] = []
     seed: tuple[int, int] | None = None
     for entry in entries:
@@ -233,14 +234,14 @@ def roi_definition_from_entries(entries: list[dict[str, object]]) -> Roi:
     return Roi(shapes=tuple(shapes), seed=seed)
 
 
-def rasterise_roi_definition(
-    roi_definition: Roi,
+def convert_to_mask(
+    roi: Roi,
     *,
     image_shape: tuple[int, int] | None = None,
 ) -> np.ndarray:
     """Rasterise a ROI definition to a boolean mask."""
 
-    return np.asarray(roi_definition.rasterise_mask(image_shape=image_shape), dtype=bool)
+    return np.asarray(roi.rasterise_mask(image_shape=image_shape), dtype=bool)
 
 
 def build_roi_geometry(roi_definition: Roi) -> BaseGeometry:
@@ -256,7 +257,9 @@ def build_roi_geometry(roi_definition: Roi) -> BaseGeometry:
             additive_geometries.append(geometry)
 
     if not additive_geometries:
-        raise ValueError("ROI geometry could not be built because no additive shapes were defined.")
+        raise ValueError(
+            "ROI geometry could not be built because no additive shapes were defined."
+        )
 
     roi_geometry = unary_union(additive_geometries)
     if cutting_geometries:
@@ -283,18 +286,20 @@ def _roi_shape_to_geometry(shape: Shape) -> BaseGeometry:
 
     if shape.center is None or shape.radius is None:
         raise ValueError("Circle ROI shape is missing its centre or radius.")
-    return Point(float(shape.center[0]), float(shape.center[1])).buffer(float(shape.radius))
+    return Point(float(shape.center[0]), float(shape.center[1])).buffer(
+        float(shape.radius)
+    )
 
 
-def sample_roi_mask_at_pixel_coordinates(
+def _sample_mask_at_pixels(
     roi_mask: np.ndarray,
     x_pixels: np.ndarray,
     y_pixels: np.ndarray,
-) -> tuple[np.ndarray, dict[str, object]]:
-    """Sample a full-resolution ROI mask at pixel coordinates on a DIC grid."""
+) -> np.ndarray:
+    """Sample a mask at pixel coordinates on a measurement grid."""
 
     if roi_mask.shape == x_pixels.shape:
-        return roi_mask.astype(bool), {"mode": "direct-grid-match", "out_of_bounds_count": 0}
+        return roi_mask.astype(bool)
 
     valid_coords = np.isfinite(x_pixels) & np.isfinite(y_pixels)
     y_index = np.rint(y_pixels[valid_coords]).astype(np.int64)
@@ -313,35 +318,36 @@ def sample_roi_mask_at_pixel_coordinates(
 
     specimen_mask = np.zeros_like(valid_coords, dtype=bool)
     specimen_mask_indices = np.flatnonzero(valid_coords)
-    specimen_mask.ravel()[specimen_mask_indices[in_bounds]] = roi_mask[y_index[in_bounds], x_index[in_bounds]]
-    return specimen_mask, {
-        "mode": "sample-full-resolution-mask-at-coordinate-pixels",
-        "out_of_bounds_count": int(np.count_nonzero(~in_bounds)),
-    }
+    specimen_mask.ravel()[specimen_mask_indices[in_bounds]] = roi_mask[
+        y_index[in_bounds], x_index[in_bounds]
+    ]
+    return specimen_mask
 
 
-def sample_roi_definition_at_pixel_coordinates(
-    roi_definition: Roi,
+def sample_at_pixel(
+    roi: Roi,
     x_pixels: np.ndarray,
     y_pixels: np.ndarray,
     *,
     image_shape: tuple[int, int] | None = None,
-) -> tuple[np.ndarray, dict[str, object]]:
-    """Rasterise a ROI definition and sample it at pixel coordinates on a DIC grid."""
+) -> np.ndarray:
+    """Sample an ROI on a grid described by pixel coordinates."""
 
-    roi_mask = rasterise_roi_definition(roi_definition, image_shape=image_shape)
-    return sample_roi_mask_at_pixel_coordinates(roi_mask, x_pixels, y_pixels)
+    roi_mask = convert_to_mask(roi, image_shape=image_shape)
+    return _sample_mask_at_pixels(roi_mask, x_pixels, y_pixels)
 
 
-def sample_roi_definition_at_coordinates(
-    roi_definition: Roi,
+def sample_at_physical(
+    roi: Roi,
     x: np.ndarray,
     y: np.ndarray,
 ) -> np.ndarray:
-    """Evaluate a ROI definition directly on a physical coordinate grid."""
+    """Sample an ROI on a grid described by physical coordinates."""
 
     if x.shape != y.shape:
-        raise ValueError(f"x and y must have the same shape, got {x.shape} and {y.shape}.")
+        raise ValueError(
+            f"x and y must have the same shape, got {x.shape} and {y.shape}."
+        )
 
     valid_coords = np.isfinite(x) & np.isfinite(y)
     specimen_mask = np.zeros(x.shape, dtype=bool)
@@ -351,8 +357,10 @@ def sample_roi_definition_at_coordinates(
     points_xy = np.column_stack((x[valid_coords], y[valid_coords]))
     boundary_tolerance = _estimate_coordinate_boundary_tolerance(x, y)
     evaluated_mask = np.zeros(points_xy.shape[0], dtype=bool)
-    for shape in roi_definition.shapes:
-        shape_mask = _evaluate_shape_at_points(shape, points_xy, boundary_tolerance=boundary_tolerance)
+    for shape in roi.shapes:
+        shape_mask = _evaluate_shape_at_points(
+            shape, points_xy, boundary_tolerance=boundary_tolerance
+        )
         if shape.is_cutting:
             evaluated_mask &= ~shape_mask
         else:
@@ -362,13 +370,14 @@ def sample_roi_definition_at_coordinates(
     return specimen_mask
 
 
-def convert_roi_definition_to_physical_coordinates(
-    roi_definition: Roi,
+def convert_to_physical(
+    roi: Roi,
     *,
     x: np.ndarray,
     y: np.ndarray,
     x_pixels: np.ndarray,
     y_pixels: np.ndarray,
+    seed: tuple[int, int] | None = None,
 ) -> Roi:
     """Map a pixel-space ROI definition onto the physical DIC coordinates."""
 
@@ -380,10 +389,10 @@ def convert_roi_definition_to_physical_coordinates(
             x_pixels=x_pixels,
             y_pixels=y_pixels,
         )
-        for shape in roi_definition.shapes
+        for shape in roi.shapes
     )
 
-    generation = dict(roi_definition.generation)
+    generation = dict(roi.generation)
     generation["coordinate_space"] = "physical"
     generation["physical_mapping"] = {
         "method": "bilinear-interpolation-on-dic-grid",
@@ -392,21 +401,23 @@ def convert_roi_definition_to_physical_coordinates(
     return Roi(
         shapes=mapped_shapes,
         pixel_to_mm=None,
-        source_path=roi_definition.source_path,
+        source_path=roi.source_path,
         mask_image_path=None,
         mask_threshold=0,
-        source_image_path=roi_definition.source_image_path,
+        source_image_path=roi.source_image_path,
         generation=generation,
-        metrics=dict(roi_definition.metrics),
-        seed=roi_definition.seed,
+        metrics=dict(roi.metrics),
+        seed=roi.seed if seed is None else seed,
     )
 
 
-def convert_mask_to_physical_roi(
+def convert_mask_to_physical(
     mask: np.ndarray,
     x: np.ndarray,
     y: np.ndarray,
     simplification_pixels: float = 0.0,
+    *,
+    seed: tuple[int, int] | None = None,
 ) -> Roi:
     """Convert a DIC-grid specimen mask into a physical-coordinate ROI definition."""
 
@@ -414,21 +425,28 @@ def convert_mask_to_physical_roi(
     if grid_mask.shape != x.shape or grid_mask.shape != y.shape:
         raise ValueError("mask, x, and y must all have the same shape.")
 
-    index_center_x = np.broadcast_to(np.arange(grid_mask.shape[1], dtype=np.float64)[None, :] + 0.5, grid_mask.shape)
-    index_center_y = np.broadcast_to(np.arange(grid_mask.shape[0], dtype=np.float64)[:, None] + 0.5, grid_mask.shape)
+    index_center_x = np.broadcast_to(
+        np.arange(grid_mask.shape[1], dtype=np.float64)[None, :] + 0.5, grid_mask.shape
+    )
+    index_center_y = np.broadcast_to(
+        np.arange(grid_mask.shape[0], dtype=np.float64)[:, None] + 0.5, grid_mask.shape
+    )
     index_space_definition = _mask_polygonised_roi_definition(
         grid_mask,
         pixel_to_mm=None,
         source_image_path=None,
         simplification_pixels=simplification_pixels,
     )
-    return convert_roi_definition_to_physical_coordinates(
+    physical_roi = convert_to_physical(
         index_space_definition,
         x=x,
         y=y,
         x_pixels=index_center_x,
         y_pixels=index_center_y,
     )
+    if seed is not None:
+        return replace(physical_roi, seed=seed)
+    return physical_roi
 
 
 def generate_vfm_input_roi(
@@ -439,7 +457,7 @@ def generate_vfm_input_roi(
     reference_image: str | Path | None = None,
     image_shape: tuple[int, int] | None = None,
     simplification_pixels: float = 1.0,
-) -> VfmInputRoiArtifacts:
+) -> Roi:
     """Generate a canonical ROI for VFM identification.
     Valid input files currently include:
       - MatchID input files: `.m2inp`, `.m3inp`
@@ -463,9 +481,11 @@ def generate_vfm_input_roi(
     resolved_input = Path(input_path)
     resolved_output_dir = Path(output_dir)
     resolved_output_dir.mkdir(parents=True, exist_ok=True)
-    resolved_reference_image = Path(reference_image) if reference_image is not None else None
+    resolved_reference_image = (
+        Path(reference_image) if reference_image is not None else None
+    )
 
-    resolved_source_kind = infer_vfm_input_roi_source_kind(resolved_input, explicit_kind=source_kind)
+    resolved_source_kind = _infer_source_kind(resolved_input, explicit_kind=source_kind)
     roi_definition, final_mask = _load_source_roi(
         resolved_input,
         source_kind=resolved_source_kind,
@@ -478,10 +498,14 @@ def generate_vfm_input_roi(
     roi_yaml = resolved_output_dir / f"{output_stem}.yaml"
     metadata_json = resolved_output_dir / f"{output_stem}.metadata.json"
     mask_tiff = resolved_output_dir / f"{output_stem}_mask.tiff"
-    overlay_image = resolved_output_dir / f"{output_stem}_overlay.png" if resolved_reference_image is not None else None
+    overlay_image = (
+        resolved_output_dir / f"{output_stem}_overlay.png"
+        if resolved_reference_image is not None
+        else None
+    )
 
-    write_mask_tiff(final_mask, mask_tiff)
-    _write_roi_yaml(
+    save_mask(final_mask, mask_tiff, format=RoiMaskFormat.TIFF)
+    save_yaml(
         roi_definition,
         roi_yaml,
     )
@@ -499,6 +523,7 @@ def generate_vfm_input_roi(
         ),
         generation=dict(roi_definition.generation),
         metrics=dict(roi_definition.metrics),
+        seed=roi_definition.seed,
     )
     _write_vfm_roi_metadata_json(
         metadata_json,
@@ -520,28 +545,75 @@ def generate_vfm_input_roi(
             )
         save_roi_overlay_plot(resolved_reference_image, final_mask, overlay_image)
 
-    return VfmInputRoiArtifacts(
-        source_kind=resolved_source_kind,
-        roi_yaml=roi_yaml,
-        metadata_json=metadata_json,
-        mask_tiff=mask_tiff,
-        overlay_image=overlay_image,
-        roi_definition=output_roi_definition,
-        mask_shape=tuple(final_mask.shape),
-        mask_pixel_count=int(np.count_nonzero(final_mask)),
-    )
+    return output_roi_definition
 
 
-def write_roi_yaml(
-    roi_definition: Roi,
+def save_yaml(
+    roi: Roi,
     path: str | Path,
 ) -> Path:
-    """Write a ROI definition to the DIC-compatible YAML format."""
+    """Write an ROI to the established YAML format."""
 
-    return _write_roi_yaml(roi_definition, Path(path))
+    serialised = [_yaml_entry_from_shape(shape) for shape in roi.shapes]
+    if roi.seed is not None:
+        serialised.append(
+            {
+                "type": "SeedROI",
+                "pos": list(roi.seed),
+                "size": [1, 1],
+                "add": True,
+            }
+        )
+    output_path = Path(path)
+    output_path.write_text(
+        yaml.safe_dump(serialised, sort_keys=False), encoding="utf-8"
+    )
+    return output_path
 
 
-def infer_vfm_input_roi_source_kind(
+def save_mask(
+    mask: np.ndarray,
+    path: str | Path,
+    *,
+    format: RoiMaskFormat | str = RoiMaskFormat.TIFF,
+) -> Path:
+    """Save a boolean ROI mask as a TIFF image, NumPy array, or text matrix."""
+
+    if isinstance(format, str):
+        try:
+            format = RoiMaskFormat(format.upper())
+        except ValueError as error:
+            supported_formats = ", ".join(
+                mask_format.value for mask_format in RoiMaskFormat
+            )
+            raise ValueError(
+                f"Unsupported mask format '{format}'. Choose from {supported_formats}."
+            ) from error
+
+    output_path = Path(path)
+    expected_suffix = {
+        RoiMaskFormat.TIFF: ".tiff",
+        RoiMaskFormat.NUMPY: ".npy",
+        RoiMaskFormat.TEXT: ".txt",
+    }[format]
+    valid_suffixes = {expected_suffix}
+    if format is RoiMaskFormat.TIFF:
+        valid_suffixes.add(".tif")
+    if output_path.suffix.lower() not in valid_suffixes:
+        output_path = output_path.with_suffix(expected_suffix)
+
+    boolean_mask = np.asarray(mask, dtype=bool)
+    if format is RoiMaskFormat.TIFF:
+        image_array = np.where(boolean_mask, 255, 0).astype(np.uint8)
+        Image.fromarray(image_array).save(output_path)
+    elif format is RoiMaskFormat.NUMPY:
+        np.save(output_path, boolean_mask)
+    elif format is RoiMaskFormat.TEXT:
+        np.savetxt(output_path, boolean_mask, fmt="%d", delimiter=" ")
+    return output_path
+
+
+def _infer_source_kind(
     path: str | Path,
     *,
     explicit_kind: VfmInputRoiSourceKind = "auto",
@@ -562,7 +634,9 @@ def infer_vfm_input_roi_source_kind(
         return "mask-image"
     if suffix in {".txt", ".csv", ".dat"}:
         return "mask-text"
-    raise ValueError(f"Could not infer source kind from '{path}'. Please set it explicitly.")
+    raise ValueError(
+        f"Could not infer source kind from '{path}'. Please set it explicitly."
+    )
 
 
 def _load_source_roi(
@@ -590,16 +664,23 @@ def _load_source_roi(
                 origin="matchid_input",
                 source_path=input_path,
             )
-            return geometry_roi_definition, geometry_roi_definition.rasterise_mask(image_shape=resolved_image_shape)
+            return geometry_roi_definition, geometry_roi_definition.rasterise_mask(
+                image_shape=resolved_image_shape
+            )
 
-        final_mask = np.asarray(source_roi_definition.rasterise_mask(image_shape=resolved_image_shape), dtype=bool)
+        final_mask = np.asarray(
+            source_roi_definition.rasterise_mask(image_shape=resolved_image_shape),
+            dtype=bool,
+        )
         return (
             _with_source_metadata(
                 _mask_polygonised_roi_definition(
                     final_mask,
                     pixel_to_mm=source_roi_definition.pixel_to_mm,
                     source_image_path=(
-                        str(reference_image) if reference_image is not None else source_roi_definition.source_image_path
+                        str(reference_image)
+                        if reference_image is not None
+                        else source_roi_definition.source_image_path
                     ),
                     simplification_pixels=simplification_pixels,
                 ),
@@ -615,7 +696,9 @@ def _load_source_roi(
         if resolved_image_shape is None and reference_image is not None:
             resolved_image_shape = load_grayscale_image(reference_image).shape
         if resolved_image_shape is None:
-            resolved_image_shape = _derive_shape_only_image_shape(source_roi_definition.shapes)
+            resolved_image_shape = _derive_shape_only_image_shape(
+                source_roi_definition.shapes
+            )
         geometry_roi_definition = _with_source_metadata(
             _shape_only_final_roi_definition(
                 source_roi_definition,
@@ -625,7 +708,9 @@ def _load_source_roi(
             origin="roi_yaml",
             source_path=input_path,
         )
-        return geometry_roi_definition, geometry_roi_definition.rasterise_mask(image_shape=resolved_image_shape)
+        return geometry_roi_definition, geometry_roi_definition.rasterise_mask(
+            image_shape=resolved_image_shape
+        )
 
     if source_kind == "mask-image":
         final_mask = _load_mask_image(input_path)
@@ -642,7 +727,9 @@ def _load_source_roi(
             _mask_polygonised_roi_definition(
                 final_mask,
                 pixel_to_mm=None,
-                source_image_path=str(reference_image) if reference_image is not None else None,
+                source_image_path=str(reference_image)
+                if reference_image is not None
+                else None,
                 simplification_pixels=simplification_pixels,
             ),
             origin=source_kind,
@@ -652,7 +739,9 @@ def _load_source_roi(
     )
 
 
-ExternallyResolvedSourceKind = Literal["matchid", "yaml", "mask-image", "mask-npy", "mask-text"]
+ExternallyResolvedSourceKind = Literal[
+    "matchid", "yaml", "mask-image", "mask-npy", "mask-text"
+]
 
 
 def _resolve_image_shape(
@@ -693,7 +782,9 @@ def _mask_polygonised_roi_definition(
     simplification_pixels: float,
 ) -> Roi:
     return Roi(
-        shapes=_mask_to_polygon_roi_shapes(mask, simplification_pixels=simplification_pixels),
+        shapes=_mask_to_polygon_roi_shapes(
+            mask, simplification_pixels=simplification_pixels
+        ),
         pixel_to_mm=pixel_to_mm,
         source_image_path=source_image_path,
         generation={
@@ -743,7 +834,9 @@ def _parse_roi_yaml(path: Path) -> Roi:
                 raise ValueError(f"ROI YAML '{path}' contains multiple seed points.")
             position = entry.get("pos")
             if not isinstance(position, (list, tuple)) or len(position) != 2:
-                raise ValueError(f"SeedROI entry in '{path}' needs a two-coordinate 'pos'.")
+                raise ValueError(
+                    f"SeedROI entry in '{path}' needs a two-coordinate 'pos'."
+                )
             seed = (
                 int(np.floor(float(position[0]))),
                 int(np.floor(float(position[1]))),
@@ -804,7 +897,9 @@ def _evaluate_shape_at_points(
             return np.zeros(points_xy.shape[0], dtype=bool)
         if boundary_tolerance > 0.0:
             polygon = polygon.buffer(float(boundary_tolerance))
-        return np.asarray(contains_xy(polygon, points_xy[:, 0], points_xy[:, 1]), dtype=bool)
+        return np.asarray(
+            contains_xy(polygon, points_xy[:, 0], points_xy[:, 1]), dtype=bool
+        )
 
     if shape.shape_type == "rectangle":
         if shape.rectangle is None:
@@ -819,11 +914,9 @@ def _evaluate_shape_at_points(
 
     if shape.center is None or shape.radius is None:
         raise ValueError("Circle ROI shape is missing its center or radius.")
-    return (
-        (points_xy[:, 0] - float(shape.center[0])) ** 2
-        + (points_xy[:, 1] - float(shape.center[1])) ** 2
-        <= (float(shape.radius) + boundary_tolerance) ** 2
-    )
+    return (points_xy[:, 0] - float(shape.center[0])) ** 2 + (
+        points_xy[:, 1] - float(shape.center[1])
+    ) ** 2 <= (float(shape.radius) + boundary_tolerance) ** 2
 
 
 def _map_shape_to_physical_coordinates(
@@ -846,7 +939,9 @@ def _map_shape_to_physical_coordinates(
             shape_type="polygon",
             index=shape.index,
             is_cutting=shape.is_cutting,
-            vertices=tuple((float(x_coord), float(y_coord)) for x_coord, y_coord in mapped_vertices),
+            vertices=tuple(
+                (float(x_coord), float(y_coord)) for x_coord, y_coord in mapped_vertices
+            ),
         )
 
     if shape.shape_type == "rectangle":
@@ -873,7 +968,9 @@ def _map_shape_to_physical_coordinates(
             shape_type="polygon",
             index=shape.index,
             is_cutting=shape.is_cutting,
-            vertices=tuple((float(x_coord), float(y_coord)) for x_coord, y_coord in mapped_vertices),
+            vertices=tuple(
+                (float(x_coord), float(y_coord)) for x_coord, y_coord in mapped_vertices
+            ),
         )
 
     if shape.center is None or shape.radius is None:
@@ -898,7 +995,9 @@ def _map_shape_to_physical_coordinates(
         shape_type="polygon",
         index=shape.index,
         is_cutting=shape.is_cutting,
-        vertices=tuple((float(x_coord), float(y_coord)) for x_coord, y_coord in mapped_vertices),
+        vertices=tuple(
+            (float(x_coord), float(y_coord)) for x_coord, y_coord in mapped_vertices
+        ),
     )
 
 
@@ -951,8 +1050,12 @@ def _map_pixel_points_to_physical_coordinates(
 
     col_axis = _fill_missing_axis_values(_grid_axis_median(x_pixels, axis=0))
     row_axis = _fill_missing_axis_values(_grid_axis_median(y_pixels, axis=1))
-    col_indices = _interpolate_axis_to_fractional_indices(col_axis, np.asarray(points_xy[:, 0], dtype=np.float64))
-    row_indices = _interpolate_axis_to_fractional_indices(row_axis, np.asarray(points_xy[:, 1], dtype=np.float64))
+    col_indices = _interpolate_axis_to_fractional_indices(
+        col_axis, np.asarray(points_xy[:, 0], dtype=np.float64)
+    )
+    row_indices = _interpolate_axis_to_fractional_indices(
+        row_axis, np.asarray(points_xy[:, 1], dtype=np.float64)
+    )
 
     # ROI-mask vertices lie on pixel-cell boundaries, while the measured x/y
     # arrays are sample centres.  Pad the coordinate grids by linear
@@ -969,7 +1072,9 @@ def _map_pixel_points_to_physical_coordinates(
         col_indices + 1.0,
     )
     if np.any(~np.isfinite(mapped_x)) or np.any(~np.isfinite(mapped_y)):
-        raise ValueError("Could not map all ROI vertices from pixel coordinates to physical coordinates.")
+        raise ValueError(
+            "Could not map all ROI vertices from pixel coordinates to physical coordinates."
+        )
 
     return np.column_stack((mapped_x, mapped_y))
 
@@ -997,7 +1102,9 @@ def _fill_missing_axis_values(axis_values: np.ndarray) -> np.ndarray:
     axis = np.asarray(axis_values, dtype=np.float64).copy()
     finite_mask = np.isfinite(axis)
     if not np.any(finite_mask):
-        raise ValueError("Could not determine interpolation axis from all-NaN coordinate data.")
+        raise ValueError(
+            "Could not determine interpolation axis from all-NaN coordinate data."
+        )
     if np.all(finite_mask):
         return axis
 
@@ -1009,11 +1116,15 @@ def _fill_missing_axis_values(axis_values: np.ndarray) -> np.ndarray:
     first_finite_index = int(finite_indices[0])
     last_finite_index = int(finite_indices[-1])
     if first_finite_index > 0 and finite_indices.size >= 2:
-        leading_slope = (finite_values[1] - finite_values[0]) / (finite_indices[1] - finite_indices[0])
+        leading_slope = (finite_values[1] - finite_values[0]) / (
+            finite_indices[1] - finite_indices[0]
+        )
         for index in range(first_finite_index - 1, -1, -1):
             axis[index] = axis[index + 1] - leading_slope
     if last_finite_index < axis.size - 1 and finite_indices.size >= 2:
-        trailing_slope = (finite_values[-1] - finite_values[-2]) / (finite_indices[-1] - finite_indices[-2])
+        trailing_slope = (finite_values[-1] - finite_values[-2]) / (
+            finite_indices[-1] - finite_indices[-2]
+        )
         for index in range(last_finite_index + 1, axis.size):
             axis[index] = axis[index - 1] + trailing_slope
     return axis
@@ -1031,7 +1142,9 @@ def _grid_axis_median(grid: np.ndarray, *, axis: int) -> np.ndarray:
     for index, values in enumerate(slices):
         finite_values = np.asarray(values, dtype=np.float64)
         finite_values = finite_values[np.isfinite(finite_values)]
-        medians[index] = float(np.median(finite_values)) if finite_values.size > 0 else np.nan
+        medians[index] = (
+            float(np.median(finite_values)) if finite_values.size > 0 else np.nan
+        )
     return medians
 
 
@@ -1064,9 +1177,13 @@ def _interpolate_axis_to_fractional_indices(
     below = targets < interp_axis[0]
     above = targets > interp_axis[-1]
     if np.any(below):
-        fractional_indices[below] = interp_indices[0] + (targets[below] - interp_axis[0]) * low_slope
+        fractional_indices[below] = (
+            interp_indices[0] + (targets[below] - interp_axis[0]) * low_slope
+        )
     if np.any(above):
-        fractional_indices[above] = interp_indices[-1] + (targets[above] - interp_axis[-1]) * high_slope
+        fractional_indices[above] = (
+            interp_indices[-1] + (targets[above] - interp_axis[-1]) * high_slope
+        )
     return fractional_indices
 
 
@@ -1142,7 +1259,9 @@ def _nearest_finite_grid_value(
 
 def _derive_shape_only_image_shape(shapes: tuple[Shape, ...]) -> tuple[int, int]:
     if not shapes:
-        raise ValueError("Could not determine image shape from an empty shape-only ROI.")
+        raise ValueError(
+            "Could not determine image shape from an empty shape-only ROI."
+        )
 
     max_x = 0.0
     max_y = 0.0
@@ -1155,7 +1274,11 @@ def _derive_shape_only_image_shape(shapes: tuple[Shape, ...]) -> tuple[int, int]
             x_origin, y_origin, width, height = shape.rectangle
             max_x = max(max_x, float(x_origin + width))
             max_y = max(max_y, float(y_origin + height))
-        elif shape.shape_type == "circle" and shape.center is not None and shape.radius is not None:
+        elif (
+            shape.shape_type == "circle"
+            and shape.center is not None
+            and shape.radius is not None
+        ):
             centre_x, centre_y = shape.center
             max_x = max(max_x, float(centre_x + shape.radius))
             max_y = max(max_y, float(centre_y + shape.radius))
@@ -1175,30 +1298,14 @@ def _relative_or_absolute_path(path: Path, base_dir: Path) -> str:
         return str(path)
 
 
-def _write_roi_yaml(
-    roi_definition: Roi,
-    path: Path,
-) -> Path:
-    serialised = [_yaml_entry_from_shape(shape) for shape in roi_definition.shapes]
-    if roi_definition.seed is not None:
-        serialised.append(
-            {
-                "type": "SeedROI",
-                "pos": list(roi_definition.seed),
-                "size": [1, 1],
-                "add": True,
-            }
-        )
-    path.write_text(yaml.safe_dump(serialised, sort_keys=False), encoding="utf-8")
-    return path
-
-
 def _yaml_entry_from_shape(shape: Shape) -> dict[str, object]:
     add_flag = not shape.is_cutting
     if shape.shape_type == "polygon":
         return {
             "type": "PolyLineROI",
-            "points": [[float(x_coord), float(y_coord)] for x_coord, y_coord in shape.vertices],
+            "points": [
+                [float(x_coord), float(y_coord)] for x_coord, y_coord in shape.vertices
+            ],
             "add": add_flag,
         }
     if shape.shape_type == "rectangle":
@@ -1268,7 +1375,10 @@ def parse_matchid_input_file(path: str | Path) -> Roi:
         if line.startswith("<AutoMask>=<"):
             auto_mask_info = _parse_automask_line(line)
             generation["automask"] = auto_mask_info
-            if auto_mask_info["type"] == 5 and auto_mask_info.get("mask_image_path") is not None:
+            if (
+                auto_mask_info["type"] == 5
+                and auto_mask_info.get("mask_image_path") is not None
+            ):
                 mask_image_path = str(auto_mask_info["mask_image_path"])
             elif auto_mask_info["type"] == 3:
                 generation["automask_threshold"] = auto_mask_info.get("threshold")
@@ -1301,9 +1411,11 @@ def _parse_shape_line(line: str) -> Shape:
             raise ValueError(f"Rectangle ROI line is incomplete: {line}")
         rectangle = tuple(numbers[:4])
         trailing = numbers[4:]
-        initial_subset, local_subset_size, local_step_size, local_shape_function = _parse_trailing_numbers(
-            trailing,
-            is_cutting,
+        initial_subset, local_subset_size, local_step_size, local_shape_function = (
+            _parse_trailing_numbers(
+                trailing,
+                is_cutting,
+            )
         )
         return Shape(
             shape_type="rectangle",
@@ -1324,9 +1436,11 @@ def _parse_shape_line(line: str) -> Shape:
         trailing = numbers[3:]
         if len(trailing) >= 6:
             trailing = trailing[6:]
-        initial_subset, local_subset_size, local_step_size, local_shape_function = _parse_trailing_numbers(
-            trailing,
-            is_cutting,
+        initial_subset, local_subset_size, local_step_size, local_shape_function = (
+            _parse_trailing_numbers(
+                trailing,
+                is_cutting,
+            )
         )
         return Shape(
             shape_type="circle",
@@ -1350,9 +1464,11 @@ def _parse_shape_line(line: str) -> Shape:
             raise ValueError(f"Polygon ROI line is missing vertices: {line}")
         vertices = tuple((coords[i], coords[i + 1]) for i in range(0, len(coords), 2))
         trailing = numbers[1 + coord_count :]
-        initial_subset, local_subset_size, local_step_size, local_shape_function = _parse_trailing_numbers(
-            trailing,
-            is_cutting,
+        initial_subset, local_subset_size, local_step_size, local_shape_function = (
+            _parse_trailing_numbers(
+                trailing,
+                is_cutting,
+            )
         )
         return Shape(
             shape_type="polygon",
@@ -1417,18 +1533,34 @@ def _mask_to_polygon_roi_shapes(
     for contour in contours:
         if contour.shape[0] < 4:
             continue
-        simplified = _simplify_closed_polyline(contour, tolerance=max(0.0, float(simplification_pixels)))
+        simplified = _simplify_closed_polyline(
+            contour, tolerance=max(0.0, float(simplification_pixels))
+        )
         if simplified.shape[0] < 3:
             continue
         area = _signed_polygon_area(simplified)
         if abs(area) < 1.0:
             continue
-        vertices = tuple((float(x_coord), float(y_coord)) for x_coord, y_coord in simplified)
+        vertices = tuple(
+            (float(x_coord), float(y_coord)) for x_coord, y_coord in simplified
+        )
         if area > 0.0:
-            shapes.append(Shape(shape_type="polygon", index=len(shapes), is_cutting=False, vertices=vertices))
+            shapes.append(
+                Shape(
+                    shape_type="polygon",
+                    index=len(shapes),
+                    is_cutting=False,
+                    vertices=vertices,
+                )
+            )
         else:
             shapes.append(
-                Shape(shape_type="polygon", index=len(shapes), is_cutting=True, vertices=tuple(reversed(vertices)))
+                Shape(
+                    shape_type="polygon",
+                    index=len(shapes),
+                    is_cutting=True,
+                    vertices=tuple(reversed(vertices)),
+                )
             )
     return tuple(shapes)
 
@@ -1465,7 +1597,9 @@ def _mask_boundary_contours(mask: np.ndarray) -> tuple[np.ndarray, ...]:
             successors = edge_successors.get(current)
             if not successors:
                 break
-            next_point = _pop_next_boundary_point(edge_successors, current, previous_direction)
+            next_point = _pop_next_boundary_point(
+                edge_successors, current, previous_direction
+            )
             if next_point is None:
                 break
             direction = (next_point[0] - current[0], next_point[1] - current[1])
@@ -1518,7 +1652,10 @@ def _signed_polygon_area(points_xy: np.ndarray) -> float:
         return 0.0
     x_coords = points[:, 0]
     y_coords = points[:, 1]
-    return 0.5 * float(np.dot(x_coords, np.roll(y_coords, -1)) - np.dot(y_coords, np.roll(x_coords, -1)))
+    return 0.5 * float(
+        np.dot(x_coords, np.roll(y_coords, -1))
+        - np.dot(y_coords, np.roll(x_coords, -1))
+    )
 
 
 def _simplify_closed_polyline(points_xy: np.ndarray, *, tolerance: float) -> np.ndarray:
@@ -1532,7 +1669,9 @@ def _simplify_closed_polyline(points_xy: np.ndarray, *, tolerance: float) -> np.
     return simplified if simplified.shape[0] >= 3 else points
 
 
-def _douglas_peucker_keep_mask(points_xy: np.ndarray, *, tolerance: float) -> np.ndarray:
+def _douglas_peucker_keep_mask(
+    points_xy: np.ndarray, *, tolerance: float
+) -> np.ndarray:
     points = np.asarray(points_xy, dtype=np.float64)
     keep = np.zeros(points.shape[0], dtype=bool)
     keep[0] = True
@@ -1547,10 +1686,15 @@ def _douglas_peucker_keep_mask(points_xy: np.ndarray, *, tolerance: float) -> np
         segment = stop - start
         segment_length = float(np.linalg.norm(segment))
         if segment_length < 1.0e-9:
-            distances = np.linalg.norm(points[start_index + 1 : stop_index] - start, axis=1)
+            distances = np.linalg.norm(
+                points[start_index + 1 : stop_index] - start, axis=1
+            )
         else:
             offsets = points[start_index + 1 : stop_index] - start
-            distances = np.abs(segment[0] * offsets[:, 1] - segment[1] * offsets[:, 0]) / segment_length
+            distances = (
+                np.abs(segment[0] * offsets[:, 1] - segment[1] * offsets[:, 0])
+                / segment_length
+            )
         if distances.size == 0:
             continue
         relative_index = int(np.argmax(distances))
@@ -1583,13 +1727,6 @@ def _remove_collinear_closed_vertices(points_xy: np.ndarray) -> np.ndarray:
     return np.asarray(keep, dtype=np.float64)
 
 
-def write_mask_tiff(mask: np.ndarray, path: str | Path) -> Path:
-    destination = Path(path)
-    image_array = np.where(np.asarray(mask, dtype=bool), 255, 0).astype(np.uint8)
-    Image.fromarray(image_array).save(destination)
-    return destination
-
-
 def load_grayscale_image(path: str | Path) -> np.ndarray:
     image = np.asarray(Image.open(path))
     if image.ndim == 3:
@@ -1605,12 +1742,23 @@ def save_roi_overlay_plot(
     alpha: float = 0.35,
 ) -> Path:
     pyplot = _load_pyplot()
-    image_array = load_grayscale_image(image) if isinstance(image, (str, Path)) else np.asarray(image)
+    image_array = (
+        load_grayscale_image(image)
+        if isinstance(image, (str, Path))
+        else np.asarray(image)
+    )
     mask = np.asarray(roi_mask, dtype=bool)
     masked_overlay = np.ma.masked_where(~mask, mask.astype(np.float64))
     fig, ax = pyplot.subplots(figsize=(6, 6))
     ax.imshow(image_array, cmap="gray")
-    ax.imshow(masked_overlay, cmap="summer", alpha=alpha, interpolation="nearest", vmin=0.0, vmax=1.0)
+    ax.imshow(
+        masked_overlay,
+        cmap="summer",
+        alpha=alpha,
+        interpolation="nearest",
+        vmin=0.0,
+        vmax=1.0,
+    )
     ax.contour(mask.astype(np.float64), levels=[0.5], colors="red", linewidths=1.0)
     ax.set_title("ROI overlay")
     ax.set_axis_off()
@@ -1622,7 +1770,9 @@ def save_roi_overlay_plot(
 
 
 def _load_pyplot():
-    os.environ.setdefault("MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "mplconfig"))
+    os.environ.setdefault(
+        "MPLCONFIGDIR", str(Path(tempfile.gettempdir()) / "mplconfig")
+    )
     import matplotlib
 
     matplotlib.use("Agg", force=True)
@@ -1638,7 +1788,9 @@ def _load_mask_array(path: str | Path) -> np.ndarray:
     return image
 
 
-def _normalise_image_shape(image_shape: tuple[int, int] | tuple[int, int, int]) -> tuple[int, int]:
+def _normalise_image_shape(
+    image_shape: tuple[int, int] | tuple[int, int, int],
+) -> tuple[int, int]:
     if len(image_shape) < 2:
         raise ValueError("Image shape must contain at least height and width.")
     return int(image_shape[0]), int(image_shape[1])

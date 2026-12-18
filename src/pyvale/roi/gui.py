@@ -21,7 +21,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 from functools import partial
-from pyvale.roi.roi import load_roi_yaml, roi_definition_from_entries
+from pyvale.roi.roi import load_yaml, roi_from_gui
 
 
 def _require_gui_dependencies() -> None:
@@ -797,7 +797,7 @@ class RegionOfInterest:
                 self._get_roi_data(roi, add)
                 for roi, add in zip(self.roi_list, self.add_list)
             ]
-            definition = roi_definition_from_entries(entries)
+            definition = roi_from_gui(entries)
             temp_mask[:] = definition.rasterise_mask(
                 image_shape=(self.height, self.width)
             )
@@ -1352,7 +1352,7 @@ class RegionOfInterest:
         if not isinstance(data, list):
             raise ValueError("Loaded ROI YAML must contain a list of ROI entries.")
 
-        definition = load_roi_yaml(filename)
+        definition = load_yaml(filename)
         temp_mask = definition.rasterise_mask(image_shape=self.ref_image.shape[:2])
         self.roi_list = []
         self.add_list = []

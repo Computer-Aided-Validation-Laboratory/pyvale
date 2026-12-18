@@ -15,7 +15,7 @@ from shapely.geometry import GeometryCollection, MultiPolygon, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
 from pyvale.vfm.experimentdata import SpecimenGeometry
-from pyvale.roi import build_roi_geometry, sample_roi_definition_at_coordinates
+from pyvale.roi import build_roi_geometry, sample_at_physical
 from pyvale.vfm.vfmesh import _generate_data_mesh_nodal_coord
 
 
@@ -62,7 +62,7 @@ class SliceAssignmentPartition(Protocol):
 def _build_valid_point_mask(
     specimen_geometry: SpecimenGeometry,
 ) -> npt.NDArray[np.bool_]:
-    specimen_mask = sample_roi_definition_at_coordinates(
+    specimen_mask = sample_at_physical(
         specimen_geometry.roi,
         specimen_geometry.x,
         specimen_geometry.y,
