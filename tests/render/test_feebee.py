@@ -10,6 +10,14 @@ import pytest
 from scipy.spatial.transform import Rotation
 
 from pyvale import render
+from pyvale.feebee.rtmesh import (
+    MeshType,
+    RTMesh,
+    SurfType,
+    get_anchor_point,
+    make_axis_rotation,
+)
+from pyvale.feebee.rtoutputformat import BitDepth, ChannelCount, ImageFormat, OutputFormat
 
 
 def make_camera() -> render.Camera:
@@ -151,6 +159,75 @@ def test_feebee_config_rejects_negative_print_level() -> None:
         render.Feebee(config).verify_input(
             render.Scene3D([make_mesh(shader)], [make_camera()]),
         )
+
+
+def test_feebee_string_options_are_normalised() -> None:
+    """Basic examples can pass user-friendly strings instead of enums."""
+    material = render.FeebeeMaterial(material_type="UNLIT")
+    shader = render.FeebeeColourShader(np.ones((1, 1, 3)), material)
+    config = render.FeebeeConfig(
+        shading="flat",
+        texture_sampler="BSPLINE",
+    )
+
+    assert material.material_type is render.EFeebeeMaterialType.UNLIT
+    assert config.shading is render.EFeebeeShading.FLAT
+    assert config.texture_sampler is render.EFeebeeTextureSampler.BSPLINE
+    render.Feebee(config).verify_input(
+        render.Scene3D([make_mesh(shader)], [make_camera()]),
+    )
+
+
+def test_image_format_accepts_strings_and_integer_bit_depth() -> None:
+    """ImageFormat normalises convenience inputs and rejects unsupported depths."""
+    image_format = ImageFormat(
+        output_format="BMP_24BIT",
+        bit_depth=8,
+        channel_count="RGB",
+        grayscale=False,
+    )
+
+    assert image_format.output_format is OutputFormat.IMG_BMP_24BIT
+    assert image_format.bit_depth is BitDepth.BIT_8
+    assert image_format.channel_count is ChannelCount.RGB
+
+    with pytest.raises(ValueError):
+        BitDepth(32)
+    with pytest.raises(ValueError):
+        BitDepth("32")
+    with pytest.raises(ValueError, match="BitDepth"):
+        ImageFormat(output_format="TIFF_16BIT", bit_depth=32)
+
+
+def test_rtmesh_string_options_are_normalised() -> None:
+    """Mesh option strings are converted to the enums used by the backend."""
+    mesh = RTMesh()
+    mesh.set_surface(
+        surface_type="FIELD_COLOR",
+        surface_fill=np.ones(3),
+        material_type="unlit",
+        mesh_type="SOLID",
+    )
+
+    assert mesh.surface_type is SurfType.FIELD_COLOR
+    assert mesh.material_type is render.EFeebeeMaterialType.UNLIT
+    assert mesh.mesh_type is MeshType.SOLID
+
+    aabb = {
+        "min_corner": np.zeros(3),
+        "max_corner": np.ones(3),
+        "center": np.full(3, 0.5),
+    }
+    np.testing.assert_array_equal(
+        get_anchor_point(aabb, "BASE"),
+        np.array([0.5, 0.0, 0.5]),
+    )
+    rotation = make_axis_rotation("Z", 90.0)
+    np.testing.assert_allclose(
+        rotation.apply(np.array([1.0, 0.0, 0.0])),
+        np.array([0.0, 1.0, 0.0]),
+        atol=1.0e-12,
+    )
 
 
 def test_feebee_texture_shader_accepts_nodal_uvs() -> None:

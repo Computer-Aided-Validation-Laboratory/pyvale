@@ -6,6 +6,7 @@
 
 from dataclasses import dataclass
 from enum import Enum, IntEnum
+from typing import Literal
 
 # ================================================================================
 # ENUMS WITH GENERAL RENDERING OPTIONS
@@ -21,9 +22,27 @@ class RenderType(Enum):
 # OUTPUT FORMAT
 # ================================================================================
 
-# Ray tracer output type
-# Enums so users cannot pass weird values
-class OutputFormat(IntEnum):
+class _NamedIntEnum(IntEnum):
+    """IntEnum that accepts enum names and numeric strings as aliases."""
+
+    @classmethod
+    def _missing_(cls, value):
+        if not isinstance(value, str):
+            return None
+        token = value.strip().replace("-", "_").replace(" ", "_").upper()
+        for member in cls:
+            aliases = {
+                member.name.upper(),
+                member.name.split("_", 1)[-1].upper(),
+                str(member.value),
+            }
+            if token in aliases:
+                return member
+        return None
+
+# Ray tracer output type. Users may pass the enum, its integer value, or a
+# case-insensitive name such as "IMG_BMP_24BIT" or "BMP_24BIT".
+class OutputFormat(_NamedIntEnum):
     IMG_PPM = 0
     IMG_TIFF_8BIT = 1
     IMG_TIFF_16BIT = 2
@@ -31,16 +50,35 @@ class OutputFormat(IntEnum):
     IMG_BMP_24BIT = 4
     #NP_BUFFER = 5 # Not implemented yet; we could stash it in ImageFormat and just allow all options (or something like this)
 
-class BitDepth(IntEnum):
+# Supported source bit depths. There is deliberately no 32-bit member yet.
+class BitDepth(_NamedIntEnum):
     BIT_8 = 8
     BIT_10 = 10
     BIT_12 = 12
     BIT_16 = 16
 
-class ChannelCount(IntEnum):
+class ChannelCount(_NamedIntEnum):
     MONO = 1
     RGB = 3
     #RGBA = 4 # Maybe someday
+
+OutputFormatLike = Literal[
+    "IMG_PPM", "PPM",
+    "IMG_TIFF_8BIT", "TIFF_8BIT",
+    "IMG_TIFF_16BIT", "TIFF_16BIT",
+    "IMG_BMP_8BIT", "BMP_8BIT",
+    "IMG_BMP_24BIT", "BMP_24BIT",
+    "0", "1", "2", "3", "4",
+] | OutputFormat | int
+
+BitDepthLike = Literal[
+    "BIT_8", "BIT_10", "BIT_12", "BIT_16",
+    "8", "10", "12", "16",
+] | BitDepth | int
+
+ChannelCountLike = Literal[
+    "MONO", "RGB", "1", "3",
+] | ChannelCount | int
 
 FORMAT_ALLOWED_BIT_DEPTHS: dict[OutputFormat, set[BitDepth]] = {
     OutputFormat.IMG_PPM: {
@@ -95,13 +133,18 @@ class ImageFormat:
 
     Parameters
     ----------
-    output_format: OutputFormat
-        File/container format used for export.
-    bit_depth: BitDepth
-        Effective source bit depth per channel in the image.
-        Example: 12-bit data written into TIFF-16 should use BitDepth.BIT_12.
-    channel_count: ChannelCount
-        Number of image channels.
+    output_format: OutputFormatLike
+        File/container format used for export. Accepts an ``OutputFormat``
+        enum, its integer value, or a case-insensitive name such as
+        ``"BMP_24BIT"``.
+    bit_depth: BitDepthLike
+        Effective source bit depth per channel in the image. Accepts a
+        ``BitDepth`` enum or an integer/name in ``8``, ``10``, ``12``, ``16``.
+        Example: 12-bit data written into TIFF-16 can use ``12`` or
+        ``BitDepth.BIT_12``.
+    channel_count: ChannelCountLike
+        Number of image channels. Accepts a ``ChannelCount`` enum, ``1``/``3``,
+        or ``"MONO"``/``"RGB"``.
     grayscale: bool
         Whether to render grayscale image or not. This is different to setting channel count.
 
@@ -113,16 +156,25 @@ class ImageFormat:
     Notes
     -----
     - TIFF 16-bit accepts effective source depths of 8, 10, 12, or 16 bits, but the written TIFF container still uses 16 bits per sample.
+    - 32-bit source output is not implemented yet, so ``32`` is rejected.
     - BMP 8-bit here means indexed grayscale (MONO only).
     - BMP 24-bit here means RGB with 8 bits per channel.
     """
 
-    output_format: OutputFormat = OutputFormat.IMG_BMP_8BIT
-    bit_depth: BitDepth = BitDepth.BIT_8
-    channel_count: ChannelCount = ChannelCount.MONO
+    output_format: OutputFormatLike = OutputFormat.IMG_BMP_8BIT
+    bit_depth: BitDepthLike = BitDepth.BIT_8
+    channel_count: ChannelCountLike = ChannelCount.MONO
     grayscale: bool = True
 
     def __post_init__(self) -> None:
+        # Accept enums, integer values and case-insensitive name strings.
+        output_format = OutputFormat(self.output_format)
+        bit_depth = BitDepth(self.bit_depth)
+        channel_count = ChannelCount(self.channel_count)
+        object.__setattr__(self, "output_format", output_format)
+        object.__setattr__(self, "bit_depth", bit_depth)
+        object.__setattr__(self, "channel_count", channel_count)
+
         # Check allowed bit depth vs. what is set
         allowed_depths = FORMAT_ALLOWED_BIT_DEPTHS[self.output_format]
         if self.bit_depth not in allowed_depths:

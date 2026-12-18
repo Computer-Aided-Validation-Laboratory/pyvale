@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Literal, cast
 
 import numpy as np
 import riley
@@ -34,11 +34,27 @@ if TYPE_CHECKING:
     from pyvale.feebee.rtoutputformat import ImageFormat
 
 
-class EFeebeeMaterialType(Enum):
+class _CaseInsensitiveStrEnum(str, Enum):
+    """String enum that also accepts case-insensitive enum names."""
+
+    @classmethod
+    def _missing_(cls, value):
+        if not isinstance(value, str):
+            return None
+        token = value.strip().replace("-", "_").replace(" ", "_").upper()
+        for member in cls:
+            value_token = str(member.value).replace("-", "_").replace(" ", "_").upper()
+            if token in (member.name.upper(), value_token):
+                return member
+        return None
+
+
+class EFeebeeMaterialType(_CaseInsensitiveStrEnum):
     """Light transport models supplied by Feebee.
 
     ``UNLIT`` returns the shader colour without lighting. ``DIFFUSE``,
     ``SPECULAR``, and ``REFRACTIVE`` use Feebee's ray tracing material paths.
+    Strings such as ``"UNLIT"`` and ``"unlit"`` are accepted.
     """
 
     DIFFUSE = "diffuse"
@@ -47,12 +63,13 @@ class EFeebeeMaterialType(Enum):
     UNLIT = "unlit"
 
 
-class EFeebeeShading(Enum):
+class EFeebeeShading(_CaseInsensitiveStrEnum):
     """Normal interpolation methods supported by Feebee.
 
     ``FLAT`` uses geometric normals. ``BLENDED`` uses the element specific
     normal interpolation used by the original ray tracer. ``ANGLE_AVERAGED``
     uses angle averaged node normals for every supported surface topology.
+    Strings are matched case-insensitively against enum names and values.
     """
 
     FLAT = "flat"
@@ -60,7 +77,7 @@ class EFeebeeShading(Enum):
     ANGLE_AVERAGED = "angle_averaged"
 
 
-class EFeebeeTextureSampler(Enum):
+class EFeebeeTextureSampler(_CaseInsensitiveStrEnum):
     """Texture filters supported by Feebee's texture shader."""
 
     NEAREST_NEIGHBOUR = "nearest_neighbour"
@@ -72,14 +89,29 @@ class EFeebeeTextureSampler(Enum):
     QUINTIC_SPLINE = "quintic_spline"
 
 
+FeebeeMaterialTypeLike = Literal[
+    "DIFFUSE", "SPECULAR", "REFRACTIVE", "UNLIT",
+] | EFeebeeMaterialType
+
+FeebeeShadingLike = Literal[
+    "FLAT", "BLENDED", "ANGLE_AVERAGED",
+] | EFeebeeShading
+
+FeebeeTextureSamplerLike = Literal[
+    "NEAREST_NEIGHBOUR", "LANCZOS_2", "LANCZOS_3", "CATMULL_ROM",
+    "MITCHELL_NETRAVALI", "BSPLINE", "QUINTIC_SPLINE",
+] | EFeebeeTextureSampler
+
+
 @dataclass(slots=True)
 class FeebeeMaterial:
     """Material properties for one Feebee mesh shader.
 
     Parameters
     ----------
-    material_type : EFeebeeMaterialType, optional
-        Ray transport model for the mesh. Defaults to
+    material_type : FeebeeMaterialTypeLike, optional
+        Ray transport model for the mesh. Accepts an ``EFeebeeMaterialType``
+        enum or a case-insensitive name such as ``"UNLIT"``. Defaults to
         ``EFeebeeMaterialType.DIFFUSE``.
     colour : np.ndarray, optional
         RGB multiplier or refractive tint array with shape ``(3,)`` and dtype
@@ -98,7 +130,7 @@ class FeebeeMaterial:
         Defaults to 1.0.
     """
 
-    material_type: EFeebeeMaterialType = EFeebeeMaterialType.DIFFUSE
+    material_type: FeebeeMaterialTypeLike = EFeebeeMaterialType.DIFFUSE
     colour: np.ndarray = field(
         default_factory=lambda: np.ones(3, dtype=np.float64),
     )
@@ -108,7 +140,8 @@ class FeebeeMaterial:
     thickness: float = 1.0
 
     def __post_init__(self) -> None:
-        """Store the immutable colour vector as a float array."""
+        """Normalise option strings and store colours as a float array."""
+        self.material_type = EFeebeeMaterialType(self.material_type)
         self.colour = np.ascontiguousarray(self.colour, dtype=np.float64)
 
 
@@ -179,11 +212,13 @@ class FeebeeConfig:
     adaptive_error_threshold : float, optional
         Luminance standard-error threshold for adaptive early exit. A value
         less than or equal to 0 disables adaptive sampling. Defaults to 0.0.
-    shading : EFeebeeShading, optional
-        Surface normal interpolation method. Defaults to
+    shading : FeebeeShadingLike, optional
+        Surface normal interpolation method. Accepts an ``EFeebeeShading``
+        enum or a case-insensitive name such as ``"FLAT"``. Defaults to
         ``EFeebeeShading.FLAT``.
-    texture_sampler : EFeebeeTextureSampler, optional
-        Filter used by texture shaders. Defaults to
+    texture_sampler : FeebeeTextureSamplerLike, optional
+        Filter used by texture shaders. Accepts an ``EFeebeeTextureSampler``
+        enum or a case-insensitive name. Defaults to
         ``EFeebeeTextureSampler.NEAREST_NEIGHBOUR``.
     max_depth : int or None, optional
         Maximum secondary ray depth. ``None`` requests Feebee's automatic
@@ -204,8 +239,8 @@ class FeebeeConfig:
     antialiasing_samples: int = 1
     min_samples: int = 1
     adaptive_error_threshold: float = 0.0
-    shading: EFeebeeShading = EFeebeeShading.FLAT
-    texture_sampler: EFeebeeTextureSampler = (
+    shading: FeebeeShadingLike = EFeebeeShading.FLAT
+    texture_sampler: FeebeeTextureSamplerLike = (
         EFeebeeTextureSampler.NEAREST_NEIGHBOUR
     )
     max_depth: int | None = None
@@ -214,7 +249,9 @@ class FeebeeConfig:
     print_level: int = 1
 
     def __post_init__(self) -> None:
-        """Store background colour and output directory in normal form."""
+        """Normalise option strings, colour and output directory."""
+        self.shading = EFeebeeShading(self.shading)
+        self.texture_sampler = EFeebeeTextureSampler(self.texture_sampler)
         self.background_colour = np.ascontiguousarray(
             self.background_colour,
             dtype=np.float64,

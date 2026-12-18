@@ -21,25 +21,13 @@ import numpy as np
 
 import pyvale.data as dataset
 from pyvale.render import (
-    EFeebeeMaterialType,
-    EFeebeeShading,
     Feebee,
     FeebeeConfig,
     Scene3D,
 )
 from pyvale.feebee.rtcamera import Camera
-from pyvale.feebee.rtmesh import (
-    Anchor,
-    Axis,
-    SurfType,
-    simdata_to_rtmesh,
-)
-from pyvale.feebee.rtoutputformat import (
-    BitDepth,
-    ChannelCount,
-    ImageFormat,
-    OutputFormat,
-)
+from pyvale.feebee.rtmesh import simdata_to_rtmesh
+from pyvale.feebee.rtoutputformat import ImageFormat
 
 # %%
 # Output directory
@@ -86,22 +74,23 @@ data_path = dataset.render_mechanical_3d_path()
 plate_mesh = simdata_to_rtmesh(
     data_path,
     target_size=0.4,
-    size_axis=Axis.Y,
+    size_axis="Y",
     world_position=np.array([0.0, 0.0, -1.5]),
-    anchor=Anchor.CENTER,
+    anchor="CENTER",
 )
 
 # %%
 # Setting the surface and rendering
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 # Every ``RTMesh`` must have its surface configured before it is added to the
-# scene. ``SurfType.FIELD_COLOR`` with ``EFeebeeMaterialType.UNLIT`` renders a flat
-# solid colour without lighting or shadows. This is useful for quick geometry checks.
+# scene. ``"FIELD_COLOR"`` with ``"UNLIT"`` renders a flat solid colour without
+# lighting or shadows. This is useful for quick geometry checks. The same
+# options also accept their enum equivalents; see the later examples.
 
 plate_mesh.set_surface(
-    surface_type=SurfType.FIELD_COLOR,
+    surface_type="FIELD_COLOR",
     surface_fill=np.array([0.25, 0.42, 0.62]),
-    material_type=EFeebeeMaterialType.UNLIT,
+    material_type="UNLIT",
 )
 if SHOW_SCENE_VISUALISER:
     from pyvale.feebee.rtmeshvisuals import SceneVisualiser
@@ -109,16 +98,16 @@ if SHOW_SCENE_VISUALISER:
     SceneVisualiser([plate_mesh], camera)
 
 image_format = ImageFormat(
-    output_format=OutputFormat.IMG_BMP_24BIT,
-    bit_depth=BitDepth.BIT_8,
-    channel_count=ChannelCount.RGB,
+    output_format="BMP_24BIT",
+    bit_depth=8,
+    channel_count="RGB",
     grayscale=False,
 )
 
 config = FeebeeConfig(
     antialiasing_samples=4,
     output_dir=out_dir,
-    shading=EFeebeeShading.FLAT,
+    shading="FLAT",
 )
 scene = Scene3D(meshes=[plate_mesh], cameras=[camera])
 renderer = Feebee(

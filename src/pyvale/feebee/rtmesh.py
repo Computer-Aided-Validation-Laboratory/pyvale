@@ -16,6 +16,7 @@ import pyvista as pv
 from pathlib import Path
 from scipy.spatial.transform import Rotation
 from enum import StrEnum, IntEnum
+from typing import Literal
 from dataclasses import dataclass, field
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
@@ -36,6 +37,7 @@ from pyvale.render.feebee import (
     EFeebeeMaterialType,
     FeebeeColourShader,
     FeebeeMaterial,
+    FeebeeMaterialTypeLike,
     FeebeeTextureShader,
 )
 
@@ -67,8 +69,26 @@ class RenderMesh:
         self.nodes_per_elem = self.connectivity.shape[1]
 
 
+class _NamedEnumMixin:
+    """Enum mixin accepting case-insensitive names and numeric strings."""
+
+    @classmethod
+    def _missing_(cls, value):
+        if not isinstance(value, str):
+            return None
+        token = value.strip().replace("-", "_").replace(" ", "_").upper()
+        for member in cls:
+            aliases = {
+                member.name.upper(),
+                member.name.split("_", 1)[-1].upper(),
+                str(member.value).upper(),
+            }
+            if token in aliases:
+                return member
+        return None
+
 # Axes for orienting/resizing the meshes
-class Axis(IntEnum):
+class Axis(_NamedEnumMixin, IntEnum):
     """
     Axes for orienting/resizing the meshes:
     X - Left/right
@@ -79,7 +99,7 @@ class Axis(IntEnum):
     Y = 1
     Z = 2 
 
-class Anchor(StrEnum):
+class Anchor(_NamedEnumMixin, StrEnum):
     """
     Specifies which point on a mesh's bounding box the position refers to:
     CENTER - Center
@@ -95,7 +115,7 @@ class Anchor(StrEnum):
     TOP = "top"
 
 
-class SurfType(IntEnum): # IntEnum so it can be passed to C++ nicely
+class SurfType(_NamedEnumMixin, IntEnum): # IntEnum so it can be passed to C++ nicely
     """
     Type of coloring that goes onto the mesh surface:
     FIELD_COLOR - Solid RGB colour value
@@ -122,14 +142,19 @@ class ElementNodeCount(IntEnum):
     HEX27 = 27
 
 # Mesh type - used for adjusting refractive behaviour
-class MeshType(IntEnum):
+class MeshType(_NamedEnumMixin, IntEnum):
     """
     Specifies the type of mesh.
     SOLID - Solid body
-    Shell - Either thick or thin shell of a material
+    SHELL - Either thick or thin shell of a material
     """
     SOLID = 0, 
     SHELL = 1
+
+AxisLike = Literal["X", "Y", "Z", "0", "1", "2"] | Axis | int
+AnchorLike = Literal["CENTER", "MIN", "MAX", "BASE", "TOP"] | Anchor
+SurfTypeLike = Literal["FIELD_COLOR", "TEXTURE", "0", "1"] | SurfType | int
+MeshTypeLike = Literal["SOLID", "SHELL", "0", "1"] | MeshType | int
 
 # Meshio mapping
 # Enum with surface elements (so 2D that we get after skinning the mesh) and their names in meshio cell types
@@ -406,7 +431,7 @@ class RTMesh:
         self.translation = self.translation + delta # Update translation
 
     def place_at(self, target_position: np.ndarray,
-             anchor: Anchor = Anchor.CENTER,
+             anchor: AnchorLike = Anchor.CENTER,
              timestep: int = 0) -> None:
         """
         Moves the mesh so that its anchor point ends up at world position.
@@ -415,16 +440,18 @@ class RTMesh:
         -----------
         target_position: np.ndarray
             Target world position of the anchor point after the placement.
-        anchor: Anchor
-            Selected point on the mesh whose target is specified. Defaults to CENTER.
+        anchor: AnchorLike
+            Selected point on the mesh whose target is specified. Accepts an
+            ``Anchor`` enum or a name such as ``"CENTER"``. Defaults to CENTER.
         timestep: int
             Optional. Timestep at which the bounding box is calculated .
         """
+        anchor = Anchor(anchor)
         aabb = self._get_bounding_box(timestep)
         self.translate(np.ascontiguousarray(target_position, dtype=np.float64) - get_anchor_point(aabb, anchor))
 
     def fit_size(self, target_size: float,
-             axis: Axis | None = None,
+             axis: AxisLike | None = None,
              timestep: int = 0) -> float:
         """
         Uniformly rescales the mesh so that its AABB measures target world units along axis (or along its longest axis if axis is None).
@@ -433,8 +460,10 @@ class RTMesh:
         -----------
         target_size: np.ndarray
             Target size along the given axis following the rescaling, in the specified world units.
-        axis: Axis | None
-            Axis alongisde which the target_size is specified. Defaults to the longest axis at timestep = 0.
+        axis: AxisLike | None
+            Axis alongisde which the target_size is specified. Accepts an
+            ``Axis`` enum, ``"X"``/``"Y"``/``"Z"``, or ``0``/``1``/``2``.
+            Defaults to the longest axis at timestep = 0.
         timestep: int
             Optional. Timestep at which the longest axis is found.
 
@@ -449,6 +478,7 @@ class RTMesh:
         #if target_size <= 0.001:
         #    return ValueError(f"The size {target_size} is too small and the render may feature artefacts that should not be there. Consider changing your world units to a larger magnitude.")
 
+        axis = None if axis is None else Axis(axis)
         size = self.get_size(timestep)
         current = size.max() if axis is None else size[axis.value]
         if current <= 0:
@@ -494,8 +524,8 @@ class RTMesh:
     def _orient_in_world(self, world_position: np.ndarray | None = None,
                           world_rotation: Rotation | None = None,
                           target_size: float | None = None,
-                          size_axis: Axis | None = None,
-                          anchor: Anchor = Anchor.CENTER,
+                          size_axis: AxisLike | None = None,
+                          anchor: AnchorLike = Anchor.CENTER,
                           rotation_pivot: np.ndarray | None = None):
         """
         Orients the mesh in world space and records the resulting transforms on the RTMesh. It assumes that the RTMesh.node_coords have been assigned
@@ -528,9 +558,9 @@ class RTMesh:
             Optional. Scipy Rotation to apply. Use make_axis_rotation(...) for single-axis spins.
         target_size : float
             Optional. World-space size along size_axis (or longest axis when None).
-        size_axis : Axis
+        size_axis : AxisLike
             Optional. Axis along which target_size is measured.
-        anchor : Anchor
+        anchor : AnchorLike
             Which point on the AABB is placed at world_position. Defaults to CENTER.
         rotation_pivot : np.ndarray, optional
             Overrides the rotation pivot. Defaults to the post-scale bounding box centre.
@@ -657,12 +687,12 @@ class RTMesh:
             else:
                 self.thickness = thickness
 
-    def set_surface(self, surface_type: SurfType = SurfType.FIELD_COLOR,
+    def set_surface(self, surface_type: SurfTypeLike = SurfType.FIELD_COLOR,
                     surface_fill: np.ndarray | None = None,
-                    material_type: EFeebeeMaterialType = EFeebeeMaterialType.UNLIT,
+                    material_type: FeebeeMaterialTypeLike = EFeebeeMaterialType.UNLIT,
                     priority: int = 0,
                     refractive_index: float | None = None,
-                    mesh_type: MeshType = MeshType.SOLID,
+                    mesh_type: MeshTypeLike = MeshType.SOLID,
                     thickness: float | None = None,
                     reference_thickness: float | None = None, 
                     material: FeebeeMaterial | None = None) -> None:
@@ -675,8 +705,9 @@ class RTMesh:
 
         Parameters:
         -----------
-        surface_type: SurfType
-            The type of surface to apply to the mesh. Can be either FIELD_COLOR or TEXTURE.
+        surface_type: SurfTypeLike
+            The type of surface to apply to the mesh. Can be either FIELD_COLOR
+            or TEXTURE, as an enum, name string or integer code.
         surface_fill: np.ndarray
             The fill to apply to the mesh, clamped to the [0,1] intensity range (linear sRGB). The expected format depends on the surface type:
             - For FIELD_COLOR:
@@ -685,15 +716,19 @@ class RTMesh:
                 - If shape is (timestep_count, element_count, 3), it is interpreted as an RGB color for each element at each timestep.
             - For TEXTURE:
                 - The surface_fill should be a 2D array representing the texture image. The UV coordinates must be set for the mesh to apply the texture correctly.
-        material_type: EFeebeeMaterialType
-            The material transport model to apply to the mesh. Defaults to UNLIT for no shading effects.
+        material_type: FeebeeMaterialTypeLike
+            The material transport model to apply to the mesh. Accepts an
+            ``EFeebeeMaterialType`` enum or a name string such as ``"UNLIT"``.
+            Defaults to UNLIT for no shading effects.
         priority: int
             The priority of the mesh. Used only if the material_type is set to refractive. The higher the priority, the more internal the mesh is, so e.g., for for a glass of water with ice cubes in it, you'd want to set glass = 0, water = 1, ice cubes = 2.
             Defaults to 0.
         refractive_index: float
             Optional. The refractive index to apply to the mesh. Applicable only for refractive materials. Defaults to 1.0003 for air. 
-        mesh_type: MeshType
-            Optional. The type of mesh, which will affect the refractive behaviour, where applicable. Defaults to SOLID.
+        mesh_type: MeshTypeLike
+            Optional. The type of mesh, which will affect the refractive
+            behaviour, where applicable. Accepts an enum, name string or
+            integer code. Defaults to SOLID.
         thickness: float
             Optional. The thickness of the mesh shell, counted INWARDS from the actual boundary. Defaults to None or the maximum allowed thickness for a given shell given as 1/10 of the average element length.
         reference_thickness: float | None
@@ -713,6 +748,10 @@ class RTMesh:
         TypeError:
             If the material_type is set to REFRACTIVE and texture is passed, as this is currently not supported.
         """
+        surface_type = SurfType(surface_type)
+        material_type = EFeebeeMaterialType(material_type)
+        mesh_type = MeshType(mesh_type)
+
         # Reset everything if user is changing the surface type
         if self.surface_type is not None and surface_type != self.surface_type:
             self.face_colors_over_time = None
@@ -1354,7 +1393,7 @@ class RTMesh:
 # POSITIONING HELPERS
 # ================================================================================
 
-def get_anchor_point(aabb: dict, anchor: Anchor) -> np.ndarray:
+def get_anchor_point(aabb: dict, anchor: AnchorLike) -> np.ndarray:
     """
     Gets the coordinates of the specified anchor point of the bounding box.
 
@@ -1362,9 +1401,11 @@ def get_anchor_point(aabb: dict, anchor: Anchor) -> np.ndarray:
     -----------
     aabb: dict
         Mesh bounding box. A dictionary containing the minimum and maximum x, y, and z coordinates, and the center (mean nodal position; not an actual nodal position) in world coordinates at the given timestep.
-    anchor: Anchor
-        Specified anchor point of the bounding box.
+    anchor: AnchorLike
+        Specified anchor point of the bounding box. Accepts an ``Anchor`` enum
+        or a name string such as ``"BASE"``.
     """
+    anchor = Anchor(anchor)
     low, high, center = aabb["min_corner"], aabb["max_corner"], aabb["center"]
     if anchor is Anchor.CENTER: return center
     if anchor is Anchor.MIN: return low
@@ -1375,8 +1416,8 @@ def get_anchor_point(aabb: dict, anchor: Anchor) -> np.ndarray:
 
 def snap_to(move_rtmesh: RTMesh,
             support_rtmesh: RTMesh,
-            axis: Axis = Axis.Y,
-            align: tuple[Axis, ...] = (Axis.X, Axis.Z),
+            axis: AxisLike = Axis.Y,
+            align: AxisLike | tuple[AxisLike, ...] = (Axis.X, Axis.Z),
             gap: float = 0.0,
             stack_above: bool = True,
             rotate = False,
@@ -1396,10 +1437,12 @@ def snap_to(move_rtmesh: RTMesh,
         Mesh to be aligned.
     support_rtmesh: RTMesh
         Mesh to be aligned to.
-    axis: Axis
+    axis: AxisLike
         Axis along which to align the meshes.
-    align: tuple[Axis,...]
-        Axes on which to center move_rtmesh over support_rtmesh. Pass () to keep the mover's lateral position unchanged. Defaults to (Axis.X, Axis.Z).
+    align: AxisLike | tuple[AxisLike, ...]
+        Axes on which to center move_rtmesh over support_rtmesh. Pass () to
+        keep the mover's lateral position unchanged. Defaults to
+        (Axis.X, Axis.Z).
     gap: float
         Signed clearance in world units. 0 = touching (should be best for ray tracing, with no hover-shadow or hidden geometry).
         Use a tiny positive value (e.g. 1e-4 * scene size) if you see z-fighting at the contact surface; negative values intentionally intersect.
@@ -1411,6 +1454,11 @@ def snap_to(move_rtmesh: RTMesh,
     timestep: int
         Optional. Timestep at which we consider the bounding boxes of the meshes, used for alignment. Defaults to 0.
     """
+    axis = Axis(axis)
+    if not isinstance(align, (tuple, list)):
+        align = (align,)
+    align = tuple(Axis(item) for item in align)
+
     # Get local frame for the support RTMesh: a unit basis written in world coordinates
     R_support = support_rtmesh.rotation
     support_local_axis_world = R_support[:, axis.value] # (3,) unit vector
@@ -1444,9 +1492,6 @@ def snap_to(move_rtmesh: RTMesh,
     delta_local = R_support.T @ delta_full
     keep = np.zeros(3, dtype=bool)
     keep[axis.value] = True
-    # This is in case we align to one axis (e.g., (Axis.X)) because for this to work, we would need to type (Axis.X,) and not all users might know about that
-    if isinstance(align, Axis):
-        align = (align,)  # normalize to tuple
     for a in align:
         keep[a.value] = True
     delta_local = np.where(keep, delta_local, 0.0)
@@ -1454,7 +1499,7 @@ def snap_to(move_rtmesh: RTMesh,
 
     move_rtmesh.translate(delta)
 
-def make_axis_rotation(axis: "Axis | np.ndarray",
+def make_axis_rotation(axis: "AxisLike | np.ndarray",
                        angle: float,
                        degrees: bool = True) -> Rotation:
     """
@@ -1462,8 +1507,9 @@ def make_axis_rotation(axis: "Axis | np.ndarray",
 
     Parameters
     ----------
-    axis: Axis | np.ndarray
-        Either an Axis enum (X/Y/Z) or a (3,) np.ndarray — need not be unit length; it is normalised internally.
+    axis: AxisLike | np.ndarray
+        Either an Axis enum/name/code (X/Y/Z) or a (3,) np.ndarray — need not
+        be unit length; it is normalised internally.
     angle: float
         Rotation angle.
     degrees: bool
@@ -1474,6 +1520,8 @@ def make_axis_rotation(axis: "Axis | np.ndarray",
     Rotation
         A Scipy Rotation object.
     """
+    if not isinstance(axis, np.ndarray):
+        axis = Axis(axis)
     if isinstance(axis, Axis):
         v = np.zeros(3)
         v[axis.value] = 1.0
@@ -2031,9 +2079,9 @@ def simdata_to_rtmesh(source, # Path OR SimData; left unspecified because for th
                     world_position: np.ndarray = None,
                     world_rotation: Rotation = None,
                     target_size: float | None = None,
-                    size_axis: Axis | None = None,
-                    anchor: Anchor = Anchor.CENTER,
-                    rotation_axis: "Axis | np.ndarray | None" = None,
+                    size_axis: AxisLike | None = None,
+                    anchor: AnchorLike = Anchor.CENTER,
+                    rotation_axis: "AxisLike | np.ndarray | None" = None,
                     rotation_angle_deg: float = 0.0,
                     rotation_pivot: np.ndarray | None = None) -> RTMesh | list[RTMesh]:
     """
@@ -2058,12 +2106,13 @@ def simdata_to_rtmesh(source, # Path OR SimData; left unspecified because for th
         Optional. The rotation of the mesh in world coordinates.
     target_size:
         Optional. Target mesh size in world units.
-    size_axis: Axis | None
-        Optional. The axis about which the target size is defined. Defaults to None (longest axis).
-    anchor: Anchor
+    size_axis: AxisLike | None
+        Optional. The axis about which the target size is defined. Accepts an
+        ``Axis`` enum, name string or integer code. Defaults to None (longest axis).
+    anchor: AnchorLike
         Optional. Anchor on the bounding box (CENTER, BASE, TOP, MIN, MAX) used for positioning.  E.g. anchor=Anchor.BASE, world_position=[0,-1,-3] puts the bottom
     centre of the bbox at (0, -1, -3) regardless of where the file's origin is.
-    rotation_axis: Axis | np.ndarray | None
+    rotation_axis: AxisLike | np.ndarray | None
         Optional. The axis about which the mesh is rotated.
     rotation_angle_deg: float
         Optional. Rotation angle about the specified axis in degrees.
@@ -2473,9 +2522,9 @@ def any_mesh_to_rtmesh(pypath: Path,
                        world_position: np.ndarray = None,
                        world_rotation: Rotation = None,
                        target_size: float | None = None,
-                       size_axis: Axis | None = None,
-                       anchor: Anchor = Anchor.CENTER,
-                       rotation_axis: "Axis | np.ndarray | None" = None,
+                       size_axis: AxisLike | None = None,
+                       anchor: AnchorLike = Anchor.CENTER,
+                       rotation_axis: "AxisLike | np.ndarray | None" = None,
                        rotation_angle_deg: float = 0.0,
                        rotation_pivot: np.ndarray | None = None) -> RTMesh | list[RTMesh]:
     """Converts any mesh to an RTMesh object.
@@ -2494,12 +2543,13 @@ def any_mesh_to_rtmesh(pypath: Path,
         Optional. The rotation of the mesh in world coordinates.
     target_size:
         Optional. Target mesh size in world units.
-    size_axis: Axis | None
-        Optional. The axis about which the target size is defined. Defaults to None (longest axis).
-    anchor: Anchor
+    size_axis: AxisLike | None
+        Optional. The axis about which the target size is defined. Accepts an
+        ``Axis`` enum, name string or integer code. Defaults to None (longest axis).
+    anchor: AnchorLike
         Optional. Anchor on the bounding box (CENTER, BASE, TOP, MIN, MAX) used for positioning.  E.g. anchor=Anchor.BASE, world_position=[0,-1,-3] puts the bottom
     centre of the bbox at (0, -1, -3) regardless of where the file's origin is.
-    rotation_axis: Axis | np.ndarray | None
+    rotation_axis: AxisLike | np.ndarray | None
         Optional. The axis about which the mesh is rotated.
     rotation_angle_deg: float
         Optional. Rotation angle about the specified axis in degrees.
@@ -2766,9 +2816,9 @@ def simdata_csv_to_rtmesh(directory: Path,
                         world_position: np.ndarray = None,
                         world_rotation: Rotation = None,
                         target_size: float | None = None,
-                        size_axis: Axis | None = None,
-                        anchor: Anchor = Anchor.CENTER,
-                        rotation_axis: "Axis | np.ndarray | None" = None,
+                        size_axis: AxisLike | None = None,
+                        anchor: AnchorLike = Anchor.CENTER,
+                        rotation_axis: "AxisLike | np.ndarray | None" = None,
                         rotation_angle_deg: float = 0.0,
                         rotation_pivot: np.ndarray | None = None) -> RTMesh:
     """
