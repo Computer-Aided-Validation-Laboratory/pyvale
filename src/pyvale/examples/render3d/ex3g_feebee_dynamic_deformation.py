@@ -48,13 +48,6 @@ from pyvale.feebee.rtmesh import (
     simdata_to_rtmesh,
     snap_to,
 )
-from pyvale.feebee.rtoutputformat import (
-    BitDepth,
-    ChannelCount,
-    ImageFormat,
-    OutputFormat,
-)
-
 # %%
 # Output directory, scene, and camera setup
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -131,13 +124,6 @@ if SHOW_SCENE_VISUALISER:
 
     SceneVisualiser([plate_mesh, moving_cube], camera)
 
-image_format = ImageFormat(
-    output_format=OutputFormat.IMG_TIFF_8BIT,
-    bit_depth=BitDepth.BIT_8,
-    channel_count=ChannelCount.MONO,
-    grayscale=True,
-)
-
 config = FeebeeConfig(
     antialiasing_samples=4,
     output_dir=out_dir,
@@ -146,7 +132,12 @@ config = FeebeeConfig(
 )
 scene = Scene3D(meshes=[plate_mesh, moving_cube], cameras=[camera])
 renderer = Feebee(
-    config, image_format=image_format, frame_count=n_frames,
+    config,
+    file_format="tiff",
+    bit_depth=8,
+    channel_count="MONO",
+    grayscale=True,
+    frame_count=n_frames,
 )
 renderer.render(scene)
 

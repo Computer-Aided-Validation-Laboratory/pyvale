@@ -41,13 +41,6 @@ from pyvale.feebee.rtmesh import (
     SurfType,
     simdata_to_rtmesh,
 )
-from pyvale.feebee.rtoutputformat import (
-    BitDepth,
-    ChannelCount,
-    ImageFormat,
-    OutputFormat,
-)
-
 # %%
 # Output directory and texture loading
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -131,13 +124,6 @@ if SHOW_SCENE_VISUALISER:
 # ``EFeebeeTextureSampler.BSPLINE`` provides smooth sub-pixel interpolation suitable
 # for synthetic DIC image generation.
 
-image_format = ImageFormat(
-    output_format=OutputFormat.IMG_BMP_8BIT,
-    bit_depth=BitDepth.BIT_8,
-    channel_count=ChannelCount.MONO,
-    grayscale=True,
-)
-
 config = FeebeeConfig(
     antialiasing_samples=8,
     output_dir=out_dir,
@@ -146,7 +132,12 @@ config = FeebeeConfig(
 )
 scene = Scene3D(meshes=[plate_mesh, cube_mesh], cameras=[camera])
 renderer = Feebee(
-    config, image_format=image_format, frame_index=0,
+    config,
+    file_format="bmp",
+    bit_depth=8,
+    channel_count="MONO",
+    grayscale=True,
+    frame_index=0,
 )
 renderer.render(scene)
 

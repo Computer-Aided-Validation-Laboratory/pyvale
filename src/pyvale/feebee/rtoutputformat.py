@@ -80,6 +80,12 @@ ChannelCountLike = Literal[
     "MONO", "RGB", "1", "3",
 ] | ChannelCount | int
 
+# Container-level names accepted by Feebee's convenience kwargs. The full
+# OutputFormatLike values are also accepted to select an exact variant.
+FeebeeFileFormatLike = Literal[
+    "bmp", "ppm", "tiff", "BMP", "PPM", "TIFF",
+] | OutputFormatLike
+
 FORMAT_ALLOWED_BIT_DEPTHS: dict[OutputFormat, set[BitDepth]] = {
     OutputFormat.IMG_PPM: {
         BitDepth.BIT_8},

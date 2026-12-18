@@ -31,7 +31,15 @@ if TYPE_CHECKING:
     from pyvale.feebee import Scene
     from pyvale.feebee.rtcamera import Camera as NativeCamera
     from pyvale.feebee.rtmesh import RTMesh
-    from pyvale.feebee.rtoutputformat import ImageFormat
+    from pyvale.feebee.rtoutputformat import (
+        BitDepth,
+        BitDepthLike,
+        ChannelCount,
+        ChannelCountLike,
+        FeebeeFileFormatLike,
+        ImageFormat,
+        OutputFormat,
+    )
 
 
 class _CaseInsensitiveStrEnum(str, Enum):
@@ -260,13 +268,101 @@ class FeebeeConfig:
             self.output_dir = Path(self.output_dir)
 
 
+def _container_output_format(
+    container: str,
+    depth: BitDepth | None,
+    channels: ChannelCount | None,
+    grayscale: bool | None,
+) -> OutputFormat:
+    """Choose a concrete Feebee output format from a container name."""
+    from pyvale.feebee.rtoutputformat import (
+        BitDepth,
+        ChannelCount,
+        OutputFormat,
+    )
+
+    if container == "bmp":
+        mono = channels is ChannelCount.MONO or (
+            channels is None and grayscale is True
+        )
+        return (
+            OutputFormat.IMG_BMP_8BIT if mono else OutputFormat.IMG_BMP_24BIT
+        )
+    if container == "tiff":
+        use_16_bit = depth is not None and depth != BitDepth.BIT_8
+        return (
+            OutputFormat.IMG_TIFF_16BIT if use_16_bit
+            else OutputFormat.IMG_TIFF_8BIT
+        )
+    return OutputFormat.IMG_PPM
+
+
+def _resolve_image_format(
+    file_format: FeebeeFileFormatLike | None,
+    bit_depth: BitDepthLike | None,
+    channel_count: ChannelCountLike | None,
+    grayscale: bool | None,
+) -> ImageFormat:
+    """Build a validated ``ImageFormat`` from Feebee's convenience options."""
+    from pyvale.feebee.rtoutputformat import (
+        BitDepth,
+        ChannelCount,
+        ImageFormat,
+        OutputFormat,
+    )
+
+    if grayscale is not None and not isinstance(grayscale, bool):
+        raise TypeError("grayscale must be a bool.")
+
+    depth = None if bit_depth is None else BitDepth(bit_depth)
+    channels = None if channel_count is None else ChannelCount(channel_count)
+
+    container: str | None = None
+    output_format: OutputFormat | None = None
+    if file_format is not None:
+        if isinstance(file_format, str):
+            token = file_format.strip().replace("-", "_").replace(" ", "_").lower()
+            if token in {"bmp", "ppm", "tiff"}:
+                container = token
+            else:
+                output_format = OutputFormat(file_format)
+        else:
+            output_format = OutputFormat(file_format)
+
+    if output_format is None:
+        if container is None:
+            container = (
+                "tiff" if depth is not None and depth != BitDepth.BIT_8
+                else "bmp"
+            )
+        output_format = _container_output_format(
+            container, depth, channels, grayscale,
+        )
+
+    if channels is None:
+        if output_format in (OutputFormat.IMG_BMP_24BIT, OutputFormat.IMG_PPM):
+            channels = ChannelCount.RGB
+        elif grayscale is not None:
+            channels = ChannelCount.MONO if grayscale else ChannelCount.RGB
+        else:
+            channels = ChannelCount.MONO
+    if grayscale is None:
+        grayscale = channels != ChannelCount.RGB
+    if depth is None:
+        depth = BitDepth.BIT_8
+
+    return ImageFormat(output_format, depth, channels, grayscale)
+
+
 class Feebee(IRenderer3D):
     """Prepare and render common PyVale scenes with Feebee ray tracer.
 
     Cameras in a batch share an image size and monochrome or RGB format.
     Common and native Feebee meshes and cameras can share a scene. Images
     are returned as float64 values. An output directory in
-    ``FeebeeConfig`` also enables saving rendered images.
+    ``FeebeeConfig`` also enables saving rendered images. The advanced
+    ``image_format`` argument is Feebee's native output specification, not
+    ``riley.ImageFormat``; prefer the convenience options below for basic use.
 
     Parameters
     ----------
@@ -275,7 +371,20 @@ class Feebee(IRenderer3D):
     omp_thread_count : int or None, optional
         OpenMP threads for this renderer. ``None`` uses the runtime default.
     image_format : ImageFormat or None, optional
-        Native output format. By default, Feebee uses mono or RGB BMP.
+        Advanced native output-format object. Mutually exclusive with the
+        convenience options below. By default, Feebee uses mono or RGB BMP
+        inferred from the cameras.
+    file_format : FeebeeFileFormatLike or None, optional
+        Output container: ``"bmp"``, ``"ppm"``, ``"tiff"``, or a full Feebee
+        output-format name/enum such as ``"IMG_BMP_24BIT"``.
+    bit_depth : BitDepthLike or None, optional
+        Effective source bits per channel. Supports 8, 10, 12 and 16; 32-bit
+        output is not implemented.
+    channel_count : ChannelCountLike or None, optional
+        ``"MONO"``/``1`` or ``"RGB"``/``3``.
+    grayscale : bool or None, optional
+        Whether returned images and saved files are greyscale. Inferred from
+        ``channel_count`` when omitted.
     frame_index : int or None, optional
         Zero-based index of a single frame to render.
     frame_count : int or None, optional
@@ -295,13 +404,31 @@ class Feebee(IRenderer3D):
         *,
         omp_thread_count: int | None = None,
         image_format: ImageFormat | None = None,
+        file_format: FeebeeFileFormatLike | None = None,
+        bit_depth: BitDepthLike | None = None,
+        channel_count: ChannelCountLike | None = None,
+        grayscale: bool | None = None,
         frame_index: int | None = None,
         frame_count: int | None = None,
     ) -> None:
         """Create a Feebee renderer with global render options."""
+        convenience_options = (file_format, bit_depth, channel_count, grayscale)
+        if image_format is not None and any(
+            option is not None for option in convenience_options
+        ):
+            raise ValueError(
+                "Pass either image_format or file_format/bit_depth/"
+                "channel_count/grayscale, not both.",
+            )
+
         self.config = FeebeeConfig() if config is None else config
         self.omp_thread_count = omp_thread_count
-        self.image_format = image_format
+        if any(option is not None for option in convenience_options):
+            self.image_format = _resolve_image_format(
+                file_format, bit_depth, channel_count, grayscale,
+            )
+        else:
+            self.image_format = image_format
         self.frame_index = frame_index
         self.frame_count = frame_count
 

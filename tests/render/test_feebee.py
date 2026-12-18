@@ -199,6 +199,68 @@ def test_image_format_accepts_strings_and_integer_bit_depth() -> None:
         ImageFormat(output_format="TIFF_16BIT", bit_depth=32)
 
 
+def test_feebee_output_keyword_options_build_validated_format() -> None:
+    """Feebee accepts output options directly without an ImageFormat object."""
+    shader = render.FeebeeColourShader(np.ones((1, 1, 3)))
+    renderer = render.Feebee(
+        file_format="tiff",
+        bit_depth=16,
+        channel_count="RGB",
+        grayscale=False,
+    )
+
+    assert renderer.image_format is not None
+    assert renderer.image_format.output_format is OutputFormat.IMG_TIFF_16BIT
+    assert renderer.image_format.bit_depth is BitDepth.BIT_16
+    assert renderer.image_format.channel_count is ChannelCount.RGB
+    assert renderer.image_format.grayscale is False
+    renderer.verify_input(
+        render.Scene3D([make_mesh(shader)], [make_camera()]),
+    )
+
+
+@pytest.mark.parametrize(
+    ("options", "expected"),
+    (
+        (
+            {"file_format": "bmp", "channel_count": "MONO"},
+            OutputFormat.IMG_BMP_8BIT,
+        ),
+        (
+            {"file_format": "bmp", "channel_count": "RGB"},
+            OutputFormat.IMG_BMP_24BIT,
+        ),
+        (
+            {"file_format": "ppm", "channel_count": "RGB"},
+            OutputFormat.IMG_PPM,
+        ),
+        (
+            {"bit_depth": 16},
+            OutputFormat.IMG_TIFF_16BIT,
+        ),
+    ),
+)
+def test_feebee_output_keyword_options_select_container(
+    options: dict[str, object], expected: OutputFormat,
+) -> None:
+    """Simple container names map to the matching Feebee output variant."""
+    renderer = render.Feebee(**options)  # type: ignore[arg-type]
+    assert renderer.image_format is not None
+    assert renderer.image_format.output_format is expected
+
+
+def test_feebee_output_options_reject_conflicting_image_format() -> None:
+    """Advanced and convenience output APIs must not be mixed."""
+    with pytest.raises(ValueError, match="either image_format"):
+        render.Feebee(image_format=ImageFormat(), bit_depth=8)
+
+
+def test_feebee_output_options_reject_32_bit_depth() -> None:
+    """The convenience API keeps the existing 32-bit rejection."""
+    with pytest.raises(ValueError, match="BitDepth"):
+        render.Feebee(file_format="tiff", bit_depth=32)
+
+
 def test_rtmesh_string_options_are_normalised() -> None:
     """Mesh option strings are converted to the enums used by the backend."""
     mesh = RTMesh()

@@ -41,13 +41,6 @@ from pyvale.feebee.rtmesh import (
     any_mesh_to_rtmesh,
     simdata_to_rtmesh,
 )
-from pyvale.feebee.rtoutputformat import (
-    BitDepth,
-    ChannelCount,
-    ImageFormat,
-    OutputFormat,
-)
-
 # %%
 # Output directory and camera setup
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -142,13 +135,6 @@ if SHOW_SCENE_VISUALISER:
 # Rendering all element types together
 # ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-image_format = ImageFormat(
-    output_format=OutputFormat.IMG_BMP_24BIT,
-    bit_depth=BitDepth.BIT_8,
-    channel_count=ChannelCount.RGB,
-    grayscale=False,
-)
-
 config = FeebeeConfig(
     antialiasing_samples=8,
     output_dir=out_dir,
@@ -156,7 +142,12 @@ config = FeebeeConfig(
 )
 scene = Scene3D(meshes=meshes, cameras=[camera])
 renderer = Feebee(
-    config, image_format=image_format, frame_index=0,
+    config,
+    file_format="bmp",
+    bit_depth=8,
+    channel_count="RGB",
+    grayscale=False,
+    frame_index=0,
 )
 renderer.render(scene)
 

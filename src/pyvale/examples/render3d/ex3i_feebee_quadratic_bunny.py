@@ -49,12 +49,6 @@ from pyvale.feebee.rtmesh import (
     SurfType,
     any_mesh_to_rtmesh,
 )
-from pyvale.feebee.rtoutputformat import (
-    BitDepth,
-    ChannelCount,
-    ImageFormat,
-    OutputFormat,
-)
 from pyvale.feebee.rtpresets import MaterialPresets
 
 # %%
@@ -198,13 +192,6 @@ speckle_camera = Camera(
     point_camera_target=np.array([0.0, 0.0, -1.0]),
     angle_vertical_view=30.0,
 )
-mono_bmp = ImageFormat(
-    output_format=OutputFormat.IMG_BMP_8BIT,
-    bit_depth=BitDepth.BIT_8,
-    channel_count=ChannelCount.MONO,
-    grayscale=True,
-)
-
 speckle_config = FeebeeConfig(
     antialiasing_samples=12,
     output_dir=speckle_dir,
@@ -251,7 +238,10 @@ for use_manual_seams, output_dir in ((False, automatic_dir), (True, speckle_dir)
     speckle_scene = Scene3D(meshes=[speckle_bunny], cameras=[speckle_camera])
     speckle_renderer = Feebee(
         replace(speckle_config, output_dir=output_dir),
-        image_format=mono_bmp,
+        file_format="bmp",
+        bit_depth=8,
+        channel_count="MONO",
+        grayscale=True,
         frame_index=0,
     )
     speckle_renderer.render(speckle_scene)
@@ -362,13 +352,6 @@ if SHOW_SCENE_VISUALISER:
 
     SceneVisualiser(flight_meshes, flight_camera)
 
-rgb_bmp = ImageFormat(
-    output_format=OutputFormat.IMG_BMP_24BIT,
-    bit_depth=BitDepth.BIT_8,
-    channel_count=ChannelCount.RGB,
-    grayscale=False,
-)
-
 flight_config = FeebeeConfig(
     antialiasing_samples=16,
     output_dir=flight_dir,
@@ -378,7 +361,12 @@ flight_config = FeebeeConfig(
 )
 flight_scene = Scene3D(meshes=flight_meshes, cameras=[flight_camera])
 flight_renderer = Feebee(
-    flight_config, image_format=rgb_bmp, frame_index=0,
+    flight_config,
+    file_format="bmp",
+    bit_depth=8,
+    channel_count="RGB",
+    grayscale=False,
+    frame_index=0,
 )
 flight_renderer.render(flight_scene)
 

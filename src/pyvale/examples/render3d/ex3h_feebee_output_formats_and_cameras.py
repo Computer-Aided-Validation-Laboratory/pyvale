@@ -17,10 +17,9 @@ This example demonstrates three advanced camera and export capabilities of
 2. **Thin-lens depth of field**: specifying ``focal_length`` (focus distance in
    world units) and ``angle_cone`` (aperture cone angle in degrees) on a
    ``Camera`` enables realistic defocus blur away from the focal plane.
-3. **Output ``ImageFormat`` options**: exporting 8-bit effective greyscale
-   data inside a 8-bit TIFF container (``IMG_TIFF_16BIT`` + ``BitDepth.BIT_16``)
-   as well as inspecting supported formats (``IMG_BMP_8BIT``, ``IMG_BMP_24BIT``,
-   ``IMG_TIFF_8BIT``, ``IMG_TIFF_16BIT``, ``IMG_PPM``).
+3. **Output format options**: using ``Feebee``'s keyword-only options to
+   export greyscale TIFF and RGB BMP images. The advanced ``ImageFormat``
+   object remains available when an exact container variant is needed.
 """
 
 from pathlib import Path
@@ -46,12 +45,6 @@ from pyvale.feebee.rtmesh import (
     Axis,
     SurfType,
     simdata_to_rtmesh,
-)
-from pyvale.feebee.rtoutputformat import (
-    BitDepth,
-    ChannelCount,
-    ImageFormat,
-    OutputFormat,
 )
 
 # %%
@@ -113,13 +106,6 @@ if SHOW_SCENE_VISUALISER:
 
     SceneVisualiser([plate_mesh], cam_left)
 
-tiff_8bit_mono = ImageFormat(
-    output_format=OutputFormat.IMG_TIFF_8BIT,
-    bit_depth=BitDepth.BIT_8,
-    channel_count=ChannelCount.MONO,
-    grayscale=True,
-)
-
 stereo_config = FeebeeConfig(
     antialiasing_samples=16,
     output_dir=stereo_dir,
@@ -128,7 +114,12 @@ stereo_config = FeebeeConfig(
 )
 stereo_scene = Scene3D(meshes=[plate_mesh], cameras=[cam_left, cam_right])
 stereo_renderer = Feebee(
-    stereo_config, image_format=tiff_8bit_mono, frame_index=0,
+    stereo_config,
+    file_format="tiff",
+    bit_depth=8,
+    channel_count="MONO",
+    grayscale=True,
+    frame_index=0,
 )
 stereo_renderer.render(stereo_scene)
 
@@ -192,13 +183,6 @@ if SHOW_SCENE_VISUALISER:
 
     SceneVisualiser([near_cube, far_cube], thin_lens_cam)
 
-bmp_rgb = ImageFormat(
-    output_format=OutputFormat.IMG_BMP_24BIT,
-    bit_depth=BitDepth.BIT_8,
-    channel_count=ChannelCount.RGB,
-    grayscale=False,
-)
-
 dof_config = FeebeeConfig(
     antialiasing_samples=16,
     output_dir=dof_dir,
@@ -206,7 +190,12 @@ dof_config = FeebeeConfig(
 )
 dof_scene = Scene3D(meshes=[near_cube, far_cube], cameras=[thin_lens_cam])
 dof_renderer = Feebee(
-    dof_config, image_format=bmp_rgb, frame_index=0,
+    dof_config,
+    file_format="bmp",
+    bit_depth=8,
+    channel_count="RGB",
+    grayscale=False,
+    frame_index=0,
 )
 dof_renderer.render(dof_scene)
 

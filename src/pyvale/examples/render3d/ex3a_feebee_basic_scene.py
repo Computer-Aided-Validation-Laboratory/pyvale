@@ -27,7 +27,6 @@ from pyvale.render import (
 )
 from pyvale.feebee.rtcamera import Camera
 from pyvale.feebee.rtmesh import simdata_to_rtmesh
-from pyvale.feebee.rtoutputformat import ImageFormat
 
 # %%
 # Output directory
@@ -97,13 +96,6 @@ if SHOW_SCENE_VISUALISER:
 
     SceneVisualiser([plate_mesh], camera)
 
-image_format = ImageFormat(
-    output_format="BMP_24BIT",
-    bit_depth=8,
-    channel_count="RGB",
-    grayscale=False,
-)
-
 config = FeebeeConfig(
     antialiasing_samples=4,
     output_dir=out_dir,
@@ -111,7 +103,12 @@ config = FeebeeConfig(
 )
 scene = Scene3D(meshes=[plate_mesh], cameras=[camera])
 renderer = Feebee(
-    config, image_format=image_format, frame_index=0,
+    config,
+    file_format="bmp",
+    bit_depth=8,
+    channel_count="RGB",
+    grayscale=False,
+    frame_index=0,
 )
 result = renderer.render(scene)
 

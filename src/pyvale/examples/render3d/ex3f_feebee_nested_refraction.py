@@ -47,12 +47,6 @@ from pyvale.feebee.rtmesh import (
     SurfType,
     simdata_to_rtmesh,
 )
-from pyvale.feebee.rtoutputformat import (
-    BitDepth,
-    ChannelCount,
-    ImageFormat,
-    OutputFormat,
-)
 from pyvale.feebee.rtpresets import MaterialPresets
 
 # %%
@@ -151,13 +145,6 @@ if SHOW_SCENE_VISUALISER:
 # ``min_refractive_depth`` based on the number of nested refractive priorities
 # present in the scene.
 
-image_format = ImageFormat(
-    output_format=OutputFormat.IMG_BMP_24BIT,
-    bit_depth=BitDepth.BIT_8,
-    channel_count=ChannelCount.RGB,
-    grayscale=False,
-)
-
 config = FeebeeConfig(
     antialiasing_samples=16,
     output_dir=out_dir,
@@ -167,7 +154,12 @@ config = FeebeeConfig(
 )
 scene = Scene3D(meshes=[outer_glass, inner_water, plate_mesh], cameras=[camera])
 renderer = Feebee(
-    config, image_format=image_format, frame_index=0,
+    config,
+    file_format="bmp",
+    bit_depth=8,
+    channel_count="RGB",
+    grayscale=False,
+    frame_index=0,
 )
 renderer.render(scene)
 

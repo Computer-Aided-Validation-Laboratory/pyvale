@@ -47,12 +47,6 @@ from pyvale.feebee.rtmesh import (
     simdata_to_rtmesh,
     snap_to,
 )
-from pyvale.feebee.rtoutputformat import (
-    BitDepth,
-    ChannelCount,
-    ImageFormat,
-    OutputFormat,
-)
 from pyvale.feebee.rtpresets import MaterialPresets
 
 # %%
@@ -190,13 +184,6 @@ if SHOW_SCENE_VISUALISER:
 # Jacobians for higher-order curved elements), eliminating faceting on spheres
 # and curved surfaces.
 
-image_format = ImageFormat(
-    output_format=OutputFormat.IMG_BMP_24BIT,
-    bit_depth=BitDepth.BIT_8,
-    channel_count=ChannelCount.RGB,
-    grayscale=False,
-)
-
 config = FeebeeConfig(
     antialiasing_samples=16,
     output_dir=out_dir,
@@ -208,7 +195,12 @@ scene = Scene3D(
     cameras=[camera],
 )
 renderer = Feebee(
-    config, image_format=image_format, frame_index=0,
+    config,
+    file_format="bmp",
+    bit_depth=8,
+    channel_count="RGB",
+    grayscale=False,
+    frame_index=0,
 )
 renderer.render(scene)
 
