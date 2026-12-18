@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 import matplotlib.pyplot as plt
 import numpy as np
 import numpy.typing as npt
+from pyvale.roi import sample_at_physical
 
 from pyvale.vfm.constlaw import IConstitutiveLaw
 from pyvale.vfm.experimentdata import (
@@ -113,8 +114,8 @@ class MetricSBVF(IMetric):
     ) -> None:
         x = experiment_data.specimen_geometry.x
         y = experiment_data.specimen_geometry.y
-        roi = experiment_data.specimen_geometry.region_of_interest
-        specimen_mask = roi.sample_specimen_mask(x, y)
+        roi = experiment_data.specimen_geometry.roi
+        specimen_mask = sample_at_physical(roi, x, y)
 
         self._virtual_fields_mesh = generate_virtual_fields_mesh(
             x,

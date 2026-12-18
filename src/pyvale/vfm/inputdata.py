@@ -26,7 +26,7 @@ from pyvale.vfm.inputdatamatchidassembled import (
 )
 from pyvale.vfm.inputdataassembled import AssembledDataConfig, load_assembled_data
 from pyvale.vfm.inputdataplots import _create_diagnostic_plots
-from pyvale.vfm.roi import VfmRegionOfInterest, convert_mask_to_physical_roi
+from pyvale.roi import Roi, convert_mask_to_physical_roi
 from pyvale.vfm.validation import run_validation
 
 
@@ -60,7 +60,7 @@ def process_input_data(
     Path
         Path of the newly created ``experiment_data.yaml`` file
     """
-    region_of_interest: VfmRegionOfInterest | None = None
+    roi: Roi | None = None
     if isinstance(config, AnsysConfig):
         x, y, strain, force, time = load_ansys_data(config)
     elif isinstance(config, MooseConfig):
@@ -72,7 +72,7 @@ def process_input_data(
         strain = matchid_data.strain
         force = matchid_data.force
         time = matchid_data.time
-        region_of_interest = matchid_data.region_of_interest
+        roi = matchid_data.roi
     elif isinstance(config, AssembledDataConfig):
         assembled_data = load_assembled_data(config)
         x = assembled_data.x
@@ -80,7 +80,7 @@ def process_input_data(
         strain = assembled_data.strain
         force = assembled_data.force
         time = assembled_data.time
-        region_of_interest = assembled_data.region_of_interest
+        roi = assembled_data.roi
     else:
         raise TypeError(f"Unsupported VFM input-data config: {type(config)!r}")
 
@@ -92,7 +92,7 @@ def process_input_data(
         time,
         config.thickness,
         config.edge_conditions,
-        region_of_interest,
+        roi,
     )
 
     run_validation(experiment_data)
@@ -125,7 +125,7 @@ def build_vfm_input_data(
     *,
     thickness: float,
     edge_conditions: EdgeConditions,
-    region_of_interest: VfmRegionOfInterest,
+    roi: Roi,
     force_x_label: str | None = None,
     force_y_label: str | None = None,
     strain_labels: tuple[str, str, str] = ("strain_xx", "strain_yy", "strain_xy"),
@@ -208,7 +208,7 @@ def build_vfm_input_data(
     x_grid, y_grid = np.meshgrid(x_axis, y_axis)
     vfm_input = _build_experiment_data(
         x_grid, y_grid, strain, force, time.copy(), thickness, edge_conditions,
-        region_of_interest,
+        roi,
     )
     run_validation(vfm_input)
     return vfm_input
@@ -241,7 +241,7 @@ def _build_experiment_data(
     time: npt.NDArray[np.float64],
     thickness: float,
     edge_conditions: EdgeConditions,
-    region_of_interest: VfmRegionOfInterest | None = None,
+    roi: Roi | None = None,
 ) -> VfmInputData:
 
     # If no region of interest is provided, use the finite strain values to define it.
@@ -249,15 +249,13 @@ def _build_experiment_data(
     # but it is useful for testing and debugging. Future versions of this code will
     # seek to provide clearer, more robust guidance on how to define the region of interest
     # for real experiments.
-    if region_of_interest is None:
+    if roi is None:
         specimen_mask = np.isfinite(strain[0, 0, :, :])
-        region_of_interest = VfmRegionOfInterest.from_definition(
-            convert_mask_to_physical_roi(
-                specimen_mask,
-                x,
-                y,
-                simplification_pixels=0.0
-            )
+        roi = convert_mask_to_physical_roi(
+            specimen_mask,
+            x,
+            y,
+            simplification_pixels=0.0
         )
 
     element_area = (
@@ -272,7 +270,7 @@ def _build_experiment_data(
         y,
         pixel_area,
         thickness,
-        region_of_interest
+        roi
     )
 
     boundary_conditions = BoundaryConditions(

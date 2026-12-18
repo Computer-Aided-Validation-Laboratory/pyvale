@@ -15,7 +15,7 @@ from shapely.geometry import GeometryCollection, MultiPolygon, Polygon, box
 from shapely.geometry.base import BaseGeometry
 
 from pyvale.vfm.experimentdata import SpecimenGeometry
-from pyvale.vfm.roi import build_roi_geometry
+from pyvale.roi import build_roi_geometry, sample_at_physical
 from pyvale.vfm.vfmesh import _generate_data_mesh_nodal_coord
 
 
@@ -62,7 +62,8 @@ class SliceAssignmentPartition(Protocol):
 def _build_valid_point_mask(
     specimen_geometry: SpecimenGeometry,
 ) -> npt.NDArray[np.bool_]:
-    specimen_mask = specimen_geometry.region_of_interest.sample_specimen_mask(
+    specimen_mask = sample_at_physical(
+        specimen_geometry.roi,
         specimen_geometry.x,
         specimen_geometry.y,
     )
@@ -280,7 +281,7 @@ def build_slice_area_partition(
 
     spans = np.diff(boundaries)
     centres = 0.5 * (boundaries[:-1] + boundaries[1:])
-    roi_geometry = build_roi_geometry(specimen_geometry.region_of_interest.roi_definition)
+    roi_geometry = build_roi_geometry(specimen_geometry.roi)
     slice_geometries, geometric_areas = _build_slice_geometries(
         roi_geometry=roi_geometry,
         axis=config.axis,
@@ -421,7 +422,7 @@ def plot_slice_area_partition_diagnostic(
             )
         )
 
-    roi_geometry = build_roi_geometry(specimen_geometry.region_of_interest.roi_definition)
+    roi_geometry = build_roi_geometry(specimen_geometry.roi)
     _plot_geometry_boundaries(ax, roi_geometry, color="black", linewidth=1.6)
 
     colours = ("#F58518", "#54A24B", "#E45756", "#72B7B2")

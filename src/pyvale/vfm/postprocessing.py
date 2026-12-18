@@ -16,6 +16,7 @@ from typing import Literal
 import matplotlib.pyplot as plt
 import numpy as np
 import numpy.typing as npt
+from pyvale.roi import sample_at_physical
 
 from pyvale.vfm.constlaw import IConstitutiveLaw
 from pyvale.vfm.constlaws import IsotropicVonMisesElastoplasticity
@@ -770,7 +771,8 @@ def parameter_label(name: str) -> str:
 def specimen_mask(
     experiment_data: VfmInputData,
 ) -> npt.NDArray[np.bool_]:
-    return experiment_data.specimen_geometry.region_of_interest.sample_specimen_mask(
+    return sample_at_physical(
+        experiment_data.specimen_geometry.roi,
         experiment_data.specimen_geometry.x,
         experiment_data.specimen_geometry.y,
     )
