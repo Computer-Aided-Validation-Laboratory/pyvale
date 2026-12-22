@@ -37,9 +37,10 @@
 // t_values: MAX_ELEMENTS_PER_LEAF (currently = 4) x 8 (double) = 32 bytes 
 // Total: 224 bytes
 struct IntersectionOutput {
-    Eigen::ArrayXXd elem_interp_coords; // E.g., barycentric coordinates for TRI3, bilinear interpolation coords for QUAD4
-    EiVectorD3d geometric_normals;
-    Eigen::Array<double, Eigen::Dynamic, 1> t_values;
+    EiLeafArray3d elem_interp_coords; // E.g., barycentric coordinates for TRI3, bilinear interpolation coords for QUAD4
+    EiLeafMatrix3d geometric_normals;
+    EiLeafArray1d t_values;
+    unsigned int active_count {0};
 };
 
 // ================================================================================
@@ -521,7 +522,8 @@ void overwrite_intersection_tri6(HitRecord& intersection_record,
  */
 IntersectionOutput intersect_bvh_tri3(const Ray& ray,
     const std::vector<double>& node_coords,
-    const unsigned int bvh_node_triangle_count);
+    const unsigned int bvh_node_triangle_count,
+    const unsigned int element_offset = 0);
 
 /**
  * @brief Intersects a ray with QUAD4 elements stored in a BVH node.
@@ -539,7 +541,8 @@ IntersectionOutput intersect_bvh_tri3(const Ray& ray,
  */
 IntersectionOutput intersect_bvh_quad4(const Ray& ray,
     const std::vector<double>& node_coords,
-    const unsigned int bvh_node_quad_count);
+    const unsigned int bvh_node_quad_count,
+    const unsigned int element_offset = 0);
 
 /**
  * @brief Intersects a ray with QUAD8 elements stored in a BVH node.
@@ -557,7 +560,8 @@ IntersectionOutput intersect_bvh_quad4(const Ray& ray,
  */
 IntersectionOutput intersect_bvh_quad8(const Ray& ray,
     const std::vector<double>& node_coords,
-    const unsigned int bvh_node_quad_count);
+    const unsigned int bvh_node_quad_count,
+    const unsigned int element_offset = 0);
     
 /**
  * @brief Intersects a ray with QUAD9 elements stored in a BVH node.
@@ -576,7 +580,8 @@ IntersectionOutput intersect_bvh_quad8(const Ray& ray,
  */
 IntersectionOutput intersect_bvh_quad9(const Ray& ray,
     const std::vector<double>& node_coords,
-    const unsigned int bvh_node_quad_count);
+    const unsigned int bvh_node_quad_count,
+    const unsigned int element_offset = 0);
 
 /**
  * @brief Intersects a ray with TRI6 elements stored in a BVH node.
@@ -594,7 +599,8 @@ IntersectionOutput intersect_bvh_quad9(const Ray& ray,
  */
 IntersectionOutput intersect_bvh_tri6(const Ray& ray,
     const std::vector<double>& node_coords,
-    const unsigned int bvh_node_triangle_count);
+    const unsigned int bvh_node_triangle_count,
+    const unsigned int element_offset = 0);
     
 // ================================================================================
 // Curved elements: Single-element intersections

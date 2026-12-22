@@ -278,9 +278,9 @@ void build_BLAS(BLAS &mesh_bvh,
 
     // std::cout << nodes_per_element << '\n';
 
-    // DEBUG HINT: If your render isn't correct and you want to test the intersection without potential influences from the BVH, set MAX_ELEMENT_PER_LEAF
+    // DEBUG HINT: If your render isn't correct and you want to test the intersection without potential influences from the BVH, set MAX_ELEMENTS_PER_LEAF
     // to mesh_element_count (just noting that you either have to read and hardcode the value or change type from constexpr)
-    static constexpr int MAX_ELEMENTS_PER_LEAF = 4; // Max number of mesh faces per leaf node. According to research 4-16 range works best
+    // Uses shared MAX_ELEMENTS_PER_LEAF from rtelemconstants.h
     //int MAX_ELEMENTS_PER_LEAF = mesh_element_count; // Max number of mesh faces per leaf node. According to research 4-16 range works best
 
     // DFS implementation so LIFO

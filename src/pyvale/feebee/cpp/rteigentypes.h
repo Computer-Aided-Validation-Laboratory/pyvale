@@ -49,6 +49,34 @@ using EiArrayD3d = Eigen::Array<double, Eigen::Dynamic, 3, Eigen::StorageOptions
 using EiArrayD1d = Eigen::Array<double, Eigen::Dynamic, 1>; //D1d = (Dynamic, 1), double. 1 row = 1 element of a mesh
 using EiBoolMask = Eigen::Array<bool, Eigen::Dynamic, 1>; // Boolean array. Used for boolean masks where 1 row = 1 element of a mesh
 
+// Fixed-capacity leaf types (MAX_ELEMENTS_PER_LEAF lanes, stack-allocated, zero heap allocation)
+using EiLeafMatrix3d = Eigen::Matrix<double, MAX_ELEMENTS_PER_LEAF, NODE_COORDINATES, Eigen::StorageOptions::RowMajor>;
+using EiLeafArray3d = Eigen::Array<double, MAX_ELEMENTS_PER_LEAF, NODE_COORDINATES, Eigen::StorageOptions::RowMajor>;
+using EiLeafArray1d = Eigen::Array<double, MAX_ELEMENTS_PER_LEAF, 1>;
+using EiLeafBoolMask = Eigen::Array<bool, MAX_ELEMENTS_PER_LEAF, 1>;
+
+inline EiLeafMatrix3d cross_rowwise_leaf(const EiLeafMatrix3d& mat1, const EiLeafMatrix3d& mat2) {
+    EiLeafMatrix3d result;
+    result.col(0) = mat1.col(1).cwiseProduct(mat2.col(2)) - mat1.col(2).cwiseProduct(mat2.col(1));
+    result.col(1) = mat1.col(2).cwiseProduct(mat2.col(0)) - mat1.col(0).cwiseProduct(mat2.col(2));
+    result.col(2) = mat1.col(0).cwiseProduct(mat2.col(1)) - mat1.col(1).cwiseProduct(mat2.col(0));
+    return result;
+}
+
+inline EiLeafArray1d dot_rowwise_leaf(const EiLeafArray3d& mat1, const EiLeafArray3d& mat2) {
+    return (mat1 * mat2).rowwise().sum();
+}
+
+inline EiLeafArray3d lerp_leaf(const EiLeafArray3d& points_A,
+    const EiLeafArray3d& points_B,
+    const EiLeafArray1d& weights) {
+    EiLeafArray3d result;
+    result.col(0) = (1.0 - weights) * points_A.col(0) + weights * points_B.col(0);
+    result.col(1) = (1.0 - weights) * points_A.col(1) + weights * points_B.col(1);
+    result.col(2) = (1.0 - weights) * points_A.col(2) + weights * points_B.col(2);
+    return result;
+}
+
 
 // ================================================================================
 // Custom Eigen algebra functions (for our custom types)

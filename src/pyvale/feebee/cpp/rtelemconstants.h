@@ -13,6 +13,7 @@
 // Doesn't hurt performance, and it is very useful for working with flat arrays
 constexpr int8_t NODE_COORDINATES = 3; // number of coordinates per each mesh node (x,y,z). Used for some of flat indexing
 constexpr int8_t UV_COORDINATES = 2; // number of coordinates used for texturing (u,v). Used for some indexing
+constexpr unsigned int MAX_ELEMENTS_PER_LEAF = 4; // Nominal maximum primitives per BVH leaf (also fixed-capacity chunk size)
 
 /**
  * @brief Enum storing the number of nodes per element.
