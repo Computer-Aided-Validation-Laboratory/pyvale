@@ -314,7 +314,7 @@ struct BLAS {
     double thickness {1.0}; // Thickness of a SHELL mesh; unused for solids
     // Function pointer will be 8 bytes in 64-bit system, 4 in a 32x, so this should be the best positioning of those for memory alignment
     // Function pointer for writing intersection data into a HitRecord. Allows specialising how intersection attributes are computed based on element type and surface representation (solid color, texture, etc.).
-    IntersectionOutput (*intersection_function_ptr)(const Ray&, const std::vector<double>& node_coords, const unsigned int bvh_node_element_count) {nullptr}; // Ray-mesh element intersection check (TRI3, QUAD4, etc.) pointer
+    IntersectionOutput (*intersection_function_ptr)(const Ray&, const std::vector<double>& node_coords, const unsigned int bvh_node_element_count, const unsigned int element_offset) {nullptr}; // Ray-mesh element intersection check (TRI3, QUAD4, etc.) pointer
     void (*overwrite_intersection_function_ptr)(HitRecord&,const BLAS_Node&, const Texture& texture, Eigen::Index min_row_idx) {nullptr}; 
     // Function pointer for evaluating ray–mesh material interaction
     void (*ray_material_ptr)(const RayState& current_state, HitRecord& intersection_record, const EiVector3d& albedo, std::vector<RayState>& stack, EiVector3d& total_color, const double offset) {nullptr};

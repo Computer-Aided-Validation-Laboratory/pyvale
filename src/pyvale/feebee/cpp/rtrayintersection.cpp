@@ -26,97 +26,85 @@
 
 IntersectionOutput intersect_bvh_tri3(const Ray& ray,
     const std::vector<double>& node_coords,
-    const unsigned int bvh_node_triangle_count) {
+    const unsigned int bvh_node_triangle_count,
+    const unsigned int element_offset) {
 
     // Go through all the triangles and find an intersection of each triangle with a ray
-    static constexpr int NODES_PER_ELEMENT = static_cast<int>(ElementNodeCount::TRI3); // Number of nodes per triangle/quad. Used for some of flat indexing.
+    static constexpr int NODES_PER_ELEMENT = static_cast<int>(ElementNodeCount::TRI3);
     static constexpr double EPSILON = 1e-12;
-    // Ray data broadcasted to use in vectorised operations on matrices
-    // This is faster than doing it in a loop
-    EiVectorD3d ray_directions = ray.direction.replicate(bvh_node_triangle_count, 1);
-    EiArrayD3d ray_origins = ray.origin.replicate(bvh_node_triangle_count, 1).array();
+    const unsigned int active_count = std::min(bvh_node_triangle_count, MAX_ELEMENTS_PER_LEAF);
 
-    // Define default negative output if there is no intersection
     IntersectionOutput negative_output{
-        Eigen::ArrayXXd(bvh_node_triangle_count, NODE_COORDINATES),
-        EiVectorD3d::Zero(bvh_node_triangle_count, NODE_COORDINATES),
-        Eigen::Vector<double, Eigen::Dynamic>::Constant(bvh_node_triangle_count, 1, std::numeric_limits<double>::infinity())
+        EiLeafArray3d::Zero(),
+        EiLeafMatrix3d::Zero(),
+        EiLeafArray1d::Constant(std::numeric_limits<double>::infinity()),
+        active_count
     };
+    if (active_count == 0) {
+        return negative_output;
+    }
 
-    // Calculations - edges and normals
-    EiMatrixDd edge0(bvh_node_triangle_count, NODE_COORDINATES), nEdge2(bvh_node_triangle_count, NODE_COORDINATES); // shape (faces, 3) each
-    EiArrayDd  nodes0(bvh_node_triangle_count, NODE_COORDINATES);
-    // Go over all TRI3s in the node to find corner and edge coordinates
-    // Node coords are stored as [xyz, xyz, xyz...]
-    for (int triangle_idx = 0; triangle_idx < bvh_node_triangle_count; triangle_idx++) {
-        int base_stride = triangle_idx * NODES_PER_ELEMENT * NODE_COORDINATES;
-        // Go over x, y, z coordinates
-        for (int j = 0; j < NODE_COORDINATES; j++) {
-            // Access n-th node via base_stride + n, where n e [0, 2] for TRI3
-            // Then use access x, y, z coordinates in flattened array
-            // E.g., [base_stride + 1 * NODE_COORDINATES + 2] would be node_1, coordinate z
+    EiLeafMatrix3d ray_directions;
+    EiLeafArray3d ray_origins;
+    EiLeafMatrix3d edge0 = EiLeafMatrix3d::Zero();
+    EiLeafMatrix3d nEdge2 = EiLeafMatrix3d::Zero();
+    EiLeafArray3d nodes0 = EiLeafArray3d::Zero();
+    EiLeafBoolMask lane_active = EiLeafBoolMask::Constant(false);
+
+    for (unsigned int lane = 0; lane < MAX_ELEMENTS_PER_LEAF; ++lane) {
+        ray_directions.row(lane) = ray.direction;
+        ray_origins.row(lane) = ray.origin.array();
+    }
+
+    for (unsigned int triangle_idx = 0; triangle_idx < active_count; ++triangle_idx) {
+        lane_active(triangle_idx) = true;
+        const size_t base_stride = static_cast<size_t>(element_offset + triangle_idx) * NODES_PER_ELEMENT * NODE_COORDINATES;
+        for (int j = 0; j < NODE_COORDINATES; ++j) {
             nodes0(triangle_idx, j) = node_coords[base_stride + 0 * NODE_COORDINATES + j];
             edge0(triangle_idx, j) = node_coords[base_stride + 1 * NODE_COORDINATES + j] - node_coords[base_stride + 0 * NODE_COORDINATES + j];
             nEdge2(triangle_idx, j) = node_coords[base_stride + 2 * NODE_COORDINATES + j] - node_coords[base_stride + 0 * NODE_COORDINATES + j];
         }
     }
 
-    EiVectorD3d geometric_normals = cross_rowwise(edge0, nEdge2); // not normalised! Shape (faces, 3)
+    EiLeafMatrix3d geometric_normals = cross_rowwise_leaf(edge0, nEdge2);
 
     // Step 1: Quantities for the Moller Trumbore method
-    EiArrayD3d p_vec = cross_rowwise(ray_directions, nEdge2); // Assigns a vector to an array variable, but Eigen automatically converts so long as the underlying sizes are correct at initialization. Shape (faces, 3)
-    EiArrayD1d discriminants = dot_rowwise(edge0, p_vec);  // Row-wise dot product; shape (faces, 1)
+    EiLeafArray3d p_vec = cross_rowwise_leaf(ray_directions, nEdge2).array();
+    EiLeafArray1d discriminants = dot_rowwise_leaf(edge0.array(), p_vec);
 
-    // Step 2: Culling.
-    //Discriminant negative -> triangle is back-facing. If discriminant is close to 0, ray and triangle are parallel and ray misses the triangle.
-    EiBoolMask valid_mask = discriminants.abs() > EPSILON;
-    // PREVIOUS VERSION 
-    /*
-    EiBoolMask valid_mask = (discriminants > EPSILON) && (discriminants > 0); // old
-    if (!valid_mask.any()) {
-        //std::cout << "Condition 1 triggered" << std::endl;
-        return negative_output; // No intersection - return infinity
-    }
-*/
+    // Step 2: Culling
+    EiLeafBoolMask valid_mask = lane_active && (discriminants.abs() > EPSILON);
+
     // Step 3: Test if ray is in front of the triangle
-    EiArrayD1d inverse_discriminants = discriminants.inverse(); // Element-wise inverse. shape (faces, 1)
-    EiArrayD3d t_vec = ray_origins - nodes0; // shape (faces, 3)
-    EiArrayD1d barycentric_u = dot_rowwise(t_vec, p_vec) * inverse_discriminants; // shape (faces, 1)
-    valid_mask = valid_mask && (barycentric_u >= 0) && (barycentric_u <= 1);
+    EiLeafArray1d safe_discriminants = valid_mask.select(discriminants, 1.0);
+    EiLeafArray1d inverse_discriminants = safe_discriminants.inverse();
+    EiLeafArray3d t_vec = ray_origins - nodes0;
+    EiLeafArray1d barycentric_u = dot_rowwise_leaf(t_vec, p_vec) * inverse_discriminants;
+    valid_mask = valid_mask && (barycentric_u >= 0.0) && (barycentric_u <= 1.0);
     if (!valid_mask.any()) {
-        //std::cout << "Condition 2 triggered" << std::endl;
-        return negative_output; // No intersection - return infinity
+        return negative_output;
     }
 
-    EiArrayD3d q_vec = cross_rowwise(t_vec.matrix(), edge0); // shape (faces, 3)
-    EiArrayD1d barycentric_v = dot_rowwise(ray_directions, q_vec) * inverse_discriminants; // shape (faces, 1)
-    // Check barycentric_v and sum
-    valid_mask = valid_mask && (barycentric_v >= 0) && ((barycentric_u + barycentric_v) <= 1);
-    // t values
-    EiArrayD1d t_values = dot_rowwise(nEdge2, q_vec) * inverse_discriminants; // shape (faces, 1)
+    EiLeafArray3d q_vec = cross_rowwise_leaf(t_vec.matrix(), edge0).array();
+    EiLeafArray1d barycentric_v = dot_rowwise_leaf(ray_directions.array(), q_vec) * inverse_discriminants;
+    valid_mask = valid_mask && (barycentric_v >= 0.0) && ((barycentric_u + barycentric_v) <= 1.0);
+
+    EiLeafArray1d t_values = dot_rowwise_leaf(nEdge2.array(), q_vec) * inverse_discriminants;
     valid_mask = valid_mask && (t_values >= ray.t_min) && (t_values <= ray.t_max);
 
-    // Iterate through all t_values and set them to infinity if they don't satisfy the conditions imposed by the mask
-    for (int i = 0; i < t_values.rows(); ++i) {
-        for (int j = 0; j < t_values.cols(); ++j) {
-            if (!valid_mask(i, j)) {
-                t_values(i, j) = std::numeric_limits<double>::infinity();
-            }
+    for (unsigned int i = 0; i < MAX_ELEMENTS_PER_LEAF; ++i) {
+        if (!valid_mask(i)) {
+            t_values(i) = std::numeric_limits<double>::infinity();
         }
     }
-    // Create an array for barycentric coordinates so we can do things element-wise with those
-    Eigen::ArrayXXd barycentric_coordinates(bvh_node_triangle_count, NODE_COORDINATES);
-    EiArrayD1d barycentric_w = 1.0 - barycentric_u - barycentric_v; // barycentric_w
+
+    EiLeafArray3d barycentric_coordinates = EiLeafArray3d::Zero();
+    EiLeafArray1d barycentric_w = 1.0 - barycentric_u - barycentric_v;
     barycentric_coordinates.col(0) = barycentric_w;
     barycentric_coordinates.col(1) = barycentric_u;
     barycentric_coordinates.col(2) = barycentric_v;
-    //EiVectorD3d shading_normals = ;
-    /* Original order (u, v, w), but not representative of our and the texture does not render correctly 
-    barycentric_coordinates.col(0) = barycentric_u;
-    barycentric_coordinates.col(1) = barycentric_v;
-    barycentric_coordinates.col(2) = barycentric_w;
-    */
-    return IntersectionOutput{ barycentric_coordinates, geometric_normals, t_values };
+
+    return IntersectionOutput{ barycentric_coordinates, geometric_normals, t_values, active_count };
 }
 
 // ================================================================================
@@ -125,184 +113,150 @@ IntersectionOutput intersect_bvh_tri3(const Ray& ray,
 
 IntersectionOutput intersect_bvh_quad4(const Ray& ray,
     const std::vector<double>& node_coords,
-    const unsigned int bvh_node_quad_count){
-    // Go through all the quads and find an intersection of each quad with a ray
-    // Method based on NVIDIA 2019, E. Haines, T. Akenine-Möller (eds.), Ray Tracing Gems, https://doi.org/10.1007/978-1-4842-4427-2_8 that should work for non-planar quads
-    // More specifically: Chapter 8, "Cool Patches: A Geometric Approach to Ray/Bilinear Patch Intersections" by A. Reshetov
-
+    const unsigned int bvh_node_quad_count,
+    const unsigned int element_offset){
     static constexpr int COORDS_PER_ELEMENT = static_cast<int>(ElementNodeCount::QUAD4) * NODE_COORDINATES;
-    // TO DO:
-    // Either scale these based on average element length (available in Python; but has to be individual per mesh (in case we have big and small quad in the scene);or
-    // Stop users from making their quads too small and keep a single value
-    // QUAD4 seem to be very sensitive to this epsilon and it's hard to find a common ground. Particularly sensitive for refractive materials if using Schlick (Fresnel seems more forgiving?))
-    //static constexpr double EPSILON = 1e-8; // Usually fixes bigger quads
-    static constexpr double EPSILON = 1e-11; // This is better for smaller meshes, where average element length is 1e-4 or smaller
-    
-    // 1. COORDINATES AND EDGES
-    // Ray data broadcasted to use in vectorised operations on matrices
-    // This is faster than doing it in a loop
-    EiVectorD3d ray_directions = ray.direction.replicate(bvh_node_quad_count, 1);
-    EiArrayD3d ray_origins = ray.origin.replicate(bvh_node_quad_count, 1).array();
+    static constexpr double EPSILON = 1e-11;
+    const unsigned int active_count = std::min(bvh_node_quad_count, MAX_ELEMENTS_PER_LEAF);
 
-    // Define default negative output if there is no intersection
     IntersectionOutput negative_output{
-        Eigen::ArrayXXd(bvh_node_quad_count, NODE_COORDINATES), // elem_interp_coords
-        EiVectorD3d::Zero(bvh_node_quad_count, NODE_COORDINATES), //  geometric_normals
-        Eigen::Vector<double, Eigen::Dynamic>::Constant(bvh_node_quad_count, 1, std::numeric_limits<double>::infinity()) // t_values
+        EiLeafArray3d::Zero(),
+        EiLeafMatrix3d::Zero(),
+        EiLeafArray1d::Constant(std::numeric_limits<double>::infinity()),
+        active_count
     };
+    if (active_count == 0) {
+        return negative_output;
+    }
 
-    // 4 corner coordinates, where bl - bottom left, br - bottom right, tr - top right, tl - top left. 
-    EiArrayD3d corners_bl(bvh_node_quad_count, NODE_COORDINATES), corners_br(bvh_node_quad_count, NODE_COORDINATES), corners_tr(bvh_node_quad_count, NODE_COORDINATES), corners_tl(bvh_node_quad_count, NODE_COORDINATES); // shape (faces, 3) each
-    EiArrayD3d edges_bottom(bvh_node_quad_count, NODE_COORDINATES), edges_top(bvh_node_quad_count, NODE_COORDINATES), edges_right(bvh_node_quad_count, NODE_COORDINATES), edges_left(bvh_node_quad_count, NODE_COORDINATES); // shape (faces, 3) each
+    EiLeafMatrix3d ray_directions;
+    EiLeafArray3d ray_origins;
+    EiLeafArray3d corners_bl = EiLeafArray3d::Zero();
+    EiLeafArray3d corners_br = EiLeafArray3d::Zero();
+    EiLeafArray3d corners_tr = EiLeafArray3d::Zero();
+    EiLeafArray3d corners_tl = EiLeafArray3d::Zero();
+    EiLeafArray3d edges_bottom = EiLeafArray3d::Zero();
+    EiLeafArray3d edges_top = EiLeafArray3d::Zero();
+    EiLeafArray3d edges_right = EiLeafArray3d::Zero();
+    EiLeafArray3d edges_left = EiLeafArray3d::Zero();
+    EiLeafBoolMask lane_active = EiLeafBoolMask::Constant(false);
 
-    // Go over all quads in the node to find corner and edge coordinates
-    // Node coords are stored as [xyz, xyz, xyz...]
-    for (int quad_idx = 0; quad_idx < bvh_node_quad_count; quad_idx++) {
-        int base_stride = quad_idx * COORDS_PER_ELEMENT;
-        // Go over x, y, z coordinates
-        for (int j = 0; j < NODE_COORDINATES; j++) {
-            // Access n-th node via base_stride + n, where n e [0, 3] for QUAD4
-            // Then use access x, y, z coordinates in flattened array
-            // E.g., [base_stride + 1 * NODE_COORDINATES + 2] would be node_1, coordinate z
-            corners_bl(quad_idx, j) = node_coords[base_stride + 0 * NODE_COORDINATES + j]; // Bottom left corner coordinates; q00 in paper
-            corners_br(quad_idx, j) = node_coords[base_stride + 1 * NODE_COORDINATES + j]; // Bottom right corner coordinates; q10 in paper
-            corners_tr(quad_idx, j) = node_coords[base_stride + 2 * NODE_COORDINATES + j]; // Top right corner coordinates; q11 in paper
-            corners_tl(quad_idx, j) = node_coords[base_stride + 3 * NODE_COORDINATES + j]; // Top left corner coordinates; q01 in paper
-            edges_left(quad_idx, j) = corners_tl(quad_idx, j) - corners_bl(quad_idx, j); // Left edge; e00 in paper
-            edges_right(quad_idx, j) = corners_tr(quad_idx, j) -corners_br(quad_idx, j); // Right edge; e11 in paper
-            edges_bottom(quad_idx, j) = corners_br(quad_idx,j) - corners_bl(quad_idx, j); // Bottom edge; e10 in paper
-            edges_top(quad_idx, j) = corners_tr(quad_idx, j) - corners_tl(quad_idx, j); // Top edge
+    for (unsigned int lane = 0; lane < MAX_ELEMENTS_PER_LEAF; ++lane) {
+        ray_directions.row(lane) = ray.direction;
+        ray_origins.row(lane) = ray.origin.array();
+    }
+
+    for (unsigned int quad_idx = 0; quad_idx < active_count; ++quad_idx) {
+        lane_active(quad_idx) = true;
+        const size_t base_stride = static_cast<size_t>(element_offset + quad_idx) * COORDS_PER_ELEMENT;
+        for (int j = 0; j < NODE_COORDINATES; ++j) {
+            corners_bl(quad_idx, j) = node_coords[base_stride + 0 * NODE_COORDINATES + j];
+            corners_br(quad_idx, j) = node_coords[base_stride + 1 * NODE_COORDINATES + j];
+            corners_tr(quad_idx, j) = node_coords[base_stride + 2 * NODE_COORDINATES + j];
+            corners_tl(quad_idx, j) = node_coords[base_stride + 3 * NODE_COORDINATES + j];
+            edges_left(quad_idx, j) = corners_tl(quad_idx, j) - corners_bl(quad_idx, j);
+            edges_right(quad_idx, j) = corners_tr(quad_idx, j) - corners_br(quad_idx, j);
+            edges_bottom(quad_idx, j) = corners_br(quad_idx, j) - corners_bl(quad_idx, j);
+            edges_top(quad_idx, j) = corners_tr(quad_idx, j) - corners_tl(quad_idx, j);
         }
     }
 
-    EiArrayD3d normals = cross_rowwise(corners_br-corners_bl, corners_tl-corners_tr).array(); // not normalised! Shape (faces,3); original code
-    // Translate only the coordinates that need ray-origin subtraction
+    EiLeafArray3d normals = cross_rowwise_leaf((corners_br - corners_bl).matrix(), (corners_tl - corners_tr).matrix()).array();
     corners_bl -= ray_origins;
     corners_br -= ray_origins;
 
-    // 2. SOLVING THE INTERSECTION
-
     // 1. Solve quadratic a + b*u + c*u^2
-    EiArrayD1d a = dot_rowwise(cross_rowwise(corners_bl, ray_directions), edges_left); // Row-wise dot product; shape (faces, 1)
-    EiArrayD1d c = dot_rowwise(normals, ray_directions); //
-    EiArrayD1d b = dot_rowwise(cross_rowwise(corners_br, ray_directions), edges_right);
-    b = b - (a + c); 
-    EiArrayD1d discriminants = b.square() - 4*a*c; // Shape (faces, 1)
-    // Discriminant negative -> triangle is back-facing. If discriminant is close to 0, ray and triangle are parallel and ray misses the triangle.
-    //EiBoolMask valid_mask = (discriminants > EPSILON) && (discriminants > 0); // Shape (faces, 1)
-    EiBoolMask valid_mask = (discriminants > EPSILON); // Shape (faces, 1)
+    EiLeafArray1d a = dot_rowwise_leaf(cross_rowwise_leaf(corners_bl.matrix(), ray_directions).array(), edges_left);
+    EiLeafArray1d c = dot_rowwise_leaf(normals, ray_directions.array());
+    EiLeafArray1d b = dot_rowwise_leaf(cross_rowwise_leaf(corners_br.matrix(), ray_directions).array(), edges_right);
+    b = b - (a + c);
+    EiLeafArray1d discriminants = b.square() - 4.0 * a * c;
+    EiLeafBoolMask valid_mask = lane_active && (discriminants > EPSILON);
     if (!valid_mask.any()) {
-        //std::cout << "Condition 1 triggered" << std::endl;
-        return negative_output; // No intersection - return infinity
+        return negative_output;
     }
-    discriminants = discriminants.sqrt(); // Pre-compute square root of discriminant
-    // Two roots (u_1, u_2)
-    EiArrayD1d u1(bvh_node_quad_count, 1), u2(bvh_node_quad_count, 1);
+    discriminants = valid_mask.select(discriminants, 0.0).sqrt();
 
-    // We can have c == 0 or c!=0 so create two masks for these cases to handle the vectorised version properly
-    // c == 0 => Trapezoid, only one root
-    EiBoolMask c_zero_mask = c.abs() < EPSILON; // Shape (faces, 1)
-    // c != 0 => Stanford model
-    EiBoolMask c_nonzero_mask = !c_zero_mask; // Shape (faces, 1)
+    EiLeafArray1d u1 = EiLeafArray1d::Constant(-1.0);
+    EiLeafArray1d u2 = EiLeafArray1d::Constant(-1.0);
 
-    // Additionally check b values to avoid division by 0
-    EiBoolMask b_zero_mask = b.abs() < EPSILON;
-    EiArrayD1d safe_b = (!b_zero_mask).select(b, 1.0);
+    EiLeafBoolMask c_zero_mask = c.abs() < EPSILON;
+    EiLeafBoolMask c_nonzero_mask = !c_zero_mask;
+    EiLeafBoolMask b_zero_mask = b.abs() < EPSILON;
+    EiLeafArray1d safe_b = (!b_zero_mask).select(b, 1.0);
+    EiLeafArray1d safe_c = c_nonzero_mask.select(c, 1.0);
 
-    // 2. Compute roots
     // 2.1. Trapezoid branch
-    //u1 = c_zero_mask.select(-a/b, u1); // Equivalent of if (c == 0) { u_1 = -a/b; } else { u_1 = u1; } (where u1 is undefined here, but will be found for the other branch)
-    // Safer version with avoiding division by b ~ 0. Set to -1 otherwise as solution not found
-    EiArrayD1d trapezoid_u1 = (!b_zero_mask).select(-a / safe_b, -1.0);
-    u1 = c_zero_mask.select(trapezoid_u1, u1); // 
+    EiLeafArray1d trapezoid_u1 = (!b_zero_mask).select(-a / safe_b, -1.0);
+    u1 = c_zero_mask.select(trapezoid_u1, u1);
     u2 = c_zero_mask.select(-1.0, u2);
 
     // 2.2. Stanford branch
-    //std::cout << "Stanford branch" << std::endl;
-    // We cannot use copysign for Eigen arrays, so use Eigen's boolean selections instead
-    // If b>=0, we want to add the discriminant, else we subtract it
-    
-    // Copysign will not work on an Eigen array, so create a mask based on the sign of b, which updates the sign of the discriminant
-    EiArrayD1d copysign_disc_b = (b >= 0.0).select(discriminants, -discriminants); // Shape (faces, 1)
-    EiArrayD1d tmp_root = (-b - copysign_disc_b) / 2.0; // Shape (faces, 1). Part of the quadratic root (-b +/- sqrt(discriminant))/ 2 with missing "a" in the denominator
-    EiBoolMask tmp_zero_mask = tmp_root.abs() < EPSILON; // Shape (faces, 1). Check that tmp != 0
-    u1 = (c_nonzero_mask).select(tmp_root/c, u1); // Numerically stable root
-    // tmp_root ~ 0 branch to avoid division by 0
+    EiLeafArray1d copysign_disc_b = (b >= 0.0).select(discriminants, -discriminants);
+    EiLeafArray1d tmp_root = (-b - copysign_disc_b) / 2.0;
+    EiLeafBoolMask tmp_zero_mask = tmp_root.abs() < EPSILON;
+    EiLeafArray1d safe_tmp = (!tmp_zero_mask).select(tmp_root, 1.0);
+    u1 = c_nonzero_mask.select(tmp_root / safe_c, u1);
     u2 = (c_nonzero_mask && tmp_zero_mask).select(-1.0, u2);
-    // tmp_root != 0 branch - use Viete's formula for u1*u2
-    u2 = (c_nonzero_mask && !tmp_zero_mask).select(a/tmp_root, u2);
+    u2 = (c_nonzero_mask && !tmp_zero_mask).select(a / safe_tmp, u2);
 
     // 3. Evaluate and check whether the solution lies inside the patch (quad)
-    // Initialize output values with default negatives. (u,v) are the solutions; we are looking for (u,v) for the smallest t > 0 
-    EiArrayD1d t_values = EiArrayD1d::Constant(bvh_node_quad_count, 1, std::numeric_limits<double>::infinity()); // Array, not a vector for now as this enables element-wise access in Eigen
-    EiArrayD1d u_values = EiArrayD1d::Constant(bvh_node_quad_count, 1, -1.0);
-    EiArrayD1d v_values = EiArrayD1d::Constant(bvh_node_quad_count, 1, -1.0);
+    EiLeafArray1d t_values = EiLeafArray1d::Constant(std::numeric_limits<double>::infinity());
+    EiLeafArray1d u_values = EiLeafArray1d::Constant(-1.0);
+    EiLeafArray1d v_values = EiLeafArray1d::Constant(-1.0);
 
     // 3.1. Evaluate case 0.0 <= u1 <= 1.0
-    //EiBoolMask u1_valid = valid_mask && (0.0 <= u1) && (u1 <= 1.0);
-    //EiBoolMask u1_valid = valid_mask && (EPSILON <= u1) && (u1 <= 1.0);
-    EiBoolMask u1_valid = valid_mask && (0.0 <= u1) && (u1 <= 1.0);
-    EiArrayD3d pa1 = lerp_vectorised(corners_bl, corners_br, u1);
-    EiArrayD3d pb1 = lerp_vectorised(edges_left, edges_right, u1);
-    EiVectorD3d n1 = cross_rowwise(ray_directions, pb1.matrix());
-    EiArrayD1d det1 = n1.array().square().rowwise().sum();
-    EiBoolMask det1_valid = det1 > EPSILON; // Non-zero discriminant
-    EiVectorD3d n1_cross = cross_rowwise(n1, pa1);
-    //EiArrayD1d t1 = dot_rowwise(n1_cross, pb1); 
-    EiArrayD1d t1 = dot_rowwise(n1_cross, pb1) / det1; 
-    EiArrayD1d nodes_1 = dot_rowwise(n1_cross, ray_directions);
-    // Create a hit mask if we are in the u1 branch, discriminant is valid, and t1 > 0 and 0.0 <= nodes_1 <= det1
-    //EiBoolMask hit_mask1 = u1_valid && det1_valid && (t1 > 0.0) && (nodes_1 >= 0.0) && (det1 >= nodes_1);
-    //EiBoolMask hit_mask1 = u1_valid && det1_valid && (t1 > EPSILON) && (nodes_1 >= EPSILON) && (det1 >= nodes_1);
-    EiBoolMask hit_mask1 = u1_valid && det1_valid && (t1 > EPSILON) && (nodes_1 >= 0.0) && (det1 >= nodes_1);
+    EiLeafBoolMask u1_valid = valid_mask && (0.0 <= u1) && (u1 <= 1.0);
+    EiLeafArray3d pa1 = lerp_leaf(corners_bl, corners_br, u1);
+    EiLeafArray3d pb1 = lerp_leaf(edges_left, edges_right, u1);
+    EiLeafMatrix3d n1 = cross_rowwise_leaf(ray_directions, pb1.matrix());
+    EiLeafArray1d det1 = n1.array().square().rowwise().sum();
+    EiLeafBoolMask det1_valid = det1 > EPSILON;
+    EiLeafArray1d safe_det1 = det1_valid.select(det1, 1.0);
+    EiLeafMatrix3d n1_cross = cross_rowwise_leaf(n1, pa1.matrix());
+    EiLeafArray1d t1 = dot_rowwise_leaf(n1_cross.array(), pb1) / safe_det1;
+    EiLeafArray1d nodes_1 = dot_rowwise_leaf(n1_cross.array(), ray_directions.array());
+    EiLeafBoolMask hit_mask1 = u1_valid && det1_valid && (t1 > EPSILON) && (nodes_1 >= 0.0) && (det1 >= nodes_1);
 
-
-    // Update values where we have a hit
     t_values = hit_mask1.select(t1, t_values);
     u_values = hit_mask1.select(u1, u_values);
-    v_values = hit_mask1.select(nodes_1/det1, v_values);
+    v_values = hit_mask1.select(nodes_1 / safe_det1, v_values);
 
-    // 3.2. Evaluate case 0.0 <= u2 <= 1.0 - Slightly different since u1 might be good and we need 0 < t2 < t1
-    EiBoolMask u2_valid = valid_mask && (0.0 <= u2) && (u2 <= 1.0);
-    EiArrayD3d pa2 = lerp_vectorised(corners_bl, corners_br, u2);
-    EiArrayD3d pb2 = lerp_vectorised(edges_left, edges_right, u2);
-    EiVectorD3d n2 = cross_rowwise(ray_directions, pb2.matrix());
-    EiArrayD1d det2 = n2.array().square().rowwise().sum();
-    EiBoolMask det2_valid = det2 > EPSILON; // Non-zero discriminant
-    EiVectorD3d n2_cross = cross_rowwise(n2, pa2);
-    EiArrayD1d t2 = dot_rowwise(n2_cross, pb2) / det2; //
-    EiArrayD1d nodes_2 = dot_rowwise(n2_cross, ray_directions);
-    // Hit mask for u2 branch, discriminant is valid, 0 < t2 < t and 0 <= nodes_2 <= det2
-    //EiBoolMask hit_mask2 = u2_valid && det2_valid && (t2 > 0.0) && (t_values > t2) && (det2 >= nodes_2) && (nodes_2 >= 0);
-    EiBoolMask hit_mask2 = u2_valid && det2_valid && (t2 > EPSILON) && (t_values > t2) && (det2 >= nodes_2) && (nodes_2 >= 0);
+    // 3.2. Evaluate case 0.0 <= u2 <= 1.0
+    EiLeafBoolMask u2_valid = valid_mask && (0.0 <= u2) && (u2 <= 1.0);
+    EiLeafArray3d pa2 = lerp_leaf(corners_bl, corners_br, u2);
+    EiLeafArray3d pb2 = lerp_leaf(edges_left, edges_right, u2);
+    EiLeafMatrix3d n2 = cross_rowwise_leaf(ray_directions, pb2.matrix());
+    EiLeafArray1d det2 = n2.array().square().rowwise().sum();
+    EiLeafBoolMask det2_valid = det2 > EPSILON;
+    EiLeafArray1d safe_det2 = det2_valid.select(det2, 1.0);
+    EiLeafMatrix3d n2_cross = cross_rowwise_leaf(n2, pa2.matrix());
+    EiLeafArray1d t2 = dot_rowwise_leaf(n2_cross.array(), pb2) / safe_det2;
+    EiLeafArray1d nodes_2 = dot_rowwise_leaf(n2_cross.array(), ray_directions.array());
+    EiLeafBoolMask hit_mask2 = u2_valid && det2_valid && (t2 > EPSILON) && (t_values > t2) && (det2 >= nodes_2) && (nodes_2 >= 0.0);
 
-    // Update values where we have a hit
     t_values = hit_mask2.select(t2, t_values);
     u_values = hit_mask2.select(u2, u_values);
-    v_values = hit_mask2.select(nodes_2/det2, v_values);
+    v_values = hit_mask2.select(nodes_2 / safe_det2, v_values);
 
     // Apply ray segment bounds
-    EiBoolMask in_range = (t_values >= ray.t_min) && (t_values <= ray.t_max);
-    for (int i = 0; i < t_values.rows(); ++i){
-        if (!in_range(i, 0)){
-            t_values(i, 0) = std::numeric_limits<double>::infinity();
-        } 
+    EiLeafBoolMask in_range = lane_active && (t_values >= ray.t_min) && (t_values <= ray.t_max);
+    for (unsigned int i = 0; i < MAX_ELEMENTS_PER_LEAF; ++i) {
+        if (!in_range(i)) {
+            t_values(i) = std::numeric_limits<double>::infinity();
+        }
     }
 
     // 4. Interpolate final results, find geometric normals and texture coordinates
-    //std::cout << "Final results" << std::endl;
-    EiArrayD3d du = lerp_vectorised(edges_left, edges_top, v_values);
-    EiArrayD3d dv = lerp_vectorised(edges_left, edges_right, u_values);
-    EiVectorD3d geometric_normals = cross_rowwise(du, dv);
+    EiLeafArray3d du = lerp_leaf(edges_left, edges_top, v_values);
+    EiLeafArray3d dv = lerp_leaf(edges_left, edges_right, u_values);
+    EiLeafMatrix3d geometric_normals = cross_rowwise_leaf(du.matrix(), dv.matrix());
 
-    // Assign the final outputs and return
-    // Create an array for barycentric coordinates so we can do things element-wise with those
-    // Convert the bilinear solver coordinates to the quadrilateral parent domain.
-    Eigen::ArrayXXd quad_coordinates = Eigen::ArrayXXd::Zero(bvh_node_quad_count, NODE_COORDINATES);
+    EiLeafArray3d quad_coordinates = EiLeafArray3d::Zero();
     quad_coordinates.col(0) = 2.0 * u_values - 1.0;
     quad_coordinates.col(1) = 2.0 * v_values - 1.0;
-    return IntersectionOutput{ quad_coordinates, geometric_normals, t_values };
-    }
+    return IntersectionOutput{ quad_coordinates, geometric_normals, t_values, active_count };
+}
 
 
 // ================================================================================
@@ -502,44 +456,37 @@ void boundary_limit_tri(Eigen::Vector2d& gh)
     }
 }
 
+static constexpr size_t MAX_HULL_POINTS = 12;
+
 static void remove_duplicate_hull_points(
-    std::vector<EiVector2d>& hull,
-    std::vector<Eigen::Vector2d>& hull_uv,
+    std::array<EiVector2d, MAX_HULL_POINTS>& hull,
+    std::array<Eigen::Vector2d, MAX_HULL_POINTS>& hull_uv,
+    size_t& hull_count,
     double tol)
 {
-    if (hull.size() < 2)
+    if (hull_count < 2)
         return;
 
     const double tol2 = tol * tol;
 
-    std::vector<EiVector2d> new_hull;
-    std::vector<Eigen::Vector2d> new_hull_uv;
-
-    new_hull.reserve(hull.size());
-    new_hull_uv.reserve(hull_uv.size());
-
-    new_hull.push_back(hull[0]);
-    new_hull_uv.push_back(hull_uv[0]);
-
-    // Remove consecutive duplicates
-    for (size_t i = 1; i < hull.size(); ++i)
+    size_t write_idx = 1;
+    for (size_t i = 1; i < hull_count; ++i)
     {
-        if ((hull[i] - new_hull.back()).squaredNorm() > tol2)
+        if ((hull[i] - hull[write_idx - 1]).squaredNorm() > tol2)
         {
-            new_hull.push_back(hull[i]);
-            new_hull_uv.push_back(hull_uv[i]);
+            hull[write_idx] = hull[i];
+            hull_uv[write_idx] = hull_uv[i];
+            ++write_idx;
         }
     }
 
-    if (new_hull.size() > 1 &&
-        (new_hull.front() - new_hull.back()).squaredNorm() <= tol2)
+    if (write_idx > 1 &&
+        (hull[0] - hull[write_idx - 1]).squaredNorm() <= tol2)
     {
-        new_hull.pop_back();
-        new_hull_uv.pop_back();
+        --write_idx;
     }
 
-    hull.swap(new_hull);
-    hull_uv.swap(new_hull_uv);
+    hull_count = write_idx;
 }
 
 
@@ -674,12 +621,10 @@ InitialGuess compute_initial_guess_newton_solver(
     const double diagonal = find_element_diagonal(&nodes[0], element_node_count);
     const double offset = offset_perc * diagonal; // offset_perc*100% of element size
 
-    // Construct adaptive hull
-    std::vector<EiVector2d> hull;
-    std::vector<Eigen::Vector2d> hull_uv;
-
-    hull.reserve(edge_number*3);
-    hull_uv.reserve(edge_number*3);
+    // Construct adaptive hull (fixed-capacity, max 4 edges * 3 points = 12)
+    std::array<EiVector2d, MAX_HULL_POINTS> hull;
+    std::array<Eigen::Vector2d, MAX_HULL_POINTS> hull_uv;
+    size_t hull_count = 0;
 
     for(int e=0;e<edge_number;e++)
     {
@@ -734,35 +679,38 @@ InitialGuess compute_initial_guess_newton_solver(
             support_uv = uvM;
         }
 
-        hull.push_back(A);
-        hull_uv.push_back(uvA);
+        hull[hull_count] = A;
+        hull_uv[hull_count] = uvA;
+        ++hull_count;
 
-        hull.push_back(support);
-        hull_uv.push_back(support_uv);
+        hull[hull_count] = support;
+        hull_uv[hull_count] = support_uv;
+        ++hull_count;
 
-        hull.push_back(B);
-        hull_uv.push_back(uvB);
+        hull[hull_count] = B;
+        hull_uv[hull_count] = uvB;
+        ++hull_count;
     }
 
-    remove_duplicate_hull_points(hull, hull_uv, 1e-10 * std::max(diagonal, 1.0));
+    remove_duplicate_hull_points(hull, hull_uv, hull_count, 1e-10 * std::max(diagonal, 1.0));
 
     // Compute centroid
     EiVector2d center(0.0,0.0);
-    for(auto const& p : hull)
-        center += p;
-    center /= double(hull.size());
+    for(size_t i = 0; i < hull_count; ++i)
+        center += hull[i];
+    center /= double(hull_count);
 
     Eigen::Vector2d center_uv(0.0,0.0);
-    for(auto const& uv : hull_uv)
-        center_uv += uv;
-    center_uv /= double(hull_uv.size());
+    for(size_t i = 0; i < hull_count; ++i)
+        center_uv += hull_uv[i];
+    center_uv /= double(hull_count);
 
     // Search the fan for intersection with the projected ray
     EiVector2d P(0.0,0.0);
 
-    for(size_t i=0;i<hull.size();i++)
+    for(size_t i=0;i<hull_count;i++)
     {
-        size_t j=(i+1)%hull.size();
+        size_t j=(i+1)%hull_count;
 
         EiVector3d bc;
 
@@ -947,119 +895,123 @@ double intersect_newton_solver(const Ray& ray,
 
 IntersectionOutput intersect_bvh_quad9(const Ray& ray,
     const std::vector<double>& node_coords,
-    const unsigned int bvh_node_quad_count) {
+    const unsigned int bvh_node_quad_count,
+    const unsigned int element_offset) {
     
     const RayProjectionBasis basis = build_ray_projection_basis(ray);
+    const unsigned int active_count = std::min(bvh_node_quad_count, MAX_ELEMENTS_PER_LEAF);
 
-    // Default "no intersection" output
     IntersectionOutput negative_output{
-        Eigen::ArrayXXd(bvh_node_quad_count, NODE_COORDINATES),
-        EiVectorD3d::Zero(bvh_node_quad_count, NODE_COORDINATES),
-        Eigen::Vector<double, Eigen::Dynamic>::Constant(
-            bvh_node_quad_count, 1, std::numeric_limits<double>::infinity())
+        EiLeafArray3d::Zero(),
+        EiLeafMatrix3d::Zero(),
+        EiLeafArray1d::Constant(std::numeric_limits<double>::infinity()),
+        active_count
     };
+    if (active_count == 0) {
+        return negative_output;
+    }
 
-    EiVectorD3d geometric_normals = EiVectorD3d::Zero(bvh_node_quad_count, 3);
-    Eigen::ArrayXXd t_values(bvh_node_quad_count, 1);
-    Eigen::ArrayXXd xi_values(bvh_node_quad_count, 1);
-    Eigen::ArrayXXd eta_values(bvh_node_quad_count, 1);
+    EiLeafMatrix3d geometric_normals = EiLeafMatrix3d::Zero();
+    EiLeafArray1d t_values = EiLeafArray1d::Constant(std::numeric_limits<double>::infinity());
+    EiLeafArray1d xi_values = EiLeafArray1d::Zero();
+    EiLeafArray1d eta_values = EiLeafArray1d::Zero();
+    EiLeafBoolMask lane_active = EiLeafBoolMask::Constant(false);
 
-    for (unsigned int element_idx = 0; element_idx < bvh_node_quad_count; ++element_idx) {
-        std::array<EiVector3d, ElementNodeCount::QUAD9> quad9_node_coords; // Single QUAD9 as an array of its constituent nodal coordinates in the EiVector3d format for Jacobian calculations
-        get_face_data_vector(element_idx, node_coords, ElementNodeCount::QUAD9, &quad9_node_coords[0]);
+    for (unsigned int element_idx = 0; element_idx < active_count; ++element_idx) {
+        lane_active(element_idx) = true;
+        std::array<EiVector3d, ElementNodeCount::QUAD9> quad9_node_coords;
+        get_face_data_vector(element_offset + element_idx, node_coords, ElementNodeCount::QUAD9, &quad9_node_coords[0]);
         EiVector3d n_tmp;
         Eigen::Vector2d xe_tmp;
         const double t = intersect_newton_solver<ElementNodeCount::QUAD9>(ray, basis, quad9_node_coords, n_tmp, xe_tmp, nullptr);
 
-        t_values  (element_idx, 0) = t;
-        xi_values (element_idx, 0) = xe_tmp.x();
-        eta_values(element_idx, 0) = xe_tmp.y();
+        t_values(element_idx) = t;
+        xi_values(element_idx) = xe_tmp.x();
+        eta_values(element_idx) = xe_tmp.y();
         if (std::isfinite(t)) {
-            for (int k = 0; k < 3; ++k){
+            for (int k = 0; k < 3; ++k) {
                 geometric_normals(element_idx, k) = n_tmp(k);
             }
         }
     }
 
-    // Mask out anything outside the ray segment
-    Eigen::Array<bool, Eigen::Dynamic, Eigen::Dynamic> valid_mask =
-        (t_values > 0.0) && (t_values >= ray.t_min) && (t_values <= ray.t_max);
+    EiLeafBoolMask valid_mask = lane_active && (t_values > 0.0) && (t_values >= ray.t_min) && (t_values <= ray.t_max);
     if (!valid_mask.any()) return negative_output;
 
-    for (Eigen::Index i = 0; i < t_values.rows(); ++i) {
-        for (Eigen::Index j = 0; j < t_values.cols(); ++j) {
-            if (!valid_mask(i, j)) {
-                t_values(i, j) = std::numeric_limits<double>::infinity();
-            }
+    for (unsigned int i = 0; i < MAX_ELEMENTS_PER_LEAF; ++i) {
+        if (!valid_mask(i)) {
+            t_values(i) = std::numeric_limits<double>::infinity();
         }
     }
 
-    // Pack output: (xi, eta, 0)
-    Eigen::ArrayXXd quad_coords = Eigen::ArrayXXd::Zero(bvh_node_quad_count, NODE_COORDINATES);
-    quad_coords.col(0) = xi_values.col(0);
-    quad_coords.col(1) = eta_values.col(0) + 1.0;
-    // Column 2 left at 0
+    EiLeafArray3d quad_coords = EiLeafArray3d::Zero();
+    quad_coords.col(0) = xi_values;
+    quad_coords.col(1) = eta_values + 1.0;
 
-    return IntersectionOutput{ quad_coords, geometric_normals, t_values };
+    return IntersectionOutput{ quad_coords, geometric_normals, t_values, active_count };
 }
 
 // ================================================================================
 //  QUAD8
 // ================================================================================
-// Same structure as QUAD9, but:
-// - Shape-function set has 8 entries (no centre node),
 
 IntersectionOutput intersect_bvh_quad8(const Ray& ray,
     const std::vector<double>& node_coords,
-    const unsigned int bvh_node_quad_count) {
+    const unsigned int bvh_node_quad_count,
+    const unsigned int element_offset) {
     
     const RayProjectionBasis basis = build_ray_projection_basis(ray);
+    const unsigned int active_count = std::min(bvh_node_quad_count, MAX_ELEMENTS_PER_LEAF);
 
     IntersectionOutput negative_output{
-        Eigen::ArrayXXd(bvh_node_quad_count, NODE_COORDINATES),
-        EiVectorD3d::Zero(bvh_node_quad_count, NODE_COORDINATES),
-        Eigen::Vector<double, Eigen::Dynamic>::Constant(bvh_node_quad_count, 1, std::numeric_limits<double>::infinity())};
+        EiLeafArray3d::Zero(),
+        EiLeafMatrix3d::Zero(),
+        EiLeafArray1d::Constant(std::numeric_limits<double>::infinity()),
+        active_count
+    };
+    if (active_count == 0) {
+        return negative_output;
+    }
 
-    EiVectorD3d geometric_normals = EiVectorD3d::Zero(bvh_node_quad_count, 3);
-    Eigen::ArrayXXd t_values(bvh_node_quad_count, 1);
-    Eigen::ArrayXXd xi_values(bvh_node_quad_count, 1);
-    Eigen::ArrayXXd eta_values(bvh_node_quad_count, 1);
+    EiLeafMatrix3d geometric_normals = EiLeafMatrix3d::Zero();
+    EiLeafArray1d t_values = EiLeafArray1d::Constant(std::numeric_limits<double>::infinity());
+    EiLeafArray1d xi_values = EiLeafArray1d::Zero();
+    EiLeafArray1d eta_values = EiLeafArray1d::Zero();
+    EiLeafBoolMask lane_active = EiLeafBoolMask::Constant(false);
 
-    for (unsigned int element_idx = 0; element_idx < bvh_node_quad_count; ++element_idx) {
-        std::array<EiVector3d, ElementNodeCount::QUAD8> quad8_node_coords; // Single QUAD8 as an array of its constituent nodal coordinates in the EiVector3d format for Jacobian calculations
-        get_face_data_vector(element_idx, node_coords, ElementNodeCount::QUAD8, &quad8_node_coords[0]);
+    for (unsigned int element_idx = 0; element_idx < active_count; ++element_idx) {
+        lane_active(element_idx) = true;
+        std::array<EiVector3d, ElementNodeCount::QUAD8> quad8_node_coords;
+        get_face_data_vector(element_offset + element_idx, node_coords, ElementNodeCount::QUAD8, &quad8_node_coords[0]);
 
         EiVector3d n_tmp;
         Eigen::Vector2d xe_tmp;
         const double t = intersect_newton_solver<ElementNodeCount::QUAD8>(ray, basis, quad8_node_coords, n_tmp, xe_tmp, nullptr);
 
-        t_values  (element_idx, 0) = t;
-        xi_values (element_idx, 0) = xe_tmp.x();
-        eta_values(element_idx, 0) = xe_tmp.y();
+        t_values(element_idx) = t;
+        xi_values(element_idx) = xe_tmp.x();
+        eta_values(element_idx) = xe_tmp.y();
         if (std::isfinite(t)) {
-            for (int k = 0; k < 3; ++k){
+            for (int k = 0; k < 3; ++k) {
                 geometric_normals(element_idx, k) = n_tmp(k);
-            } 
-        }
-    }
-
-    Eigen::Array<bool, Eigen::Dynamic, Eigen::Dynamic> valid_mask =
-        (t_values > 0.0) && (t_values >= ray.t_min) && (t_values <= ray.t_max);
-    if (!valid_mask.any()) return negative_output;
-
-    for (Eigen::Index i = 0; i < t_values.rows(); ++i) {
-        for (Eigen::Index j = 0; j < t_values.cols(); ++j) {
-            if (!valid_mask(i, j)) {
-                t_values(i, j) = std::numeric_limits<double>::infinity();
             }
         }
     }
 
-    Eigen::ArrayXXd quad_coords = Eigen::ArrayXXd::Zero(bvh_node_quad_count, NODE_COORDINATES);
-    quad_coords.col(0) = xi_values.col(0);
-    quad_coords.col(1) = eta_values.col(0);
+    EiLeafBoolMask valid_mask = lane_active && (t_values > 0.0) && (t_values >= ray.t_min) && (t_values <= ray.t_max);
+    if (!valid_mask.any()) return negative_output;
 
-    return IntersectionOutput{ quad_coords, geometric_normals, t_values };
+    for (unsigned int i = 0; i < MAX_ELEMENTS_PER_LEAF; ++i) {
+        if (!valid_mask(i)) {
+            t_values(i) = std::numeric_limits<double>::infinity();
+        }
+    }
+
+    EiLeafArray3d quad_coords = EiLeafArray3d::Zero();
+    quad_coords.col(0) = xi_values;
+    quad_coords.col(1) = eta_values;
+
+    return IntersectionOutput{ quad_coords, geometric_normals, t_values, active_count };
 }
 
 // ================================================================================
@@ -1068,71 +1020,64 @@ IntersectionOutput intersect_bvh_quad8(const Ray& ray,
 
 IntersectionOutput intersect_bvh_tri6(const Ray& ray,
     const std::vector<double>& node_coords,
-    const unsigned int bvh_node_triangle_count) {
+    const unsigned int bvh_node_triangle_count,
+    const unsigned int element_offset) {
     
     const RayProjectionBasis basis = build_ray_projection_basis(ray);
+    const unsigned int active_count = std::min(bvh_node_triangle_count, MAX_ELEMENTS_PER_LEAF);
 
-    // Define default negative output if there is no intersection
     IntersectionOutput negative_output{
-        Eigen::ArrayXXd(bvh_node_triangle_count, 3),
-        EiVectorD3d::Zero(bvh_node_triangle_count, 3),
-        Eigen::Vector<double, Eigen::Dynamic>::Constant(bvh_node_triangle_count, 1, std::numeric_limits<double>::infinity())
+        EiLeafArray3d::Zero(),
+        EiLeafMatrix3d::Zero(),
+        EiLeafArray1d::Constant(std::numeric_limits<double>::infinity()),
+        active_count
     };
+    if (active_count == 0) {
+        return negative_output;
+    }
 
-    // Iterate through all the triangles and find an intersection of each triangle with the ray
+    EiLeafMatrix3d geometric_normals = EiLeafMatrix3d::Zero();
+    EiLeafArray1d t_values = EiLeafArray1d::Constant(std::numeric_limits<double>::infinity());
+    EiLeafArray1d barycentric_u = EiLeafArray1d::Zero();
+    EiLeafArray1d barycentric_v = EiLeafArray1d::Zero();
+    EiLeafBoolMask lane_active = EiLeafBoolMask::Constant(false);
 
-    EiVectorD3d geometric_normals(bvh_node_triangle_count, 3);
-    Eigen::ArrayXXd t_values(bvh_node_triangle_count, 1);
-    Eigen::ArrayXXd barycentric_u(bvh_node_triangle_count, 1);
-    Eigen::ArrayXXd barycentric_v(bvh_node_triangle_count, 1);
-
-    for (int triangle_idx = 0; triangle_idx < bvh_node_triangle_count; triangle_idx++) {
-        std::array<EiVector3d, ElementNodeCount::TRI6> tri6_node_coords; // Single TRI6 as an array of its constituent nodal coordinates in the EiVector3d format for Jacobian calculations
-        get_face_data_vector(triangle_idx, node_coords, ElementNodeCount::TRI6, &tri6_node_coords[0]);
+    for (unsigned int triangle_idx = 0; triangle_idx < active_count; ++triangle_idx) {
+        lane_active(triangle_idx) = true;
+        std::array<EiVector3d, ElementNodeCount::TRI6> tri6_node_coords;
+        get_face_data_vector(element_offset + triangle_idx, node_coords, ElementNodeCount::TRI6, &tri6_node_coords[0]);
 
         EiVector3d n_tmp;
         Eigen::Vector2d uv_tmp;
         const double t = intersect_newton_solver<ElementNodeCount::TRI6>(ray, basis, tri6_node_coords, n_tmp, uv_tmp, nullptr);
 
-        // Convert the intersection results to acceptable format
         for (int i = 0; i < 3; ++i) {
             geometric_normals(triangle_idx, i) = n_tmp(i);
         }
-        
-        // Store the results
         t_values(triangle_idx) = t;
         barycentric_u(triangle_idx) = uv_tmp.x();
         barycentric_v(triangle_idx) = uv_tmp.y();
-        
     }
 
-    // Mask inappropriate values based on t_values
-    Eigen::Array<bool, Eigen::Dynamic, Eigen::Dynamic> valid_mask;
-    valid_mask = (t_values > 0.0); // t=0.0 means no intersection with the triangle
+    EiLeafBoolMask valid_mask = lane_active && (t_values > 0.0);
     if (!valid_mask.any()) {
-        //std::cout << "Condition 1 triggered" << std::endl;
-        return negative_output; // No intersection -> return infinity
+        return negative_output;
     }
 
     valid_mask = valid_mask && (t_values >= ray.t_min) && (t_values <= ray.t_max);
 
-    // Iterate through all t_values and set them to infinity if they don't satisfy the conditions imposed by the mask
-    for (int i = 0; i < t_values.rows(); ++i) {
-        for (int j = 0; j < t_values.cols(); ++j) {
-            if (!valid_mask(i, j)) {
-                t_values(i, j) = std::numeric_limits<double>::infinity();
-            }
+    for (unsigned int i = 0; i < MAX_ELEMENTS_PER_LEAF; ++i) {
+        if (!valid_mask(i)) {
+            t_values(i) = std::numeric_limits<double>::infinity();
         }
     }
 
-    // Create an array for barycentric coordinates so we can do things element-wise with those
-    Eigen::ArrayXXd barycentric_coordinates(bvh_node_triangle_count, 3);
+    EiLeafArray3d barycentric_coordinates = EiLeafArray3d::Zero();
     barycentric_coordinates.col(0) = barycentric_u;
     barycentric_coordinates.col(1) = barycentric_v;
-    barycentric_coordinates.col(2) = 1.0 - barycentric_u - barycentric_v; // barycentric_w
+    barycentric_coordinates.col(2) = 1.0 - barycentric_u - barycentric_v;
 
-    return IntersectionOutput{ barycentric_coordinates, geometric_normals, t_values };
-
+    return IntersectionOutput{ barycentric_coordinates, geometric_normals, t_values, active_count };
 }
 
 // ================================================================================
@@ -1195,7 +1140,7 @@ void intersect_BLAS(const Ray& ray,
     overwrite_intersection_function_ptr = mesh_bvh.overwrite_intersection_function_ptr;
 
     // Function pointer to the appropriate intersection function. Nb4 this syntax means that they should require the same arguments
-    IntersectionOutput (*intersection_function_ptr)(const Ray&, const std::vector<double>& node_coords, const unsigned int bvh_node_element_count); // Ray-mesh element intersection (TRI3, QUAD4, etc.)
+    IntersectionOutput (*intersection_function_ptr)(const Ray&, const std::vector<double>& node_coords, const unsigned int bvh_node_element_count, const unsigned int element_offset); // Ray-mesh element intersection (TRI3, QUAD4, etc.)
     intersection_function_ptr = mesh_bvh.intersection_function_ptr;
         
     // Create stack to intersect BLAS nodes. Stack (LIFO) so DFS
@@ -1223,39 +1168,46 @@ void intersect_BLAS(const Ray& ray,
         // I.e., every point within the box has t >= node_t_near > intersection_record.t
         if (node_t_near > intersection_record.t) continue;
 
-        // No children => Leaf node => Intersect triangles
+        // No children => Leaf node => Intersect elements in fixed-capacity chunks
         if (Node.left_child_idx == -1) {
-            
-            //std::cout << "We are trying to intersect elements in node now" << std::endl;
-            
-            IntersectionOutput out_intersection = intersection_function_ptr(ray, Node.node_coords, Node.element_count);
+            for (unsigned int chunk_offset = 0; chunk_offset < Node.element_count; chunk_offset += MAX_ELEMENTS_PER_LEAF) {
+                const unsigned int chunk_count = std::min<unsigned int>(
+                    MAX_ELEMENTS_PER_LEAF,
+                    static_cast<unsigned int>(Node.element_count) - chunk_offset
+                );
+                IntersectionOutput out_intersection = intersection_function_ptr(
+                    ray, Node.node_coords, chunk_count, chunk_offset
+                );
 
-            Eigen::Index min_row_idx, min_col_idx;
-            //std::cout << "Number of t_values: " << out_intersection.t_values.size() << std::endl;
+                Eigen::Index min_row_idx = 0;
+                double closest_t = std::numeric_limits<double>::infinity();
+                for (unsigned int lane = 0; lane < out_intersection.active_count; ++lane) {
+                    const double lane_t = out_intersection.t_values(lane);
+                    if (lane_t < closest_t) {
+                        closest_t = lane_t;
+                        min_row_idx = static_cast<Eigen::Index>(lane);
+                    }
+                }
 
-            out_intersection.t_values.minCoeff(&min_row_idx, &min_col_idx); // Find indices of the smallest t_value
-            double closest_t = out_intersection.t_values(min_row_idx, min_col_idx);
-            //std::cout << "Closest t found: " << closest_t << std::endl;
+                // Store the closest intersection if it is closer than the previously stored one
+                if (closest_t < intersection_record.t) {
+                    intersection_record.t = closest_t;
+                    intersection_record.elem_interp_coords = out_intersection.elem_interp_coords.row(min_row_idx);
+                    intersection_record.point_intersection = ray_at_t(closest_t, ray);
+                    intersection_record.normal_surface = out_intersection.geometric_normals.row(min_row_idx);
+                    intersection_record.ray_material_ptr = mesh_bvh.ray_material_ptr;
 
-            // Store the closest intersection if it is closer than the previously stored one
-            if (closest_t < intersection_record.t) {
-                intersection_record.t = closest_t;
-                intersection_record.elem_interp_coords = out_intersection.elem_interp_coords.row(min_row_idx);
-                intersection_record.point_intersection = ray_at_t(closest_t, ray);
-                intersection_record.normal_surface = out_intersection.geometric_normals.row(min_row_idx);
-                intersection_record.ray_material_ptr = mesh_bvh.ray_material_ptr;
-                 // Uncomment the below 2 lines if deciding to go for switch-based dispatch in return_ray_color
-                //intersection_record.material = mesh_bvh.material;
-                //intersection_record.object_type = mesh_bvh.object_type;
+                    // Data for refractive indices
+                    intersection_record.hit_blas_idx = mesh_bvh.blas_idx;
+                    intersection_record.hit_blas_priority = mesh_bvh.priority;
+                    intersection_record.refractive_index = mesh_bvh.refractive_index;
+                    intersection_record.thickness = mesh_bvh.thickness;
 
-                // Data for refractive indices
-                intersection_record.hit_blas_idx = mesh_bvh.blas_idx;
-                intersection_record.hit_blas_priority = mesh_bvh.priority;
-                intersection_record.refractive_index = mesh_bvh.refractive_index;
-                intersection_record.thickness = mesh_bvh.thickness;
-                
-                overwrite_intersection_function_ptr(intersection_record, Node, texture, min_row_idx);
-            } 
+                    overwrite_intersection_function_ptr(
+                        intersection_record, Node, texture, static_cast<Eigen::Index>(chunk_offset) + min_row_idx
+                    );
+                }
+            }
         }
         else { // Not a leaf node => Test children nodes for intersections
             // DFS order
