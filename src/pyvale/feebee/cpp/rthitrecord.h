@@ -47,8 +47,8 @@ struct HitRecord {
      * @param[in] ray (const Ray&) Incoming ray to evaluate the normal direction against.
      */
     inline void normalize_and_flip_normals(const Ray& ray){
-        normal_shading.stableNormalize(); // Stable normalize reduces risk of under- and over- flow
-        normal_surface.stableNormalize();
+        normal_shading = fast_stable_normalized(normal_shading);
+        normal_surface = fast_stable_normalized(normal_surface);
         if (ray.direction.dot(normal_surface) > 0.0) {
             normal_surface = -normal_surface; // Flip normal if it hits the back face
         }

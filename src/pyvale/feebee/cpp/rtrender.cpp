@@ -35,216 +35,143 @@ namespace renderer{
 
     EiVector3d return_ray_color_stack(const Ray& primary_ray,
         const TLAS& TLAS,
-        const SobolSampler& sampler){ // [SOBOL] Per-path sdampler for this pixel sample
+        const SobolSampler& sampler){ // [SOBOL] Per-path sampler for this pixel sample
 
-        //std::vector<RayState> stack; // Not thread safe
-        thread_local std::vector<RayState> stack; // Thread safe
-        stack.clear(); // Ensure clean state before starting; keeps existing capacity.
+        // Fast path for primary rays: avoid touching RayState or thread_local stack on miss / UNLIT
+        HitRecord intersection_record;
+        bool hit_anything = intersect_TLAS(primary_ray, TLAS, intersection_record);
+        if (!hit_anything) {
+            return renderer::background_color;
+        }
+        if (MAX_DEPTH > 0 && intersection_record.ray_material_ptr == &ray_unlit) {
+            return intersection_record.face_color;
+        }
+
+        thread_local std::vector<RayState> stack;
+        stack.clear();
         const std::size_t required_capacity = static_cast<std::size_t>(MAX_DEPTH) + 1u;
         if (stack.capacity() < required_capacity) {
             stack.reserve(required_capacity);
         }
-         // [SOBOL] Seed the primary ray state with the per-path sampler so it is inherited by every spawned secondary ray (the sampler is copied on
-        // each emplace_back; depth selects the dimensions)
-        stack.emplace_back(primary_ray, sampler);
-        // [MT19937 - LEGACY]] RayState stack
-        //stack.emplace_back(primary_ray);
-        EiVector3d total_color = EiVector3d::Zero(); // Starting ray colour
 
-        // Iterate over rays until stack is empty or we terminate early (Russian roulette/hit MAX_DEPTH limit)
-        while(!stack.empty()){
-            RayState current_state = stack.back();
-            stack.pop_back();
+        RayState current_state(primary_ray, sampler);
+        EiVector3d total_color = EiVector3d::Zero();
+        bool have_current = true;
+        bool already_intersected = true;
+
+        auto pop_next = [&]() {
+            if (!stack.empty()) {
+                current_state = stack.back();
+                stack.pop_back();
+            } else {
+                have_current = false;
+            }
+        };
+
+        while (have_current) {
             const Ray& current_ray = current_state.ray;
 
-            // Look for the intersection for this ray
-            HitRecord intersection_record;
-            const bool hit_anything = intersect_TLAS(current_ray, TLAS, intersection_record);
+            if (!already_intersected) {
+                intersection_record = HitRecord{};
+                hit_anything = intersect_TLAS(current_ray, TLAS, intersection_record);
+            } else {
+                already_intersected = false;
+            }
 
             // Determine volumetric absorption for the current ray segment
-            EiVector3d absorption = EiVector3d::Zero(); // Set default absorption to 0.0 = clear medium
-            // // Check if our ray has traversed any media that could attenuate the accumulated colour)
-            if (current_state.interior_count > 0){ 
-                absorption = interior_top_absorption(&current_state.interior_list[0], current_state.interior_count);
-            }
-            const bool has_absorption = absorption.x() > 0.0 || absorption.y() > 0.0 || absorption.z() > 0.0; // Save ourselves having to compute exponentials if there is no absorption
-
-            // Apply Beer-Lambert absorption globally for the traversed path segment
-            if (has_absorption) {
-                const double distance = hit_anything ? intersection_record.t : 1e30; // 1e30 = escaped distance (apply a huge distance to account for light lost traveling out of the scene)
-                // Otherwise, since we store t from the ray equation ray(t) = origin_vector + t * direction_vector
-                // t = (intersection_record.point_intersection - current_ray.origin).norm() (this has been confirmed within the code, too)
-                // => path_length = t
-                apply_absorption(current_state.accumulated_color, absorption, distance);
+            if (current_state.interior_count > 0) {
+                const EiVector3d absorption = interior_top_absorption(
+                    &current_state.interior_list[0], current_state.interior_count
+                );
+                if (absorption.x() > 0.0 || absorption.y() > 0.0 || absorption.z() > 0.0) {
+                    const double distance = hit_anything ? intersection_record.t : 1e30;
+                    apply_absorption(current_state.accumulated_color, absorption, distance);
+                }
             }
 
             // Handle escaping rays
             if (!hit_anything) {
-                total_color += current_state.accumulated_color.cwiseProduct(renderer::background_color); // Background colour
-                //total_color += current_state.accumulated_color.cwiseProduct(ray_blue_sky(current_ray)); // Sky colour
-                continue; // Early termination - no bounces here anyway
+                total_color += current_state.accumulated_color.cwiseProduct(renderer::background_color);
+                pop_next();
+                continue;
             }
 
-
-            // Assign material interaction function pointer
             const auto ray_material_interaction_ptr = intersection_record.ray_material_ptr;
 
             // Adaptive offset to avoid self-intersection (shadow acne)
-            // Calculated here as we use it here (nested dielectrics) as well as in material interactions
-            // std::max guards against 0/underflow near the world origin (and users CAN place objects at origin)
             const double adaptive_offset = std::numeric_limits<double>::epsilon() * OFFSET_MAG *
                 std::max({1.0,
                 std::fabs(intersection_record.point_intersection.x()),
                 std::fabs(intersection_record.point_intersection.y()),
                 std::fabs(intersection_record.point_intersection.z())});
 
-            // False hit detection from Schmidt's nested dielectrics algorithm (if using function pointer approach)
-            // Shells don't participate in nested dielectrics (we enter-exit in one go, so they don't toggle the interior list)
+            // False hit detection from Schmidt's nested dielectrics algorithm
             if (ray_material_interaction_ptr == &ray_refractive<ObjectType::SOLID>) {
-                int hit_idx = intersection_record.hit_blas_idx;
-                int hit_priority = intersection_record.hit_blas_priority;
-                double hit_ri = intersection_record.refractive_index;
-                const EiVector3d hit_absorption = intersection_record.face_color; // Face color = absorption for refractive materials
-                
-                // Get and compare the max priority currently surrounding the ray (or min value of int, if the list is empty)
-                int top_idx = interior_highest_priority_idx(&current_state.interior_list[0], current_state.interior_count);
-                int top_priority = (top_idx < 0) ? std::numeric_limits<int>::min() : current_state.interior_list[top_idx].priority;
-                
-                // Check if it is a true hit
+                const int hit_idx = intersection_record.hit_blas_idx;
+                const int hit_priority = intersection_record.hit_blas_priority;
+                const double hit_ri = intersection_record.refractive_index;
+                const EiVector3d hit_absorption = intersection_record.face_color;
+
+                const int top_idx = interior_highest_priority_idx(
+                    &current_state.interior_list[0], current_state.interior_count
+                );
+                const int top_priority = (top_idx < 0)
+                    ? std::numeric_limits<int>::min()
+                    : current_state.interior_list[top_idx].priority;
+
                 if (current_state.interior_count > 0 && hit_priority < top_priority) {
-                    // False hit: this boundary is inside a higher-priority medium
-                    // Toggle the list (track that we crossed it) but do not shade
-                    // Then re-cast the ray from hit point in the same direction by pushing a new RayState whose origin is the current hit point
-                    //std::cerr << "Inside interior count check" << std::endl;
-                    RayState next_state = current_state;
-                    interior_toggle(&next_state.interior_list[0], next_state.interior_count, hit_idx, hit_priority, hit_ri, hit_absorption);
-                    // Offset the ray minimnally to avoid self-intersecting - much like we do for all secondary rays
-                    next_state.ray.origin = intersection_record.point_intersection + adaptive_offset * current_ray.direction;
-                    next_state.ray.direction = current_ray.direction;
-                    next_state.ray.t_min = SPAWNED_T_MIN_BASE * std::max(1.0, intersection_record.point_intersection.norm());
-                    next_state.ray.t_max = std::numeric_limits<double>::infinity();
-                    // DO NOT INCREMENT DEPTH - false hits are invisible according to the paper, so they do not affect the ray bounce count or energy
-                    stack.push_back(next_state);
+                    // Mutate current_state in-place for Schmidt false-hit toggle
+                    interior_toggle(
+                        &current_state.interior_list[0],
+                        current_state.interior_count,
+                        hit_idx,
+                        hit_priority,
+                        hit_ri,
+                        hit_absorption
+                    );
+                    current_state.ray.origin = intersection_record.point_intersection + adaptive_offset * current_ray.direction;
+                    current_state.ray.t_min = SPAWNED_T_MIN_BASE * std::max(1.0, intersection_record.point_intersection.norm());
+                    current_state.ray.t_max = std::numeric_limits<double>::infinity();
                     continue;
                 }
             }
 
-            const bool is_refractive = (intersection_record.ray_material_ptr == &ray_refractive<ObjectType::SOLID>
-                                    || intersection_record.ray_material_ptr == &ray_refractive<ObjectType::SHELL>);
-            
-            
+            const bool is_refractive = (ray_material_interaction_ptr == &ray_refractive<ObjectType::SOLID>
+                                    || ray_material_interaction_ptr == &ray_refractive<ObjectType::SHELL>);
+
             // Explicit depth limit with ambient fallback
             if (current_state.depth >= MAX_DEPTH) {
-                // Add a fallback ambient color to compensate for truncated energy 
-                // Avoids the "plain black shadows" caused by zero light return
-                //EiVector3d ambient_fallback = ray_blue_sky(current_ray) * 0.2; // Legacy if using sky colour gradient
                 const EiVector3d ambient_fallback = renderer::background_color;
-                //const EiVector3d ambient_fallback = renderer::background_color * 0.2; // this might work better for affecting the object colour less?
                 total_color += current_state.accumulated_color.cwiseProduct(intersection_record.emission + ambient_fallback);
-                continue; 
+                pop_next();
+                continue;
             }
-            
-            EiVector3d albedo = intersection_record.face_color;
-            // Previous condition
-            if (current_state.depth > MAX_DEPTH/2) { // Start early termination if we are at least halfway through the maximum allowed depth
-                // Russian roulette early termination
-                // For refractive materials, face_color is an absorption coefficient (sigma_a),
-                // not a reflectance - using it as a survival probability causes strongly-tinted dielectrics to be terminated often
-                // We use albedo = (1,1,1) for refractive materials so RR never fires against them here;
-                // ray_refractive handles its own internal RR separately.
-            
-                // Clamp to prevent infinite loops (p=1.0) and division by zero (p=0.0)
-                EiVector3d rr_albedo = is_refractive ? EiVector3d(1.0, 1.0, 1.0) : albedo;
-                double p = std::clamp(rr_albedo.maxCoeff(), 0.1, 0.95);
-                // [SOBOL] Path-survival decision uses this bounce's reserved decision dimension. This only fires for non-refractive
-                // materials (refractive uses rr_albedo=(1,1,1) so it never terminates here and runs its own internal RR), so a given
-                // bounce consumes the decision dimension for EITHER the Fresnel branch (reactive) OR path survival (diffuse/specular) - never
-                // both - so there is no dimension collision
-                if (current_state.sampler.bounce_decision(current_state.depth) > p){
-                // [MT19937 - LEGACY] White-noise path-survival decision
-                // if (random_double() > p){
-                //if ((double)rand() / RAND_MAX > p){ // std rand() won't work if we multi-thread this (mutex lock) + has poor statistical distribution
+
+            const EiVector3d albedo = intersection_record.face_color;
+            if (current_state.depth > MAX_DEPTH / 2) {
+                const EiVector3d rr_albedo = is_refractive ? EiVector3d(1.0, 1.0, 1.0) : albedo;
+                const double p = std::clamp(rr_albedo.maxCoeff(), 0.1, 0.95);
+                if (current_state.sampler.bounce_decision(current_state.depth) > p) {
                     total_color += current_state.accumulated_color.cwiseProduct(intersection_record.emission);
+                    pop_next();
                     continue;
                 }
-                // Only rescale albedo for non-refractive materials; dielectrics pass albedo=attenuation=(1,1,1)
-                // into ray_refractive regardless, so scaling face_color here would corrupt sigma_a
-                // Note: Currently ray_refractive knows that it shouldn't use albedo, so we do not need this check
-                // However, if you were to directly overwrite intersection_record.face_color and remove albedo from ray_material_interaction_ptr,
-                // then yes, this check would be necessary
-                //if (!(is_refractive)){
-                //    albedo /= p;
-                //}
             }
 
-            // True hit: priority of hit object >= max priority in interior list OR the list is empty
-            // Shade normally - FUNCTION POINTER VARIANT
+            // In-place continuation for single-ray bounces (diffuse / specular)
+            if (ray_material_interaction_ptr == &ray_diffuse) {
+                ray_diffuse_inplace(current_state, intersection_record, albedo, total_color, adaptive_offset);
+                continue;
+            }
+            if (ray_material_interaction_ptr == &ray_specular) {
+                ray_specular_inplace(current_state, intersection_record, albedo, total_color, adaptive_offset);
+                continue;
+            }
+
+            // Terminal materials (unlit / undefined) or dual-ray refractive splits
             ray_material_interaction_ptr(current_state, intersection_record, albedo, stack, total_color, adaptive_offset);
-
-            // SWITCH DISPATCH VARIANT
-            // Requires updating rtbvh.cpp and .h, rthitrecord, rtrayintersection (intersect_BLAS) to store material & object_type data
-            // During profiling in May 2026, this showed marginally fewer L1 instruction cache misses (0-0.01 percent point difference in all test runs), BUT the average runtime was 1.58% worse
-            // This was not enough to rule out this approach definitely, so while the function pointer approach was retained as the default, this is kept commented out in case
-            /*
-            switch (intersection_record.material) {
-                case UNLIT: {
-                ray_unlit(current_state, intersection_record, albedo, stack, total_color);
-                    break;
-                }
-                case DIFFUSE: { // Diffuse
-                    ray_diffuse(current_state, intersection_record, albedo, stack, total_color);
-                    break;
-                }
-                case SPECULAR: {// Specular (mirror)
-                    ray_specular(current_state, intersection_record, albedo, stack, total_color);
-                    break;
-                }
-                case REFRACTIVE: {// Refraction (dielectric)
-                    // Check for false hit
-                    int hit_idx = intersection_record.hit_blas_idx;
-                    int hit_priority = intersection_record.hit_blas_priority;
-                    double hit_ri = intersection_record.refractive_index;
-                    // Get and compare the max priority currently surrounding the ray (or min value of int, if the list is empty)
-                    int top_idx = interior_highest_priority_idx(&current_state.interior_list[0], current_state.interior_count);
-                    int top_priority;
-
-                    if (top_idx < 0){
-                        top_priority = std::numeric_limits<int>::min();
-                    }
-                    else {
-                        top_priority = current_state.interior_list[top_idx].priority;
-                    }
-                    
-                    // Check if it is a true hit
-                    if (!(current_state.interior_count == 0 || hit_priority >= top_priority)){
-                        // False hit: priority of hit object < max priority in interior list (Schmidt's algorithm for nested volumes)
-                        // => Do not shade; re-cast the ray from hit point in the same direction by pushing a new RayState whose origin is the current hit point
-                        RayState next_state = current_state;
-                        interior_toggle(&next_state.interior_list[0], next_state.interior_count, hit_idx, hit_priority, hit_ri, intersection_record.face_color);
-                        // Offset the ray minimnally to avoid self-intersecting - much like we do for all secondary rays
-                        const double offset = std::numeric_limits<double>::epsilon() * 10.0 *
-                            std::max({std::fabs(intersection_record.point_intersection.x()),
-                            std::fabs(intersection_record.point_intersection.y()),
-                            std::fabs(intersection_record.point_intersection.z())});
-                        next_state.ray.origin = intersection_record.point_intersection + offset * current_ray.direction;
-                        next_state.ray.direction = current_ray.direction;
-                        next_state.ray.t_min = current_ray.t_min;
-                        next_state.ray.t_max = std::numeric_limits<double>::infinity();
-                        // DO NOT INCREMENT DEPTH - false hits are invisible according to the paper, so they do not affect the ray bounce count or energy
-                        stack.push_back(next_state);
-                        continue;
-                    }
-                    if (intersection_record.object_type == ObjectType::SOLID){
-                        ray_refractive<ObjectType::SOLID>(current_state, intersection_record, albedo, stack, total_color);
-                    }
-                    else{
-                        ray_refractive<ObjectType::SHELL>(current_state, intersection_record, albedo, stack, total_color);
-                    }
-                    break;
-                }
-            }*/
-            
-        } // Stack while loop
+            pop_next();
+        }
         return total_color;
     } 
 

@@ -16,6 +16,69 @@
 #include "rtrayintersection.h"
 #include "rtmathutils.h"
 
+void ray_diffuse_inplace(RayState& current_state,
+    HitRecord& intersection_record,
+    const EiVector3d& albedo,
+    EiVector3d& total_color,
+    const double offset){
+    total_color += current_state.accumulated_color.cwiseProduct(intersection_record.emission);
+    current_state.accumulated_color = current_state.accumulated_color.cwiseProduct(albedo);
+
+    intersection_record.normalize_and_flip_normals(current_state.ray);
+    intersection_record.align_normals();
+    const EiVector3d normal_shade = intersection_record.normal_shading;
+
+    const double sign = std::copysign(1.0, normal_shade.z());
+    const double a = -1.0 / (sign + normal_shade.z());
+    const double b = normal_shade.x() * normal_shade.y() * a;
+    const EiVector3d b1(1.0 + sign * normal_shade.x() * normal_shade.x() * a, sign * b, -sign * normal_shade.x());
+    const EiVector3d b2(b, sign + normal_shade.y() * normal_shade.y() * a, -normal_shade.y());
+
+    const std::array<double,2> s = current_state.sampler.bounce_scatter(current_state.depth);
+    const double r1 = 2.0 * std::numbers::pi * s[0];
+    const double r2 = s[1];
+    const double r2s = std::sqrt(r2);
+
+    const EiVector3d normal_geo = intersection_record.normal_surface;
+    current_state.ray.origin = intersection_record.point_intersection + normal_geo * offset;
+
+    const EiVector3d direction_scatter = (b1 * std::cos(r1) * r2s + b2 * std::sin(r1) * r2s + normal_shade * std::sqrt(1.0 - r2));
+    EiVector3d new_dir = fast_stable_normalized(direction_scatter);
+    if (new_dir.squaredNorm() < 0.5){
+        new_dir = normal_shade;
+    }
+    current_state.ray.direction = new_dir;
+    current_state.ray.t_min = SPAWNED_T_MIN_BASE * std::max(1.0, intersection_record.point_intersection.norm());
+    current_state.ray.t_max = std::numeric_limits<double>::infinity();
+    current_state.depth += 1;
+}
+
+void ray_specular_inplace(RayState& current_state,
+    HitRecord& intersection_record,
+    const EiVector3d& albedo,
+    EiVector3d& total_color,
+    const double offset){
+    total_color += current_state.accumulated_color.cwiseProduct(intersection_record.emission);
+
+    intersection_record.normalize_and_flip_normals(current_state.ray);
+    intersection_record.align_normals();
+    const EiVector3d normal_geo = intersection_record.normal_surface;
+    const EiVector3d normal_shade = intersection_record.normal_shading;
+
+    current_state.accumulated_color = current_state.accumulated_color.cwiseProduct(albedo);
+    const EiVector3d ray_direction = current_state.ray.direction;
+
+    EiVector3d reflected = ray_direction - 2.0 * ray_direction.dot(normal_shade) * normal_shade;
+    if (reflected.dot(normal_geo) < 0.0) {
+        reflected = ray_direction - 2.0 * ray_direction.dot(normal_geo) * normal_geo;
+    }
+    current_state.ray.origin = intersection_record.point_intersection + normal_geo * offset;
+    current_state.ray.direction = fast_stable_normalized(reflected);
+    current_state.ray.t_min = SPAWNED_T_MIN_BASE * std::max(1.0, intersection_record.point_intersection.norm());
+    current_state.ray.t_max = std::numeric_limits<double>::infinity();
+    current_state.depth += 1;
+}
+
 void ray_diffuse(const RayState& current_state,
     HitRecord& intersection_record,
     const EiVector3d& albedo,
@@ -69,7 +132,7 @@ void ray_diffuse(const RayState& current_state,
     ray_new.origin = intersection_record.point_intersection + normal_geo * offset;
    
     EiVector3d direction_scatter = (b1 * cos(r1) * r2s + b2 * sin(r1) * r2s + normal_shade * sqrt(1 - r2));
-    EiVector3d new_dir = direction_scatter.stableNormalized();
+    EiVector3d new_dir = fast_stable_normalized(direction_scatter);
     if (new_dir.squaredNorm() < 0.5){
         new_dir = normal_shade; // Degenerate fallback - reuse normal
     }

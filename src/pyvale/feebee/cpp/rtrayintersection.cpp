@@ -21,6 +21,159 @@
 
 
 // ================================================================================
+// Scalar element hit result and direct planar kernels (Step A2)
+// ================================================================================
+
+struct ScalarElemHit {
+    double t {std::numeric_limits<double>::infinity()};
+    EiVector3d interp_coords {0.0, 0.0, 0.0};
+    EiVector3d geometric_normal {0.0, 0.0, 0.0};
+};
+
+static inline EiVector3d load_vec3(const double* ptr) {
+    return EiVector3d(ptr[0], ptr[1], ptr[2]);
+}
+
+static inline EiVector3d lerp_vec3(const EiVector3d& a, const EiVector3d& b, double alpha) {
+    return a + alpha * (b - a);
+}
+
+static inline bool intersect_tri3_scalar(
+    const Ray& ray,
+    const double* elem_coords,
+    double max_t,
+    ScalarElemHit& hit_out) {
+    static constexpr double EPSILON = 1e-12;
+    const EiVector3d node0 = load_vec3(elem_coords + 0);
+    const EiVector3d node1 = load_vec3(elem_coords + 3);
+    const EiVector3d node2 = load_vec3(elem_coords + 6);
+
+    const EiVector3d edge0 = node1 - node0;
+    const EiVector3d edge2 = node2 - node0;
+    const EiVector3d p_vec = ray.direction.cross(edge2);
+    const double det = edge0.dot(p_vec);
+    if (std::abs(det) <= EPSILON) {
+        return false;
+    }
+
+    const double inv_det = 1.0 / det;
+    const EiVector3d t_vec = ray.origin - node0;
+    const double bary_u = t_vec.dot(p_vec) * inv_det;
+    if (bary_u < 0.0 || bary_u > 1.0) {
+        return false;
+    }
+
+    const EiVector3d q_vec = t_vec.cross(edge0);
+    const double bary_v = ray.direction.dot(q_vec) * inv_det;
+    if (bary_v < 0.0 || (bary_u + bary_v) > 1.0) {
+        return false;
+    }
+
+    const double t_val = edge2.dot(q_vec) * inv_det;
+    if (t_val < ray.t_min || t_val > ray.t_max || t_val >= max_t) {
+        return false;
+    }
+
+    hit_out.t = t_val;
+    hit_out.interp_coords = EiVector3d(1.0 - bary_u - bary_v, bary_u, bary_v);
+    hit_out.geometric_normal = edge0.cross(edge2);
+    return true;
+}
+
+static inline bool intersect_quad4_scalar(
+    const Ray& ray,
+    const double* elem_coords,
+    double max_t,
+    ScalarElemHit& hit_out) {
+    static constexpr double EPSILON = 1e-11;
+    const EiVector3d corner_bl = load_vec3(elem_coords + 0);
+    const EiVector3d corner_br = load_vec3(elem_coords + 3);
+    const EiVector3d corner_tr = load_vec3(elem_coords + 6);
+    const EiVector3d corner_tl = load_vec3(elem_coords + 9);
+
+    const EiVector3d edge_left = corner_tl - corner_bl;
+    const EiVector3d edge_right = corner_tr - corner_br;
+    const EiVector3d edge_top = corner_tr - corner_tl;
+
+    const EiVector3d quad_normal = (corner_br - corner_bl).cross(corner_tl - corner_tr);
+    const EiVector3d rel_bl = corner_bl - ray.origin;
+    const EiVector3d rel_br = corner_br - ray.origin;
+
+    const double a_coef = rel_bl.cross(ray.direction).dot(edge_left);
+    const double c_coef = quad_normal.dot(ray.direction);
+    const double b_coef = rel_br.cross(ray.direction).dot(edge_right) - (a_coef + c_coef);
+    const double disc_sq = b_coef * b_coef - 4.0 * a_coef * c_coef;
+    if (disc_sq <= EPSILON) {
+        return false;
+    }
+    const double disc = std::sqrt(disc_sq);
+
+    double root_u1 = -1.0;
+    double root_u2 = -1.0;
+    if (std::abs(c_coef) < EPSILON) {
+        if (std::abs(b_coef) >= EPSILON) {
+            root_u1 = -a_coef / b_coef;
+        }
+    } else {
+        const double signed_disc = (b_coef >= 0.0) ? disc : -disc;
+        const double tmp_root = (-b_coef - signed_disc) * 0.5;
+        root_u1 = tmp_root / c_coef;
+        if (std::abs(tmp_root) >= EPSILON) {
+            root_u2 = a_coef / tmp_root;
+        }
+    }
+
+    double best_t = std::numeric_limits<double>::infinity();
+    double best_u = -1.0;
+    double best_v = -1.0;
+
+    if (root_u1 >= 0.0 && root_u1 <= 1.0) {
+        const EiVector3d pa = lerp_vec3(rel_bl, rel_br, root_u1);
+        const EiVector3d pb = lerp_vec3(edge_left, edge_right, root_u1);
+        const EiVector3d n_vec = ray.direction.cross(pb);
+        const double det = n_vec.squaredNorm();
+        if (det > EPSILON) {
+            const EiVector3d n_cross = n_vec.cross(pa);
+            const double t1 = n_cross.dot(pb) / det;
+            const double v_num = n_cross.dot(ray.direction);
+            if (t1 > EPSILON && v_num >= 0.0 && det >= v_num) {
+                best_t = t1;
+                best_u = root_u1;
+                best_v = v_num / det;
+            }
+        }
+    }
+
+    if (root_u2 >= 0.0 && root_u2 <= 1.0) {
+        const EiVector3d pa = lerp_vec3(rel_bl, rel_br, root_u2);
+        const EiVector3d pb = lerp_vec3(edge_left, edge_right, root_u2);
+        const EiVector3d n_vec = ray.direction.cross(pb);
+        const double det = n_vec.squaredNorm();
+        if (det > EPSILON) {
+            const EiVector3d n_cross = n_vec.cross(pa);
+            const double t2 = n_cross.dot(pb) / det;
+            const double v_num = n_cross.dot(ray.direction);
+            if (t2 > EPSILON && t2 < best_t && v_num >= 0.0 && det >= v_num) {
+                best_t = t2;
+                best_u = root_u2;
+                best_v = v_num / det;
+            }
+        }
+    }
+
+    if (best_t < ray.t_min || best_t > ray.t_max || best_t >= max_t || !std::isfinite(best_t)) {
+        return false;
+    }
+
+    const EiVector3d du = lerp_vec3(edge_left, edge_top, best_v);
+    const EiVector3d dv = lerp_vec3(edge_left, edge_right, best_u);
+    hit_out.t = best_t;
+    hit_out.interp_coords = EiVector3d(2.0 * best_u - 1.0, 2.0 * best_v - 1.0, 0.0);
+    hit_out.geometric_normal = du.cross(dv);
+    return true;
+}
+
+// ================================================================================
 // TRI3 intersection
 // ================================================================================
 
@@ -28,83 +181,25 @@ IntersectionOutput intersect_bvh_tri3(const Ray& ray,
     const std::vector<double>& node_coords,
     const unsigned int bvh_node_triangle_count,
     const unsigned int element_offset) {
-
-    // Go through all the triangles and find an intersection of each triangle with a ray
-    static constexpr int NODES_PER_ELEMENT = static_cast<int>(ElementNodeCount::TRI3);
-    static constexpr double EPSILON = 1e-12;
+    static constexpr size_t COORDS_PER_ELEMENT = static_cast<size_t>(ElementNodeCount::TRI3) * NODE_COORDINATES;
     const unsigned int active_count = std::min(bvh_node_triangle_count, MAX_ELEMENTS_PER_LEAF);
 
-    IntersectionOutput negative_output{
+    IntersectionOutput output{
         EiLeafArray3d::Zero(),
         EiLeafMatrix3d::Zero(),
         EiLeafArray1d::Constant(std::numeric_limits<double>::infinity()),
         active_count
     };
-    if (active_count == 0) {
-        return negative_output;
-    }
-
-    EiLeafMatrix3d ray_directions;
-    EiLeafArray3d ray_origins;
-    EiLeafMatrix3d edge0 = EiLeafMatrix3d::Zero();
-    EiLeafMatrix3d nEdge2 = EiLeafMatrix3d::Zero();
-    EiLeafArray3d nodes0 = EiLeafArray3d::Zero();
-    EiLeafBoolMask lane_active = EiLeafBoolMask::Constant(false);
-
-    for (unsigned int lane = 0; lane < MAX_ELEMENTS_PER_LEAF; ++lane) {
-        ray_directions.row(lane) = ray.direction;
-        ray_origins.row(lane) = ray.origin.array();
-    }
-
-    for (unsigned int triangle_idx = 0; triangle_idx < active_count; ++triangle_idx) {
-        lane_active(triangle_idx) = true;
-        const size_t base_stride = static_cast<size_t>(element_offset + triangle_idx) * NODES_PER_ELEMENT * NODE_COORDINATES;
-        for (int j = 0; j < NODE_COORDINATES; ++j) {
-            nodes0(triangle_idx, j) = node_coords[base_stride + 0 * NODE_COORDINATES + j];
-            edge0(triangle_idx, j) = node_coords[base_stride + 1 * NODE_COORDINATES + j] - node_coords[base_stride + 0 * NODE_COORDINATES + j];
-            nEdge2(triangle_idx, j) = node_coords[base_stride + 2 * NODE_COORDINATES + j] - node_coords[base_stride + 0 * NODE_COORDINATES + j];
+    for (unsigned int lane = 0; lane < active_count; ++lane) {
+        const size_t base = (static_cast<size_t>(element_offset) + lane) * COORDS_PER_ELEMENT;
+        ScalarElemHit hit;
+        if (intersect_tri3_scalar(ray, node_coords.data() + base, std::numeric_limits<double>::infinity(), hit)) {
+            output.t_values(lane) = hit.t;
+            output.elem_interp_coords.row(lane) = hit.interp_coords.array();
+            output.geometric_normals.row(lane) = hit.geometric_normal;
         }
     }
-
-    EiLeafMatrix3d geometric_normals = cross_rowwise_leaf(edge0, nEdge2);
-
-    // Step 1: Quantities for the Moller Trumbore method
-    EiLeafArray3d p_vec = cross_rowwise_leaf(ray_directions, nEdge2).array();
-    EiLeafArray1d discriminants = dot_rowwise_leaf(edge0.array(), p_vec);
-
-    // Step 2: Culling
-    EiLeafBoolMask valid_mask = lane_active && (discriminants.abs() > EPSILON);
-
-    // Step 3: Test if ray is in front of the triangle
-    EiLeafArray1d safe_discriminants = valid_mask.select(discriminants, 1.0);
-    EiLeafArray1d inverse_discriminants = safe_discriminants.inverse();
-    EiLeafArray3d t_vec = ray_origins - nodes0;
-    EiLeafArray1d barycentric_u = dot_rowwise_leaf(t_vec, p_vec) * inverse_discriminants;
-    valid_mask = valid_mask && (barycentric_u >= 0.0) && (barycentric_u <= 1.0);
-    if (!valid_mask.any()) {
-        return negative_output;
-    }
-
-    EiLeafArray3d q_vec = cross_rowwise_leaf(t_vec.matrix(), edge0).array();
-    EiLeafArray1d barycentric_v = dot_rowwise_leaf(ray_directions.array(), q_vec) * inverse_discriminants;
-    valid_mask = valid_mask && (barycentric_v >= 0.0) && ((barycentric_u + barycentric_v) <= 1.0);
-
-    EiLeafArray1d t_values = dot_rowwise_leaf(nEdge2.array(), q_vec) * inverse_discriminants;
-    valid_mask = valid_mask && (t_values >= ray.t_min) && (t_values <= ray.t_max);
-
-    for (unsigned int i = 0; i < MAX_ELEMENTS_PER_LEAF; ++i) {
-        if (!valid_mask(i)) {
-            t_values(i) = std::numeric_limits<double>::infinity();
-        }
-    }
-
-    EiLeafArray3d barycentric_coordinates = EiLeafArray3d::Zero();
-    EiLeafArray1d barycentric_w = 1.0 - barycentric_u - barycentric_v;
-    barycentric_coordinates.col(0) = barycentric_w;
-    barycentric_coordinates.col(1) = barycentric_u;
-    barycentric_coordinates.col(2) = barycentric_v;
-
-    return IntersectionOutput{ barycentric_coordinates, geometric_normals, t_values, active_count };
+    return output;
 }
 
 // ================================================================================
@@ -115,147 +210,25 @@ IntersectionOutput intersect_bvh_quad4(const Ray& ray,
     const std::vector<double>& node_coords,
     const unsigned int bvh_node_quad_count,
     const unsigned int element_offset){
-    static constexpr int COORDS_PER_ELEMENT = static_cast<int>(ElementNodeCount::QUAD4) * NODE_COORDINATES;
-    static constexpr double EPSILON = 1e-11;
+    static constexpr size_t COORDS_PER_ELEMENT = static_cast<size_t>(ElementNodeCount::QUAD4) * NODE_COORDINATES;
     const unsigned int active_count = std::min(bvh_node_quad_count, MAX_ELEMENTS_PER_LEAF);
 
-    IntersectionOutput negative_output{
+    IntersectionOutput output{
         EiLeafArray3d::Zero(),
         EiLeafMatrix3d::Zero(),
         EiLeafArray1d::Constant(std::numeric_limits<double>::infinity()),
         active_count
     };
-    if (active_count == 0) {
-        return negative_output;
-    }
-
-    EiLeafMatrix3d ray_directions;
-    EiLeafArray3d ray_origins;
-    EiLeafArray3d corners_bl = EiLeafArray3d::Zero();
-    EiLeafArray3d corners_br = EiLeafArray3d::Zero();
-    EiLeafArray3d corners_tr = EiLeafArray3d::Zero();
-    EiLeafArray3d corners_tl = EiLeafArray3d::Zero();
-    EiLeafArray3d edges_bottom = EiLeafArray3d::Zero();
-    EiLeafArray3d edges_top = EiLeafArray3d::Zero();
-    EiLeafArray3d edges_right = EiLeafArray3d::Zero();
-    EiLeafArray3d edges_left = EiLeafArray3d::Zero();
-    EiLeafBoolMask lane_active = EiLeafBoolMask::Constant(false);
-
-    for (unsigned int lane = 0; lane < MAX_ELEMENTS_PER_LEAF; ++lane) {
-        ray_directions.row(lane) = ray.direction;
-        ray_origins.row(lane) = ray.origin.array();
-    }
-
-    for (unsigned int quad_idx = 0; quad_idx < active_count; ++quad_idx) {
-        lane_active(quad_idx) = true;
-        const size_t base_stride = static_cast<size_t>(element_offset + quad_idx) * COORDS_PER_ELEMENT;
-        for (int j = 0; j < NODE_COORDINATES; ++j) {
-            corners_bl(quad_idx, j) = node_coords[base_stride + 0 * NODE_COORDINATES + j];
-            corners_br(quad_idx, j) = node_coords[base_stride + 1 * NODE_COORDINATES + j];
-            corners_tr(quad_idx, j) = node_coords[base_stride + 2 * NODE_COORDINATES + j];
-            corners_tl(quad_idx, j) = node_coords[base_stride + 3 * NODE_COORDINATES + j];
-            edges_left(quad_idx, j) = corners_tl(quad_idx, j) - corners_bl(quad_idx, j);
-            edges_right(quad_idx, j) = corners_tr(quad_idx, j) - corners_br(quad_idx, j);
-            edges_bottom(quad_idx, j) = corners_br(quad_idx, j) - corners_bl(quad_idx, j);
-            edges_top(quad_idx, j) = corners_tr(quad_idx, j) - corners_tl(quad_idx, j);
+    for (unsigned int lane = 0; lane < active_count; ++lane) {
+        const size_t base = (static_cast<size_t>(element_offset) + lane) * COORDS_PER_ELEMENT;
+        ScalarElemHit hit;
+        if (intersect_quad4_scalar(ray, node_coords.data() + base, std::numeric_limits<double>::infinity(), hit)) {
+            output.t_values(lane) = hit.t;
+            output.elem_interp_coords.row(lane) = hit.interp_coords.array();
+            output.geometric_normals.row(lane) = hit.geometric_normal;
         }
     }
-
-    EiLeafArray3d normals = cross_rowwise_leaf((corners_br - corners_bl).matrix(), (corners_tl - corners_tr).matrix()).array();
-    corners_bl -= ray_origins;
-    corners_br -= ray_origins;
-
-    // 1. Solve quadratic a + b*u + c*u^2
-    EiLeafArray1d a = dot_rowwise_leaf(cross_rowwise_leaf(corners_bl.matrix(), ray_directions).array(), edges_left);
-    EiLeafArray1d c = dot_rowwise_leaf(normals, ray_directions.array());
-    EiLeafArray1d b = dot_rowwise_leaf(cross_rowwise_leaf(corners_br.matrix(), ray_directions).array(), edges_right);
-    b = b - (a + c);
-    EiLeafArray1d discriminants = b.square() - 4.0 * a * c;
-    EiLeafBoolMask valid_mask = lane_active && (discriminants > EPSILON);
-    if (!valid_mask.any()) {
-        return negative_output;
-    }
-    discriminants = valid_mask.select(discriminants, 0.0).sqrt();
-
-    EiLeafArray1d u1 = EiLeafArray1d::Constant(-1.0);
-    EiLeafArray1d u2 = EiLeafArray1d::Constant(-1.0);
-
-    EiLeafBoolMask c_zero_mask = c.abs() < EPSILON;
-    EiLeafBoolMask c_nonzero_mask = !c_zero_mask;
-    EiLeafBoolMask b_zero_mask = b.abs() < EPSILON;
-    EiLeafArray1d safe_b = (!b_zero_mask).select(b, 1.0);
-    EiLeafArray1d safe_c = c_nonzero_mask.select(c, 1.0);
-
-    // 2.1. Trapezoid branch
-    EiLeafArray1d trapezoid_u1 = (!b_zero_mask).select(-a / safe_b, -1.0);
-    u1 = c_zero_mask.select(trapezoid_u1, u1);
-    u2 = c_zero_mask.select(-1.0, u2);
-
-    // 2.2. Stanford branch
-    EiLeafArray1d copysign_disc_b = (b >= 0.0).select(discriminants, -discriminants);
-    EiLeafArray1d tmp_root = (-b - copysign_disc_b) / 2.0;
-    EiLeafBoolMask tmp_zero_mask = tmp_root.abs() < EPSILON;
-    EiLeafArray1d safe_tmp = (!tmp_zero_mask).select(tmp_root, 1.0);
-    u1 = c_nonzero_mask.select(tmp_root / safe_c, u1);
-    u2 = (c_nonzero_mask && tmp_zero_mask).select(-1.0, u2);
-    u2 = (c_nonzero_mask && !tmp_zero_mask).select(a / safe_tmp, u2);
-
-    // 3. Evaluate and check whether the solution lies inside the patch (quad)
-    EiLeafArray1d t_values = EiLeafArray1d::Constant(std::numeric_limits<double>::infinity());
-    EiLeafArray1d u_values = EiLeafArray1d::Constant(-1.0);
-    EiLeafArray1d v_values = EiLeafArray1d::Constant(-1.0);
-
-    // 3.1. Evaluate case 0.0 <= u1 <= 1.0
-    EiLeafBoolMask u1_valid = valid_mask && (0.0 <= u1) && (u1 <= 1.0);
-    EiLeafArray3d pa1 = lerp_leaf(corners_bl, corners_br, u1);
-    EiLeafArray3d pb1 = lerp_leaf(edges_left, edges_right, u1);
-    EiLeafMatrix3d n1 = cross_rowwise_leaf(ray_directions, pb1.matrix());
-    EiLeafArray1d det1 = n1.array().square().rowwise().sum();
-    EiLeafBoolMask det1_valid = det1 > EPSILON;
-    EiLeafArray1d safe_det1 = det1_valid.select(det1, 1.0);
-    EiLeafMatrix3d n1_cross = cross_rowwise_leaf(n1, pa1.matrix());
-    EiLeafArray1d t1 = dot_rowwise_leaf(n1_cross.array(), pb1) / safe_det1;
-    EiLeafArray1d nodes_1 = dot_rowwise_leaf(n1_cross.array(), ray_directions.array());
-    EiLeafBoolMask hit_mask1 = u1_valid && det1_valid && (t1 > EPSILON) && (nodes_1 >= 0.0) && (det1 >= nodes_1);
-
-    t_values = hit_mask1.select(t1, t_values);
-    u_values = hit_mask1.select(u1, u_values);
-    v_values = hit_mask1.select(nodes_1 / safe_det1, v_values);
-
-    // 3.2. Evaluate case 0.0 <= u2 <= 1.0
-    EiLeafBoolMask u2_valid = valid_mask && (0.0 <= u2) && (u2 <= 1.0);
-    EiLeafArray3d pa2 = lerp_leaf(corners_bl, corners_br, u2);
-    EiLeafArray3d pb2 = lerp_leaf(edges_left, edges_right, u2);
-    EiLeafMatrix3d n2 = cross_rowwise_leaf(ray_directions, pb2.matrix());
-    EiLeafArray1d det2 = n2.array().square().rowwise().sum();
-    EiLeafBoolMask det2_valid = det2 > EPSILON;
-    EiLeafArray1d safe_det2 = det2_valid.select(det2, 1.0);
-    EiLeafMatrix3d n2_cross = cross_rowwise_leaf(n2, pa2.matrix());
-    EiLeafArray1d t2 = dot_rowwise_leaf(n2_cross.array(), pb2) / safe_det2;
-    EiLeafArray1d nodes_2 = dot_rowwise_leaf(n2_cross.array(), ray_directions.array());
-    EiLeafBoolMask hit_mask2 = u2_valid && det2_valid && (t2 > EPSILON) && (t_values > t2) && (det2 >= nodes_2) && (nodes_2 >= 0.0);
-
-    t_values = hit_mask2.select(t2, t_values);
-    u_values = hit_mask2.select(u2, u_values);
-    v_values = hit_mask2.select(nodes_2 / safe_det2, v_values);
-
-    // Apply ray segment bounds
-    EiLeafBoolMask in_range = lane_active && (t_values >= ray.t_min) && (t_values <= ray.t_max);
-    for (unsigned int i = 0; i < MAX_ELEMENTS_PER_LEAF; ++i) {
-        if (!in_range(i)) {
-            t_values(i) = std::numeric_limits<double>::infinity();
-        }
-    }
-
-    // 4. Interpolate final results, find geometric normals and texture coordinates
-    EiLeafArray3d du = lerp_leaf(edges_left, edges_top, v_values);
-    EiLeafArray3d dv = lerp_leaf(edges_left, edges_right, u_values);
-    EiLeafMatrix3d geometric_normals = cross_rowwise_leaf(du.matrix(), dv.matrix());
-
-    EiLeafArray3d quad_coordinates = EiLeafArray3d::Zero();
-    quad_coordinates.col(0) = 2.0 * u_values - 1.0;
-    quad_coordinates.col(1) = 2.0 * v_values - 1.0;
-    return IntersectionOutput{ quad_coordinates, geometric_normals, t_values, active_count };
+    return output;
 }
 
 
@@ -542,12 +515,20 @@ struct RayProjectionBasis {
 // can use the same axes.
 static inline RayProjectionBasis build_ray_projection_basis(const Ray& ray)
 {
-    const EiVector3d ez = ray.direction.normalized();
-    const EiVector3d axis = std::abs(ez.x()) < 0.9
-        ? EiVector3d(1.0, 0.0, 0.0)
-        : EiVector3d(0.0, 1.0, 0.0);
-    const EiVector3d ex = ez.cross(axis).normalized();
-    return {ex, ez.cross(ex)};
+    const EiVector3d& ez = ray.direction;
+    assert(std::abs(ez.squaredNorm() - 1.0) < 1e-5);
+    const double ez_x = ez.x();
+    const double ez_y = ez.y();
+    const double ez_z = ez.z();
+    if (std::abs(ez_x) < 0.9) {
+        const double inv_len = 1.0 / std::sqrt(ez_y * ez_y + ez_z * ez_z);
+        const EiVector3d ex(0.0, ez_z * inv_len, -ez_y * inv_len);
+        return {ex, ez.cross(ex)};
+    } else {
+        const double inv_len = 1.0 / std::sqrt(ez_x * ez_x + ez_z * ez_z);
+        const EiVector3d ex(-ez_z * inv_len, 0.0, ez_x * inv_len);
+        return {ex, ez.cross(ex)};
+    }
 }
 
 template<ElementNodeCount element_node_count>
@@ -779,39 +760,17 @@ double intersect_newton_solver(const Ray& ray,
     EiVector3d& surface_normals_out,
     Eigen::Vector2d& xi_eta_out,
     int* iterations_out) {
+    static_assert(
+        element_node_count == ElementNodeCount::QUAD8 ||
+        element_node_count == ElementNodeCount::QUAD9 ||
+        element_node_count == ElementNodeCount::TRI6,
+        "Unsupported ElementNodeCount. Supported values are QUAD8, QUAD9, and TRI6."
+    );
 
-    Eigen::Matrix<double, 3, 2> (*get_face_Jacobian_ptr)(double, double, 
-            const std::array<EiVector3d, element_node_count>&);
-    bool (*boundary_check)(Eigen::Vector2d);
-    void (*boundary_limit_ptr)(Eigen::Vector2d&);
-    if constexpr (element_node_count == ElementNodeCount::QUAD8) {
-        get_face_Jacobian_ptr = shapefuncs::get_face_Jacobian_quad8;
-        boundary_check = boundary_check_quad;
-        boundary_limit_ptr = boundary_limit_quad;
-    }
-    else if constexpr (element_node_count == ElementNodeCount::QUAD9) {
-        get_face_Jacobian_ptr = shapefuncs::get_face_Jacobian_quad9;
-        boundary_check = boundary_check_quad;
-        boundary_limit_ptr = boundary_limit_quad;
-    }
-    else if constexpr (element_node_count == ElementNodeCount::TRI6) {
-        get_face_Jacobian_ptr = shapefuncs::get_face_Jacobian_tri6;
-        boundary_check = boundary_check_tri;
-        boundary_limit_ptr = boundary_limit_tri;
-    }
-    else {
-        static_assert(
-            element_node_count == ElementNodeCount::QUAD8 ||
-            element_node_count == ElementNodeCount::QUAD9 ||
-            element_node_count == ElementNodeCount::TRI6,
-            "Unsupported ElementNodeCount. Supported values are "
-            "QUAD8, QUAD9, and TRI6."
-        );
-    }
-    
     const double diagonal = find_element_diagonal(&nodes[0], element_node_count);
     double res_tol_local = eps_res_rel * diagonal;
     if (res_tol_local < eps_res_abs) res_tol_local = eps_res_abs;
+    const double res_tol_sq = res_tol_local * res_tol_local;
 
     // Find initial guess and confirm that it is valid
     InitialGuess guess = compute_initial_guess_newton_solver<element_node_count>(ray, basis, nodes);
@@ -827,62 +786,58 @@ double intersect_newton_solver(const Ray& ray,
     double t = guess.t;
     int iter_used = 0;
 
-    // Uncomment this and comment out Newton solver if just initial guesses are required
-    // converged = true;
-    // min_t = t;
-    // Eigen::Matrix<double, 3, 2> J = get_face_Jacobian_ptr(gh.x(), gh.y(), nodes);
-    // EiVector3d normal =
-    //     (J.col(0).cross(J.col(1))).transpose();
-    // surface_normals_out = normal;
-    // xi_eta_out = gh;
-    
     for (int iter = 0; iter < iter_max; ++iter) {
+        EiVector3d P;
+        EiVector3d d_xi;
+        EiVector3d d_eta;
+        shapefuncs::eval_surface_and_jacobian<element_node_count>(
+            gh.x(), gh.y(), nodes, P, d_xi, d_eta
+        );
 
-        EiVector3d P =
-            evaluate_surface<element_node_count>(gh.x(),gh.y(), nodes);
+        const EiVector3d residual = ray.origin + t * ray.direction - P;
 
-        Eigen::Matrix<double, 3, 2> J = get_face_Jacobian_ptr(gh.x(), gh.y(), nodes);
-
-        EiVector3d residual = ray.origin + t * ray.direction - P;
-
-        if (residual.norm() < res_tol_local) {
+        if (residual.squaredNorm() < res_tol_sq) {
             iter_used = iter + 1;
-            if (boundary_check(gh))
-                {
-                    if (t < min_t && t > eps_t_min && 
-                        t >= ray.t_min && t <= ray.t_max) {
-                        min_t = t;
-    
-                        EiVector3d normal =
-                            (J.col(0).cross(J.col(1))).transpose();
-    
-                        surface_normals_out = normal;
-                        xi_eta_out = gh;
-                        converged = true;
-                    }
+            const bool in_bounds = [&]() {
+                if constexpr (element_node_count == ElementNodeCount::TRI6) {
+                    return boundary_check_tri(gh);
+                } else {
+                    return boundary_check_quad(gh);
                 }
+            }();
+            if (in_bounds) {
+                if (t < min_t && t > eps_t_min &&
+                    t >= ray.t_min && t <= ray.t_max) {
+                    min_t = t;
+                    surface_normals_out = d_xi.cross(d_eta);
+                    xi_eta_out = gh;
+                    converged = true;
+                }
+            }
             break;
         }
 
-        Eigen::Matrix3d M;
-        M.col(0) = ray.direction.transpose();
-        M.col(1) = -J.col(0);
-        M.col(2) = -J.col(1);
+        const EiVector3d col0 = ray.direction;
+        const EiVector3d col1 = -d_xi;
+        const EiVector3d col2 = -d_eta;
+        const EiVector3d rhs = -residual;
 
-        if (std::abs(M.determinant()) < eps_sub_det) break;
+        const EiVector3d c1_x_c2 = col1.cross(col2);
+        const double det = col0.dot(c1_x_c2);
+        if (std::abs(det) < eps_sub_det) break;
 
-        Eigen::Vector3d delta = M.inverse() * (-residual.transpose());
+        const double inv_det = 1.0 / det;
+        t += rhs.dot(c1_x_c2) * inv_det;
+        gh.x() += rhs.dot(col2.cross(col0)) * inv_det;
+        gh.y() += rhs.dot(col0.cross(col1)) * inv_det;
 
-        t += delta.x();
-        gh.x() += delta.y();
-        gh.y() += delta.z();
-
-        boundary_limit_ptr(gh);
+        if constexpr (element_node_count == ElementNodeCount::TRI6) {
+            boundary_limit_tri(gh);
+        } else {
+            boundary_limit_quad(gh);
+        }
 
         iter_used = iter + 1;
-
-        // if (gh.x() < -0.5 || gh.y() < -0.5 || (gh.x() + gh.y()) > 1.5)
-        //     break;
     }
 
     if (iterations_out) *iterations_out = iter_used;
@@ -1124,130 +1079,262 @@ bool intersect_AABB (const Ray& ray,
 }
 
 // ================================================================================
-//  BLAS
+//  Ray slab data & fast AABB slab test (Step B2)
 // ================================================================================
+
+struct RaySlabData {
+    double inv_dir[3];
+    double neg_orig_inv_dir[3];
+    double t_lo;
+    double t_hi;
+};
+
+struct TraversalEntry {
+    uint32_t node_idx;
+    double t_near;
+};
+
+static inline double safe_inv_dir(double dir_comp) {
+    if (std::abs(dir_comp) < 1e-150) {
+        return (dir_comp < 0.0) ? -1e150 : 1e150;
+    }
+    return 1.0 / dir_comp;
+}
+
+static inline RaySlabData init_ray_slab_data(const Ray& ray) {
+    RaySlabData slab;
+    for (int i = 0; i < 3; ++i) {
+        const double inv = safe_inv_dir(ray.direction[i]);
+        slab.inv_dir[i] = inv;
+        slab.neg_orig_inv_dir[i] = -ray.origin[i] * inv;
+    }
+    slab.t_lo = std::max(ray.t_min, 0.0);
+    slab.t_hi = ray.t_max;
+    return slab;
+}
+
+static inline bool intersect_AABB_slab(
+    const AABB& box,
+    const RaySlabData& slab,
+    double t_max_limit,
+    double& t_near_out) {
+    double t_min = slab.t_lo;
+    double t_max = std::min(slab.t_hi, t_max_limit);
+
+    for (int i = 0; i < 3; ++i) {
+        const double t0 = box.corner_min[i] * slab.inv_dir[i] + slab.neg_orig_inv_dir[i];
+        const double t1 = box.corner_max[i] * slab.inv_dir[i] + slab.neg_orig_inv_dir[i];
+        t_min = std::max(t_min, std::min(t0, t1));
+        t_max = std::min(t_max, std::max(t0, t1));
+    }
+
+    t_near_out = t_min;
+    return t_min <= t_max;
+}
+
+template <ElementNodeCount ElemType>
+static inline bool intersect_curved_scalar(
+    const Ray& ray,
+    const RayProjectionBasis& basis,
+    const double* elem_coords,
+    double max_t,
+    ScalarElemHit& hit_out) {
+    static constexpr size_t N = static_cast<size_t>(ElemType);
+    std::array<EiVector3d, N> nodes;
+    for (size_t ii = 0; ii < N; ++ii) {
+        nodes[ii] = EiVector3d(
+            elem_coords[ii * 3 + 0],
+            elem_coords[ii * 3 + 1],
+            elem_coords[ii * 3 + 2]
+        );
+    }
+
+    EiVector3d n_tmp;
+    Eigen::Vector2d xe_tmp;
+    const double t = intersect_newton_solver<ElemType>(ray, basis, nodes, n_tmp, xe_tmp, nullptr);
+    if (!(t > 0.0 && t >= ray.t_min && t <= ray.t_max && t < max_t)) {
+        return false;
+    }
+
+    hit_out.t = t;
+    hit_out.geometric_normal = n_tmp;
+    if constexpr (ElemType == ElementNodeCount::TRI6) {
+        hit_out.interp_coords = EiVector3d(xe_tmp.x(), xe_tmp.y(), 1.0 - xe_tmp.x() - xe_tmp.y());
+    } else if constexpr (ElemType == ElementNodeCount::QUAD8) {
+        hit_out.interp_coords = EiVector3d(xe_tmp.x(), xe_tmp.y(), 0.0);
+    } else {
+        // Preserve existing C++ QUAD9 parity (bug #2 logged separately in handoff)
+        hit_out.interp_coords = EiVector3d(xe_tmp.x(), xe_tmp.y() + 1.0, 0.0);
+    }
+    return true;
+}
+
+struct ClosestHit {
+    double t {std::numeric_limits<double>::infinity()};
+    EiVector3d interp_coords {0.0, 0.0, 0.0};
+    EiVector3d geometric_normal {0.0, 0.0, 0.0};
+    const BLAS* mesh_bvh {nullptr};
+    size_t elem_idx {0};
+};
+
+static inline void finalize_closest_hit(
+    const Ray& ray,
+    const ClosestHit& closest,
+    HitRecord& intersection_record) {
+    const BLAS& mesh_bvh = *closest.mesh_bvh;
+    intersection_record.t = closest.t;
+    intersection_record.elem_interp_coords = closest.interp_coords.array();
+    intersection_record.point_intersection = ray_at_t(closest.t, ray);
+    intersection_record.normal_surface = closest.geometric_normal;
+    intersection_record.ray_material_ptr = mesh_bvh.ray_material_ptr;
+    intersection_record.hit_blas_idx = mesh_bvh.blas_idx;
+    intersection_record.hit_blas_priority = mesh_bvh.priority;
+    intersection_record.refractive_index = mesh_bvh.refractive_index;
+    intersection_record.thickness = mesh_bvh.thickness;
+    mesh_bvh.overwrite_intersection_function_ptr(
+        intersection_record, mesh_bvh, mesh_bvh.texture, closest.elem_idx
+    );
+}
+
+template <ElementNodeCount ElemType>
+static void intersect_BLAS_elem(
+    const Ray& ray,
+    const RaySlabData& slab,
+    const BLAS& mesh_bvh,
+    ClosestHit& closest) {
+    if (mesh_bvh.root_idx < 0 || mesh_bvh.tree_nodes.empty()) {
+        return;
+    }
+    const BLAS_Node* nodes = mesh_bvh.tree_nodes.data();
+    uint32_t node_idx = static_cast<uint32_t>(mesh_bvh.root_idx);
+    double root_t_near = 0.0;
+    if (!intersect_AABB_slab(nodes[node_idx].bounding_box, slab, closest.t, root_t_near)) {
+        return;
+    }
+
+    static constexpr bool IS_CURVED =
+        (ElemType == ElementNodeCount::TRI6 ||
+         ElemType == ElementNodeCount::QUAD8 ||
+         ElemType == ElementNodeCount::QUAD9);
+    static constexpr size_t COORDS_PER_ELEM = static_cast<size_t>(ElemType) * NODE_COORDINATES;
+
+    RayProjectionBasis basis;
+    if constexpr (IS_CURVED) {
+        basis = build_ray_projection_basis(ray);
+    }
+
+    const double* coords_base = mesh_bvh.leaf_coords.data();
+
+    TraversalEntry stack[128];
+    int sp = 0;
+
+    while (true) {
+        const BLAS_Node& Node = nodes[node_idx];
+
+        if (Node.is_leaf()) {
+            const size_t leaf_base = static_cast<size_t>(Node.first_child_or_elem);
+            for (uint32_t ll = 0; ll < Node.element_count; ++ll) {
+                const size_t elem_idx = leaf_base + static_cast<size_t>(ll);
+                const double* elem_ptr = coords_base + elem_idx * COORDS_PER_ELEM;
+                ScalarElemHit hit;
+                bool is_hit = false;
+                if constexpr (ElemType == ElementNodeCount::TRI3) {
+                    is_hit = intersect_tri3_scalar(ray, elem_ptr, closest.t, hit);
+                } else if constexpr (ElemType == ElementNodeCount::QUAD4) {
+                    is_hit = intersect_quad4_scalar(ray, elem_ptr, closest.t, hit);
+                } else {
+                    is_hit = intersect_curved_scalar<ElemType>(ray, basis, elem_ptr, closest.t, hit);
+                }
+
+                if (is_hit) {
+                    closest.t = hit.t;
+                    closest.interp_coords = hit.interp_coords;
+                    closest.geometric_normal = hit.geometric_normal;
+                    closest.mesh_bvh = &mesh_bvh;
+                    closest.elem_idx = elem_idx;
+                }
+            }
+        } else {
+            const uint32_t left = Node.first_child_or_elem;
+            const uint32_t right = left + 1;
+            double t_left = 0.0;
+            double t_right = 0.0;
+            const bool hit_left = intersect_AABB_slab(nodes[left].bounding_box, slab, closest.t, t_left);
+            const bool hit_right = intersect_AABB_slab(nodes[right].bounding_box, slab, closest.t, t_right);
+
+            if (hit_left && hit_right) {
+                if (t_left <= t_right) {
+                    if (sp < 128) {
+                        stack[sp++] = {right, t_right};
+                    }
+                    node_idx = left;
+                    continue;
+                } else {
+                    if (sp < 128) {
+                        stack[sp++] = {left, t_left};
+                    }
+                    node_idx = right;
+                    continue;
+                }
+            } else if (hit_left) {
+                node_idx = left;
+                continue;
+            } else if (hit_right) {
+                node_idx = right;
+                continue;
+            }
+        }
+
+        bool found_next = false;
+        while (sp > 0) {
+            const TraversalEntry entry = stack[--sp];
+            if (entry.t_near <= closest.t) {
+                node_idx = entry.node_idx;
+                found_next = true;
+                break;
+            }
+        }
+        if (!found_next) {
+            return;
+        }
+    }
+}
+
+static void intersect_BLAS_slab(
+    const Ray& ray,
+    const RaySlabData& slab,
+    const BLAS& mesh_bvh,
+    ClosestHit& closest) {
+    switch (mesh_bvh.nodes_per_element) {
+        case ElementNodeCount::TRI3:
+            intersect_BLAS_elem<ElementNodeCount::TRI3>(ray, slab, mesh_bvh, closest);
+            break;
+        case ElementNodeCount::QUAD4:
+            intersect_BLAS_elem<ElementNodeCount::QUAD4>(ray, slab, mesh_bvh, closest);
+            break;
+        case ElementNodeCount::TRI6:
+            intersect_BLAS_elem<ElementNodeCount::TRI6>(ray, slab, mesh_bvh, closest);
+            break;
+        case ElementNodeCount::QUAD8:
+            intersect_BLAS_elem<ElementNodeCount::QUAD8>(ray, slab, mesh_bvh, closest);
+            break;
+        case ElementNodeCount::QUAD9:
+            intersect_BLAS_elem<ElementNodeCount::QUAD9>(ray, slab, mesh_bvh, closest);
+            break;
+    }
+}
 
 void intersect_BLAS(const Ray& ray,
     const BLAS& mesh_bvh,
     HitRecord& intersection_record,
-    const EiVector3d& inverse_direction) {
-
-    //std::cout << "  BLAS: Starting BVH intersection test" << std::endl;
-    Texture texture = mesh_bvh.texture;
-
-    // this could be stored in BLAS and assigned when we build it to remove these checks
-    void (*overwrite_intersection_function_ptr)(HitRecord&, const BLAS_Node&, const Texture& texture, Eigen::Index min_row_idx); // Saving data to HitRecord depending on the surface type (color/texture) and element type
-    overwrite_intersection_function_ptr = mesh_bvh.overwrite_intersection_function_ptr;
-
-    // Function pointer to the appropriate intersection function. Nb4 this syntax means that they should require the same arguments
-    IntersectionOutput (*intersection_function_ptr)(const Ray&, const std::vector<double>& node_coords, const unsigned int bvh_node_element_count, const unsigned int element_offset); // Ray-mesh element intersection (TRI3, QUAD4, etc.)
-    intersection_function_ptr = mesh_bvh.intersection_function_ptr;
-        
-    // Create stack to intersect BLAS nodes. Stack (LIFO) so DFS
-    // Store node indices on the stack
-    //std::vector<int> stack; Previous version - this works with parallelisation, but heap allocates the vector every time a ray calls intersect_BLAS, which is not good for performance
-    static thread_local std::vector<int> stack; // Reuse a per-thread stack. Each worker gets its own buffer so OpenMP safe
-    stack.clear(); // Needed in the thread_local variant; keeps the already-reserved capacity to remove heap allocation
-    // Cheap initial reserve that should cover typical trees without reallocations
-    if (stack.capacity() < 64) {
-        stack.reserve(64);
+    const EiVector3d& /*inverse_direction*/) {
+    const RaySlabData slab = init_ray_slab_data(ray);
+    ClosestHit closest;
+    closest.t = intersection_record.t;
+    intersect_BLAS_slab(ray, slab, mesh_bvh, closest);
+    if (closest.mesh_bvh != nullptr) {
+        finalize_closest_hit(ray, closest, intersection_record);
     }
-    stack.push_back(mesh_bvh.root_idx);
-
-     while(!stack.empty()){
-        const BLAS_Node& Node = mesh_bvh.tree_nodes[stack.back()];
-        int node_id = stack.back();
-        //std::cout << "Intersecting BLAS node ID: " << node_id << std::endl;
-        stack.pop_back();
-
-        double node_t_near; // For culling AABBs based on their distance
-        if (!intersect_AABB(ray, Node.bounding_box, inverse_direction, node_t_near)) continue; // Early exit if ray does not intersect the AABB of the node
-
-        // CLOSEST HIT CULL
-        // If the whole box starts further than the closest hit so far => Impossible to contain nearer intersections => Skip it
-        // I.e., every point within the box has t >= node_t_near > intersection_record.t
-        if (node_t_near > intersection_record.t) continue;
-
-        // No children => Leaf node => Intersect elements in fixed-capacity chunks
-        if (Node.left_child_idx == -1) {
-            for (unsigned int chunk_offset = 0; chunk_offset < Node.element_count; chunk_offset += MAX_ELEMENTS_PER_LEAF) {
-                const unsigned int chunk_count = std::min<unsigned int>(
-                    MAX_ELEMENTS_PER_LEAF,
-                    static_cast<unsigned int>(Node.element_count) - chunk_offset
-                );
-                IntersectionOutput out_intersection = intersection_function_ptr(
-                    ray, Node.node_coords, chunk_count, chunk_offset
-                );
-
-                Eigen::Index min_row_idx = 0;
-                double closest_t = std::numeric_limits<double>::infinity();
-                for (unsigned int lane = 0; lane < out_intersection.active_count; ++lane) {
-                    const double lane_t = out_intersection.t_values(lane);
-                    if (lane_t < closest_t) {
-                        closest_t = lane_t;
-                        min_row_idx = static_cast<Eigen::Index>(lane);
-                    }
-                }
-
-                // Store the closest intersection if it is closer than the previously stored one
-                if (closest_t < intersection_record.t) {
-                    intersection_record.t = closest_t;
-                    intersection_record.elem_interp_coords = out_intersection.elem_interp_coords.row(min_row_idx);
-                    intersection_record.point_intersection = ray_at_t(closest_t, ray);
-                    intersection_record.normal_surface = out_intersection.geometric_normals.row(min_row_idx);
-                    intersection_record.ray_material_ptr = mesh_bvh.ray_material_ptr;
-
-                    // Data for refractive indices
-                    intersection_record.hit_blas_idx = mesh_bvh.blas_idx;
-                    intersection_record.hit_blas_priority = mesh_bvh.priority;
-                    intersection_record.refractive_index = mesh_bvh.refractive_index;
-                    intersection_record.thickness = mesh_bvh.thickness;
-
-                    overwrite_intersection_function_ptr(
-                        intersection_record, Node, texture, static_cast<Eigen::Index>(chunk_offset) + min_row_idx
-                    );
-                }
-            }
-        }
-        else { // Not a leaf node => Test children nodes for intersections
-            // DFS order
-            int left = Node.left_child_idx;
-            int right = left + 1;
-            // Previous version - DFS order
-            //if (right != 0) stack.push_back(right);
-            //if(left != -1) stack.push_back(left);
-
-            // Better version: closest-child ordering
-            // 1. Stack is LIFO => We push the futher child first, then the closer one, so the nearer leaf gets traversed first
-            // Starting with the nearer node shrinks intersection_record.t => We can skip more nodes in the culling above
-            // => Often worth the additional AABB intersections here
-
-            // t_near for a child that misses its AABB is left at +inf so it always sorts as the "far" child
-            // (and is culled on pop anyway). We still push missed children and let the pop-time AABB test
-            // reject them, keeping the control flow identical to the original DFS aside from ordering
-            double t_near_left = std::numeric_limits<double>::infinity();
-            double t_near_right = std::numeric_limits<double>::infinity();
-            const bool has_left  = (left != -1);
-            const bool has_right = (right != 0);
-            if (has_left)  intersect_AABB(ray, mesh_bvh.tree_nodes[left].bounding_box, inverse_direction, t_near_left);
-            if (has_right) intersect_AABB(ray, mesh_bvh.tree_nodes[right].bounding_box, inverse_direction, t_near_right);
-
-            // Push farther child first so the nearer child is popped and traversed first
-            if (has_left && has_right){
-                if (t_near_left <= t_near_right){
-                    stack.push_back(right); // Far
-                    stack.push_back(left);  // Near (popped first)
-                } else {
-                    stack.push_back(left);  // Far
-                    stack.push_back(right); // Near (popped first)
-                }
-            } else {
-                // Single-child case: preserve the original DFS order
-                if (has_right) stack.push_back(right);
-                if (has_left)  stack.push_back(left);
-            }
-        }   
-     }
 }
 
 // ================================================================================
@@ -1257,82 +1344,81 @@ void intersect_BLAS(const Ray& ray,
 bool intersect_TLAS(const Ray& ray,
     const TLAS& scene_TLAS,
     HitRecord& out_intersection_record){
-
-    //std::cout << "TLAS: Starting BVH intersection test" << std::endl;
-
-    // Precompute 1/ray_direction once for the whole traversal since it remains constant during the BVH traversal
-    // => Can reuse this instead of re-computing it for every AABB
-    const EiVector3d inverse_direction = 1.0/ray.direction.array();
-
-    // Create stack to intersect BLAS nodes. Stack (LIFO) so DFS
-    // Store node indices on the stack
-    //std::vector<int> stack; Previous version - this works with parallelisation, but heap allocates the vector every time a ray calls intersect_BLAS, which is not good for performance
-    static thread_local std::vector<int> stack; // Different thread_local buffer to the one in intersect_BLAS (separate function scope), so they do not clash in parallelised execution
-    stack.clear();
-    // Cheap initial reserve that should cover typical trees without reallocations
-    if (stack.capacity() < 64) {
-        stack.reserve(64);
+    if (scene_TLAS.tlas_nodes.empty()) {
+        return false;
     }
-    stack.push_back(0); // Push root index
+    const RaySlabData slab = init_ray_slab_data(ray);
+    const TLAS_Node* nodes = scene_TLAS.tlas_nodes.data();
+    ClosestHit closest;
+    closest.t = out_intersection_record.t;
 
-     while(!stack.empty()){
-        const TLAS_Node& Node = scene_TLAS.tlas_nodes[stack.back()];
-        stack.pop_back();
+    uint32_t node_idx = 0;
+    double root_t_near = 0.0;
+    if (!intersect_AABB_slab(nodes[0].bounding_box, slab, closest.t, root_t_near)) {
+        return false;
+    }
 
-        // Early exit if the ray misses this node's AABB; also feeds into the closest hit cull below
-        // Full logic explained in intersect_BLAS
-        double node_t_near;
-        if (!intersect_AABB(ray, Node.bounding_box, inverse_direction, node_t_near)) continue; // Ray does not intersect the AABB of the node
+    TraversalEntry stack[128];
+    int sp = 0;
 
-        // Closest-hit cull
-        if (node_t_near > out_intersection_record.t) continue;
+    while (true) {
+        const TLAS_Node& Node = nodes[node_idx];
 
         if (Node.left_child_idx == -1) {
-            // No children => Leaf node => Intersect individual meshes
-            //std::cout << "TLAS: Leaf node reached with " << Node.blas_count << " BLASes." << std::endl;
-            int node_max_index = Node.min_blas_idx + Node.blas_count;
-            for (int i = Node.min_blas_idx; i < node_max_index; ++i){
-                //std::cout << " TLAS: Intersected BLAS index: " << i << std::endl;
-                intersect_BLAS(ray, scene_TLAS.blases[i], out_intersection_record, inverse_direction);
+            const int node_max_index = Node.min_blas_idx + Node.blas_count;
+            for (int i = Node.min_blas_idx; i < node_max_index; ++i) {
+                intersect_BLAS_slab(ray, slab, scene_TLAS.blases[i], closest);
             }
-        }
-        else { // Not a leaf node => Test children nodes for intersections
-            int left = Node.left_child_idx;
-            int right = left + 1;
-            // Previous DFS-order version 
-            //if (right != 0) stack.push_back(right);
-            //if(left != -1) stack.push_back(left);
-            // New: Closest-child-first traversal
-            double t_near_left = std::numeric_limits<double>::infinity();
-            double t_near_right = std::numeric_limits<double>::infinity();
-            const bool has_left  = (left != -1);
-            const bool has_right = (right != 0);
-            if (has_left)  intersect_AABB(ray, scene_TLAS.tlas_nodes[left].bounding_box, inverse_direction, t_near_left);
-            if (has_right) intersect_AABB(ray, scene_TLAS.tlas_nodes[right].bounding_box, inverse_direction, t_near_right);
+        } else {
+            const uint32_t left = static_cast<uint32_t>(Node.left_child_idx);
+            const uint32_t right = left + 1;
+            double t_left = 0.0;
+            double t_right = 0.0;
+            const bool hit_left = intersect_AABB_slab(nodes[left].bounding_box, slab, closest.t, t_left);
+            const bool hit_right = intersect_AABB_slab(nodes[right].bounding_box, slab, closest.t, t_right);
 
-            // Push farther child first so the nearer child is popped and traversed first
-            if (has_left && has_right){
-                if (t_near_left <= t_near_right){
-                    stack.push_back(right); // Far
-                    stack.push_back(left);  // Near (popped first)
+            if (hit_left && hit_right) {
+                if (t_left <= t_right) {
+                    if (sp < 128) {
+                        stack[sp++] = {right, t_right};
+                    }
+                    node_idx = left;
+                    continue;
                 } else {
-                    stack.push_back(left);  // Far
-                    stack.push_back(right); // Near (popped first)
+                    if (sp < 128) {
+                        stack[sp++] = {left, t_left};
+                    }
+                    node_idx = right;
+                    continue;
                 }
-            } else {
-                // Single-child case: preserve the original DFS order
-                if (has_right) stack.push_back(right);
-                if (has_left)  stack.push_back(left);
+            } else if (hit_left) {
+                node_idx = left;
+                continue;
+            } else if (hit_right) {
+                node_idx = right;
+                continue;
             }
         }
-     }
-     // To avoid having to evaluate this in the return_ray_color loop directly
-     if (out_intersection_record.t == std::numeric_limits<double>::infinity()) {
-        return false; // No hit
-     }
-     else {
+
+        bool found_next = false;
+        while (sp > 0) {
+            const TraversalEntry entry = stack[--sp];
+            if (entry.t_near <= closest.t) {
+                node_idx = entry.node_idx;
+                found_next = true;
+                break;
+            }
+        }
+        if (!found_next) {
+            break;
+        }
+    }
+
+    if (closest.mesh_bvh != nullptr) {
+        finalize_closest_hit(ray, closest, out_intersection_record);
         return true;
     }
+    return out_intersection_record.t != std::numeric_limits<double>::infinity();
 }
         
            

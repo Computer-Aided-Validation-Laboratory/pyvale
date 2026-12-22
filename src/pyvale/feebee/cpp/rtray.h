@@ -41,6 +41,14 @@ inline EiVector3d ray_at_t(const double t, const Ray& ray) {
     return ray.origin + t * ray.direction;
 };
 
+inline EiVector3d fast_stable_normalized(const EiVector3d& v) {
+    const double len_sq = v.squaredNorm();
+    if (len_sq > 1e-100 && len_sq < 1e100) {
+        return v * (1.0 / std::sqrt(len_sq));
+    }
+    return v.stableNormalized();
+}
+
 // [SOBOL QMC]
 inline Ray primary_ray_thin_lens(const EiVector3d& camera_center,
     const EiVector3d& pixel_sample,
@@ -49,10 +57,10 @@ inline Ray primary_ray_thin_lens(const EiVector3d& camera_center,
     const SobolSampler& sampler){
         std::array<double, 2> defocus_disc_offset = sobol_point_in_unit_disk(sampler);
         EiVector3d defocus_disc_sample = defocus_disc_offset[0] * defocus_row_0 + defocus_disc_offset[1] * defocus_row_1;
-        EiVector3d ray_origin = camera_center + defocus_disc_sample; // ray direction in thin lens approx
-        EiVector3d ray_direction = (pixel_sample - ray_origin).stableNormalized(); // ray direction in thin lens approx
+        EiVector3d ray_origin = camera_center + defocus_disc_sample;
+        EiVector3d ray_direction = fast_stable_normalized(pixel_sample - ray_origin);
 
-        return { ray_origin, ray_direction.stableNormalized() }; 
+        return { ray_origin, ray_direction };
 };
 
 /*
@@ -77,7 +85,7 @@ inline Ray primary_ray_pinhole(const EiVector3d& camera_center,
     const EiVector3d& pixel_sample){
         EiVector3d ray_direction = pixel_sample - camera_center;
         // ray_origin = camera_center for pinhole
-        return { camera_center, ray_direction.stableNormalized() }; 
+        return { camera_center, fast_stable_normalized(ray_direction) };
     }
 
 

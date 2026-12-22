@@ -301,6 +301,137 @@ namespace shapefuncs{
         }
         return J;
     }
+
+    // ================================================================================
+    // Fused surface + Jacobian evaluation (Step C1)
+    // ================================================================================
+
+    template <ElementNodeCount ElemType>
+    static inline void eval_surface_and_jacobian(
+        const double xi,
+        const double eta,
+        const std::array<EiVector3d, ElemType>& nodes,
+        EiVector3d& surf_pt,
+        EiVector3d& d_xi,
+        EiVector3d& d_eta) {
+        std::array<double, ElemType> N;
+        std::array<double, ElemType> dNdxi;
+        std::array<double, ElemType> dNdeta;
+
+        if constexpr (ElemType == ElementNodeCount::TRI6) {
+            const double r = 1.0 - xi - eta;
+            N[0] = r * (2.0 * r - 1.0);
+            N[1] = xi * (2.0 * xi - 1.0);
+            N[2] = eta * (2.0 * eta - 1.0);
+            N[3] = 4.0 * xi * r;
+            N[4] = 4.0 * xi * eta;
+            N[5] = 4.0 * eta * r;
+
+            const double dr = -(4.0 * r - 1.0);
+            dNdxi[0] = dr;
+            dNdxi[1] = 4.0 * xi - 1.0;
+            dNdxi[2] = 0.0;
+            dNdxi[3] = 4.0 * (r - xi);
+            dNdxi[4] = 4.0 * eta;
+            dNdxi[5] = -4.0 * eta;
+
+            dNdeta[0] = dr;
+            dNdeta[1] = 0.0;
+            dNdeta[2] = 4.0 * eta - 1.0;
+            dNdeta[3] = -4.0 * xi;
+            dNdeta[4] = 4.0 * xi;
+            dNdeta[5] = 4.0 * (r - eta);
+        } else if constexpr (ElemType == ElementNodeCount::QUAD8) {
+            const double xi2 = xi * xi;
+            const double eta2 = eta * eta;
+            const double one_m_xi = 1.0 - xi;
+            const double one_p_xi = 1.0 + xi;
+            const double one_m_eta = 1.0 - eta;
+            const double one_p_eta = 1.0 + eta;
+            const double one_m_xi2 = 1.0 - xi2;
+            const double one_m_eta2 = 1.0 - eta2;
+            const double two_xi = 2.0 * xi;
+            const double two_eta = 2.0 * eta;
+
+            N[0] = -0.25 * one_m_xi * one_m_eta * (1.0 + xi + eta);
+            N[1] = -0.25 * one_p_xi * one_m_eta * (1.0 - xi + eta);
+            N[2] = -0.25 * one_p_xi * one_p_eta * (1.0 - xi - eta);
+            N[3] = -0.25 * one_m_xi * one_p_eta * (1.0 + xi - eta);
+            N[4] =  0.5 * one_m_xi2 * one_m_eta;
+            N[5] =  0.5 * one_p_xi * one_m_eta2;
+            N[6] =  0.5 * one_m_xi2 * one_p_eta;
+            N[7] =  0.5 * one_m_xi * one_m_eta2;
+
+            dNdxi[0] = 0.25 * (eta - 1.0) * (-eta - two_xi);
+            dNdxi[1] = 0.25 * (eta - 1.0) * (eta - two_xi);
+            dNdxi[2] = 0.25 * one_p_eta * (eta + two_xi);
+            dNdxi[3] = 0.25 * one_p_eta * (-eta + two_xi);
+            dNdxi[4] = xi * (eta - 1.0);
+            dNdxi[5] = 0.5 * one_m_eta2;
+            dNdxi[6] = -xi * one_p_eta;
+            dNdxi[7] = -0.5 * one_m_eta2;
+
+            dNdeta[0] = 0.25 * (xi - 1.0) * (-two_eta - xi);
+            dNdeta[1] = 0.25 * one_p_xi * (two_eta - xi);
+            dNdeta[2] = 0.25 * one_p_xi * (two_eta + xi);
+            dNdeta[3] = 0.25 * (xi - 1.0) * (-two_eta + xi);
+            dNdeta[4] = -0.5 * one_m_xi2;
+            dNdeta[5] = -eta * one_p_xi;
+            dNdeta[6] = 0.5 * one_m_xi2;
+            dNdeta[7] = eta * (xi - 1.0);
+        } else if constexpr (ElemType == ElementNodeCount::QUAD9) {
+            const double xi2 = xi * xi;
+            const double eta2 = eta * eta;
+            const double one_m_xi2 = 1.0 - xi2;
+            const double one_m_eta2 = 1.0 - eta2;
+            const double two_xi = 2.0 * xi;
+            const double two_eta = 2.0 * eta;
+            const double xi_m1 = xi * (xi - 1.0);
+            const double xi_p1 = xi * (xi + 1.0);
+            const double eta_m1 = eta * (eta - 1.0);
+            const double eta_p1 = eta * (eta + 1.0);
+
+            N[0] = 0.25 * xi_m1 * eta_m1;
+            N[1] = 0.25 * xi_p1 * eta_m1;
+            N[2] = 0.25 * xi_p1 * eta_p1;
+            N[3] = 0.25 * xi_m1 * eta_p1;
+            N[4] = 0.5 * one_m_xi2 * eta_m1;
+            N[5] = 0.5 * xi_p1 * one_m_eta2;
+            N[6] = 0.5 * one_m_xi2 * eta_p1;
+            N[7] = 0.5 * xi_m1 * one_m_eta2;
+            N[8] = one_m_xi2 * one_m_eta2;
+
+            dNdxi[0] = 0.25 * eta_m1 * (two_xi - 1.0);
+            dNdxi[1] = 0.25 * eta_m1 * (two_xi + 1.0);
+            dNdxi[2] = 0.25 * eta_p1 * (two_xi + 1.0);
+            dNdxi[3] = 0.25 * eta_p1 * (two_xi - 1.0);
+            dNdxi[4] = -xi * eta_m1;
+            dNdxi[5] = 0.5 * one_m_eta2 * (two_xi + 1.0);
+            dNdxi[6] = -xi * eta_p1;
+            dNdxi[7] = 0.5 * one_m_eta2 * (two_xi - 1.0);
+            dNdxi[8] = -two_xi * one_m_eta2;
+
+            dNdeta[0] = 0.25 * xi_m1 * (two_eta - 1.0);
+            dNdeta[1] = 0.25 * xi_p1 * (two_eta - 1.0);
+            dNdeta[2] = 0.25 * xi_p1 * (two_eta + 1.0);
+            dNdeta[3] = 0.25 * xi_m1 * (two_eta + 1.0);
+            dNdeta[4] = 0.5 * one_m_xi2 * (two_eta - 1.0);
+            dNdeta[5] = -eta * xi_p1;
+            dNdeta[6] = 0.5 * one_m_xi2 * (two_eta + 1.0);
+            dNdeta[7] = -eta * xi_m1;
+            dNdeta[8] = -two_eta * one_m_xi2;
+        }
+
+        surf_pt.setZero();
+        d_xi.setZero();
+        d_eta.setZero();
+        for (int i = 0; i < static_cast<int>(ElemType); ++i) {
+            const EiVector3d& node = nodes[i];
+            surf_pt += node * N[i];
+            d_xi += node * dNdxi[i];
+            d_eta += node * dNdeta[i];
+        }
+    }
 }
 
 #endif // RTSHAPEFUNCS_H
