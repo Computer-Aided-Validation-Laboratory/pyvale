@@ -68,28 +68,17 @@ static constexpr uint8_t INTERIOR_LIST_MAX = 10;
  */
 // Struct size: 4 x 8 + 2 x 4 = 40 bytes
 struct InteriorEntry{
-    EiVector3d absorption {EiVector3d::Zero()}; // Absorption coefficient of the medium (sigma_a) in (length unit)^-1. Gives the tint/colour of the medium; (0.0, 0.0, 0.0) = clear
-    double refractive_index {1.0003}; // Refractive index of the medium
-    int priority {-1}; // Nesting priority - tells us the ordering of nested volumes in the scene (e.g., higher number = more nested)
-    int blas_idx {-1}; // Index of the corresponding BLAS, so we know which mesh is intersected - used to index into TLAS
+    EiVector3d absorption; // Absorption coefficient of the medium (sigma_a) in (length unit)^-1.
+    double refractive_index; // Refractive index of the medium
+    int priority; // Nesting priority - tells us the ordering of nested volumes in the scene
+    int blas_idx; // Index of the corresponding BLAS, so we know which mesh is intersected - used to index into TLAS
 
     // Constructors
     InteriorEntry() = default;
-    /**
-     * @brief Constructs an interior entry with only a refractive index.
-     * 
-     * @param[in] ri_ (double) Refractive index of the medium
-     */
-    InteriorEntry(double ri_): refractive_index(ri_) {};
-    /**
-     * @brief Constructs a fully specified interior entry.
-     * 
-     * @param[in] absorption_ (EiVector3d) Absorption coefficient of the medium
-     * @param[in] ri_ (double) Refractive index of the medium
-     * @param[in] priority_ (int) Nesting priority of the medium
-     * @param[in] blas_idx_ (int) BLAS index of the corresponding object
-     */
-    InteriorEntry(EiVector3d absorption_, double ri_, int priority_, int blas_idx_) : absorption(absorption_), refractive_index(ri_), priority(priority_), blas_idx(blas_idx_) {};
+    InteriorEntry(double ri_)
+        : absorption(EiVector3d::Zero()), refractive_index(ri_), priority(-1), blas_idx(-1) {};
+    InteriorEntry(EiVector3d absorption_, double ri_, int priority_, int blas_idx_)
+        : absorption(absorption_), refractive_index(ri_), priority(priority_), blas_idx(blas_idx_) {};
 };
 
 /**
@@ -232,7 +221,7 @@ inline bool interior_toggle(InteriorEntry* interior_list,
 struct RayState{
     Ray ray; // Current ray
     EiVector3d accumulated_color {EiVector3d(1.0, 1.0, 1.0)}; // Accumulated payload multipliers (albedo, Fresnel terms, etc.)
-    std::array<InteriorEntry, INTERIOR_LIST_MAX> interior_list {}; // List of objects entered by ray
+    std::array<InteriorEntry, INTERIOR_LIST_MAX> interior_list; // Uninitialised; always guarded by interior_count
     // [SOBOL] Per-path Sobol sampler. Carried through the bounce stack so each bounce can read its reserved Sobol dimensions
     // Point index + scramble are fixed for the whole path; only the dimension (derived from `depth`) changes per bounce
     SobolSampler sampler {};
@@ -314,6 +303,18 @@ struct RayState{
  * @param[in,out] total_color (EiVector3d&) Accumulated output color
  * @param[in] offset (double) Spatial offset used when spawning the secondary ray
  */
+void ray_diffuse_inplace(RayState& current_state,
+    HitRecord& intersection_record,
+    const EiVector3d& albedo,
+    EiVector3d& total_color,
+    const double offset);
+
+void ray_specular_inplace(RayState& current_state,
+    HitRecord& intersection_record,
+    const EiVector3d& albedo,
+    EiVector3d& total_color,
+    const double offset);
+
 void ray_diffuse(const RayState& current_state,
     HitRecord& intersection_record,
     const EiVector3d& albedo,

@@ -290,35 +290,31 @@ void build_BLAS(BLAS &mesh_bvh,
     //std::cout << "BLAS builder: Splitting into nodes..." << std::endl;
   
     // Create root
+    mesh_bvh.nodes_per_element = nodes_per_element;
     BLAS_Node root;
-    root.nodes_per_element = nodes_per_element;
-    root.element_count = mesh_element_count;
+    root.element_count = static_cast<uint32_t>(mesh_element_count);
     root.bounding_box = create_node_AABB(mesh_element_aabbs, mesh_element_indices, 0, mesh_element_count);
     mesh_bvh.tree_nodes.push_back(root);
     node_minimum_element_index.push_back(0);
     mesh_bvh.root_idx = 0;
 
-    //std::cout << "Initializing building BVH" << std::endl;
     // Stack-based builder
     std::vector<BuildTask> stack;
-    stack.emplace_back(root.element_count, mesh_bvh.root_idx, 0); // push root onto the stack
+    stack.emplace_back(root.element_count, mesh_bvh.root_idx, 0);
    
     while(!stack.empty()){
-        //std::cout << "Inside loop for building BVH" << std::endl;
-        BuildTask task = stack.back(); // Get address to the last element on the stack
-        stack.pop_back(); // Remove the last element from the stack
+        BuildTask task = stack.back();
+        stack.pop_back();
         int node_idx = task.node_idx;
         int min_element_idx = task.min_element_idx;
         int element_count = task.element_count;
         BLAS_Node& Node = mesh_bvh.tree_nodes[node_idx];
-        Node.nodes_per_element = nodes_per_element;
 
-         // Check if we should terminate and make a leaf node
-        if (element_count <= MAX_ELEMENTS_PER_LEAF) {
-            // Leaf node means that both children indices are -1, so while these should be default values, set them again just to be sure
-            Node.element_count = element_count;
+        // Check if we should terminate and make a leaf node
+        if (element_count <= static_cast<int>(MAX_ELEMENTS_PER_LEAF)) {
+            Node.element_count = static_cast<uint32_t>(element_count);
             Node.bounding_box = create_node_AABB(mesh_element_aabbs, mesh_element_indices, min_element_idx, element_count);
-            Node.left_child_idx = -1;
+            Node.first_child_or_elem = 0;
             continue;
         }
 
@@ -327,40 +323,30 @@ void build_BLAS(BLAS &mesh_bvh,
         size_t left_count = 0;
 
         if (!split_BVH_node(task, mesh_element_centroids, mesh_element_aabbs, mesh_element_indices, left_min_element_idx, left_count)) {
-            // Splitting node failed -> Either no split found or we have 0 elements on either right or left side.
-            // Fallbacks implemented in the above function, so if it fails, just create leaf node
-            Node.element_count = element_count;
+            Node.element_count = static_cast<uint32_t>(element_count);
             Node.bounding_box = create_node_AABB(mesh_element_aabbs, mesh_element_indices, min_element_idx, element_count);
-            Node.left_child_idx = -1;
+            Node.first_child_or_elem = 0;
             continue;
         }
 
         // Create children
-        int left_child_idx = mesh_bvh.tree_nodes.size();
-        int right_child_idx = left_child_idx + 1;
-        // Assign element ranges
-        // Left child indices: [begin, begin+left_count) <- this is done in split_bvh_node
-        // Right child indices: [begin+left_count, begin+left_count+right_count)
+        uint32_t left_child_idx = static_cast<uint32_t>(mesh_bvh.tree_nodes.size());
+        uint32_t right_child_idx = left_child_idx + 1;
         size_t right_count = element_count - left_count;
-        int right_min_element_idx = left_min_element_idx + left_count;
+        int right_min_element_idx = left_min_element_idx + static_cast<int>(left_count);
         node_minimum_element_index.push_back(left_min_element_idx);
         node_minimum_element_index.push_back(right_min_element_idx);
          
-        // Create left child directly in BVH
         mesh_bvh.tree_nodes.emplace_back(create_node_AABB(mesh_element_aabbs, mesh_element_indices, left_min_element_idx, left_count),
-            left_count,-1);
-         // Create right child directly in BVH
+            static_cast<uint32_t>(left_count), 0u);
         mesh_bvh.tree_nodes.emplace_back(create_node_AABB(mesh_element_aabbs, mesh_element_indices, right_min_element_idx, right_count),
-            right_count,-1);
+            static_cast<uint32_t>(right_count), 0u);
 
-         // Set parent data
-        // This way instead of using references, as if the vector resizes when we add children, the references might become invalid and produce nonsensical results
-        mesh_bvh.tree_nodes[node_idx].left_child_idx = left_child_idx;
-        mesh_bvh.tree_nodes[node_idx].element_count = 0; // It is now an internal node
+        mesh_bvh.tree_nodes[node_idx].first_child_or_elem = left_child_idx;
+        mesh_bvh.tree_nodes[node_idx].element_count = 0; // Internal node
         
-        // Push children to stack. LIFO -> Left child gets processed first
-        stack.emplace_back(right_count, right_child_idx, right_min_element_idx);
-        stack.emplace_back(left_count, left_child_idx, left_min_element_idx);
+        stack.emplace_back(right_count, static_cast<int>(right_child_idx), right_min_element_idx);
+        stack.emplace_back(left_count, static_cast<int>(left_child_idx), left_min_element_idx);
     }
 }
 
@@ -454,96 +440,45 @@ void copy_data_to_BLAS_node_tex(BLAS &mesh_bvh,
     const double* mesh_uvs_ptr,
     const int mesh_material,
     const int timestep){
-    // Texture version - UVs are accessed slightly differently than solid color values
-    // Copies appropriate mesh data to store directly in BVH node, so it can be accessed easily upon intersection and be cache-friendly
-    // This way we also avoid copying the mesh data when we move the node to the BVH tree vector as they're already there when we get to this part here.
+    (void)mesh_material;
+    const size_t bvh_node_count = mesh_bvh.tree_nodes.size();
+    const size_t mesh_element_count = mesh_element_indices.size();
+    const size_t nodes_per_elem = static_cast<size_t>(mesh_bvh.nodes_per_element);
+    const size_t coords_per_element = nodes_per_elem * NODE_COORDINATES;
+    const size_t uvs_per_element = nodes_per_elem * UV_COORDINATES;
+    const size_t timestep_coords_stride = static_cast<size_t>(timestep) * mesh_element_count * coords_per_element;
 
-    //std::cout << "BLAS builder: Copying mesh data into leaf nodes..." << std::endl;
-    size_t bvh_node_count = mesh_bvh.tree_nodes.size();
-    int mesh_element_count = mesh_element_indices.size();
-   
-    // Iterate over all BVH nodes
-    for (int i = 0; i < bvh_node_count; ++i){
+    mesh_bvh.leaf_coords.clear();
+    mesh_bvh.leaf_normals.clear();
+    mesh_bvh.leaf_attrs.clear();
+    mesh_bvh.leaf_coords.reserve(mesh_element_count * coords_per_element);
+    mesh_bvh.leaf_normals.reserve(mesh_element_count * coords_per_element);
+    mesh_bvh.leaf_attrs.reserve(mesh_element_count * uvs_per_element);
+
+    uint32_t leaf_elem_cursor = 0;
+    for (size_t i = 0; i < bvh_node_count; ++i) {
         BLAS_Node& Node = mesh_bvh.tree_nodes[i];
+        if (!Node.is_leaf()) continue;
 
-        // std::cout << Node.nodes_per_element << '\n';
-        
-        // Get indices of the mesh elements assigned to the node for the for loop 
+        Node.first_child_or_elem = leaf_elem_cursor;
         const int node_min_element_idx = node_minimum_element_index[i];
-        const int node_element_count = Node.element_count;
-        const int node_max_element_idx = node_min_element_idx + Node.element_count;
-        const int coords_per_element = Node.nodes_per_element * NODE_COORDINATES; // number of nodes per element times 3 coordinates each
-        const int uvs_per_element = Node.nodes_per_element * UV_COORDINATES; // number of nodes per element times 2 coordinates each
-        Node.node_coords.reserve(node_element_count * coords_per_element);
-        Node.node_normals.reserve(node_element_count * coords_per_element);
-        Node.face_color.reserve(node_element_count * Node.nodes_per_element * UV_COORDINATES); // face_color will store uvs; each comprising vertex/node will have its own uvs
-        //Node.material.reserve(node_element_count * NODE_COORDINATES);
-
-        //std::cout << "BVH node id: " << i << " with element count: " << node_element_count << std::endl;
-        //std::cout << "Min element id from vector: " << node_min_element_idx << std::endl;
-        //std::cout << "Min element id from node: " << Node.min_elem_idx << std::endl;;
-        //std::cout << "Contained elems: ";
-
-        // Find strides for the given timestep to index correctly into Python buffers via pointers
-        // Node coords are dimensioned as [timesteps, element count, nodes per element, coords per node]
-        const int timestep_coords_stride = timestep * mesh_element_count * coords_per_element;
-         // Face colors are dimensioned as [timesteps, element count, 2] IF using uvs_over_time (not default). Use this stride then
-        //const int timestep_color_stride = timestep * mesh_element_count * uvs_per_element;
-
-        // Iterate over elements in the node
-        for (int element_idx = node_min_element_idx; element_idx < node_max_element_idx; ++element_idx){
-            // Get the index of the stored mesh element from the reshuffled vector of indices that was created in BLAS builder
-            int original_element_idx = mesh_element_indices[element_idx];
-            // Add element dimension stride to find min index of the nodes comprising current mesh element
-            size_t original_element_idx_at_t = timestep_coords_stride + original_element_idx * coords_per_element; 
-
-            //std::cout << "Original element idx in flat array: " << original_element_idx << " " << std::endl;
-
-            // Find the corresponding index in the uvs array for the current element
-            //size_t uv_idx_at_t = timestep_color_stride + original_element_idx * uvs_per_element; // If using uvs_over_time
-            size_t uv_idx_at_t = original_element_idx * uvs_per_element; // UVs constant across all frames
-            
-            // Iterate over all nodes in this mesh element to copy the data
-            for (int j = 0; j < Node.nodes_per_element; ++j){
-                // Nodal coordinates
-                Node.node_coords.push_back(mesh_node_coords_expanded_ptr[original_element_idx_at_t + j * NODE_COORDINATES]); // x
-                Node.node_coords.push_back(mesh_node_coords_expanded_ptr[original_element_idx_at_t + j * NODE_COORDINATES + 1]); // y
-                Node.node_coords.push_back(mesh_node_coords_expanded_ptr[original_element_idx_at_t + j * NODE_COORDINATES + 2]); // z
-                // Nodal normals
-                Node.node_normals.push_back(mesh_node_normals_expanded_ptr[original_element_idx_at_t + j * NODE_COORDINATES]); // x
-                Node.node_normals.push_back(mesh_node_normals_expanded_ptr[original_element_idx_at_t + j * NODE_COORDINATES + 1]); // y
-                Node.node_normals.push_back(mesh_node_normals_expanded_ptr[original_element_idx_at_t + j * NODE_COORDINATES + 2]); // z
-                //std::cout << "Node normals: " << mesh_node_normals_expanded_ptr[original_element_idx_at_t + j * NODE_COORDINATES] << " " << mesh_node_normals_expanded_ptr[original_element_idx_at_t + j * NODE_COORDINATES + 1] << " " << mesh_node_normals_expanded_ptr[original_element_idx_at_t + j * NODE_COORDINATES + 2] << std::endl;
-                // (u,v) for texturing
-                Node.face_color.push_back(mesh_uvs_ptr[uv_idx_at_t + j * UV_COORDINATES]); // u
-                Node.face_color.push_back(mesh_uvs_ptr[uv_idx_at_t + j * UV_COORDINATES + 1]); // v 
-                //std::cout << "Face color size: " << Node.face_color.size() << std::endl;
-                //Node.material.push_back(mesh_material);
-                //Node.material.push_back(mesh_material);
-                //Node.material.push_back(mesh_material);
-            }
-            
-            //DEBUG VERSION. Does the same thing, but says very explicitly the indices, so they can be compared against a flat array in Python to see retrieved values etc.
-            // Copy all uv coordinates for the mesh element
-            /*
-            std::cout << "\t UVs for this element: " << std::endl;
-            std:: cout << "\t UV idx at t: " << uv_idx_at_t << std::endl;
-            for (int j = 0; j < Node.nodes_per_element; ++j){
-                std::cout << "\t Node number: " << j << std::endl;
-                for (int k = 0; k < UV_COORDINATES; ++k){
-                    std::cout << "\t\tUV number: " << k << " indexed as " << uv_idx_at_t + j * UV_COORDINATES + k << " with value: " << mesh_uvs_ptr[uv_idx_at_t + j * UV_COORDINATES + k] << std::endl;
-                    Node.face_color.push_back(mesh_uvs_ptr[uv_idx_at_t + j * UV_COORDINATES + k]);
-                }
-            }
-            std::cout << std::endl;
-            */
-
-            
+        const int node_max_element_idx = node_min_element_idx + static_cast<int>(Node.element_count);
+        for (int element_idx = node_min_element_idx; element_idx < node_max_element_idx; ++element_idx) {
+            const size_t original_element_idx = static_cast<size_t>(mesh_element_indices[element_idx]);
+            const size_t src_coords = timestep_coords_stride + original_element_idx * coords_per_element;
+            const size_t src_uvs = original_element_idx * uvs_per_element;
+            mesh_bvh.leaf_coords.insert(mesh_bvh.leaf_coords.end(),
+                mesh_node_coords_expanded_ptr + src_coords,
+                mesh_node_coords_expanded_ptr + src_coords + coords_per_element);
+            mesh_bvh.leaf_normals.insert(mesh_bvh.leaf_normals.end(),
+                mesh_node_normals_expanded_ptr + src_coords,
+                mesh_node_normals_expanded_ptr + src_coords + coords_per_element);
+            mesh_bvh.leaf_attrs.insert(mesh_bvh.leaf_attrs.end(),
+                mesh_uvs_ptr + src_uvs,
+                mesh_uvs_ptr + src_uvs + uvs_per_element);
+            ++leaf_elem_cursor;
         }
-        //std::cout << "Node coords size: " << Node.node_coords.size() << std::endl;
-       // std::cout << "Node element count: " << Node.element_count << std::endl;
     }
-    //std::cout << "Total BVH coordinate count: " << coord_count << std::endl;
 }
 
 void copy_data_to_BLAS_node_color(BLAS &mesh_bvh,
@@ -554,74 +489,45 @@ void copy_data_to_BLAS_node_color(BLAS &mesh_bvh,
     const double* mesh_face_color_ptr,
     const int mesh_material,
     const int timestep){
-    // Solid color version
-    // Copies appropriate mesh data to store directly in BVH node, so it can be accessed easily upon intersection and be cache-friendly
-    // This way we also avoid copying the mesh data when we move the node to the BVH tree vector as they're already there when we get to this part here.
+    (void)mesh_material;
+    const size_t bvh_node_count = mesh_bvh.tree_nodes.size();
+    const size_t mesh_element_count = mesh_element_indices.size();
+    const size_t nodes_per_elem = static_cast<size_t>(mesh_bvh.nodes_per_element);
+    const size_t coords_per_element = nodes_per_elem * NODE_COORDINATES;
+    const size_t timestep_coords_stride = static_cast<size_t>(timestep) * mesh_element_count * coords_per_element;
+    const size_t timestep_color_stride = static_cast<size_t>(timestep) * mesh_element_count * NODE_COORDINATES;
 
-    //std::cout << "BLAS builder: Copying mesh data into leaf nodes..." << std::endl;
-    size_t bvh_node_count = mesh_bvh.tree_nodes.size();
-    int mesh_element_count = mesh_element_indices.size();
-   
-    // Iterate over all BVH nodes
-    for (int i = 0; i < bvh_node_count; ++i){
+    mesh_bvh.leaf_coords.clear();
+    mesh_bvh.leaf_normals.clear();
+    mesh_bvh.leaf_attrs.clear();
+    mesh_bvh.leaf_coords.reserve(mesh_element_count * coords_per_element);
+    mesh_bvh.leaf_normals.reserve(mesh_element_count * coords_per_element);
+    mesh_bvh.leaf_attrs.reserve(mesh_element_count * NODE_COORDINATES);
+
+    uint32_t leaf_elem_cursor = 0;
+    for (size_t i = 0; i < bvh_node_count; ++i) {
         BLAS_Node& Node = mesh_bvh.tree_nodes[i];
+        if (!Node.is_leaf()) continue;
 
-        // std::cout << Node.nodes_per_element << '\n';
-        
-        // Get indices of the mesh elements assigned to the node for the for loop 
+        Node.first_child_or_elem = leaf_elem_cursor;
         const int node_min_element_idx = node_minimum_element_index[i];
-        const int node_element_count = Node.element_count;
-        const int node_max_element_idx = node_min_element_idx + Node.element_count;
-        const int coords_per_element = Node.nodes_per_element * NODE_COORDINATES; // number of nodes per element times 3 coordinates each
-        Node.node_coords.reserve(node_element_count * coords_per_element);
-        Node.node_normals.reserve(node_element_count * coords_per_element);
-        Node.face_color.reserve(node_element_count * NODE_COORDINATES); // face_color will store 3 values
-        //Node.material.reserve(node_element_count * NODE_COORDINATES);
-        
-        //std::cout << "BVH node id: " << i << " with element count: " << node_element_count << std::endl;
-        //std::cout << "Min element id from vector: " << node_min_element_idx << std::endl;
-        //std::cout << "Min element id from node: " << Node.min_elem_idx << std::endl;;
-        //std::cout << "Contained elems: ";
-
-        // Find strides for the given timestep to index correctly into Python buffers via pointers
-        // Node coords are dimensioned as [timesteps, element count, nodes per element, coords per node]
-        // Face colors are dimensioned as [timesteps, element count, coords per node]
-        const int timestep_coords_stride = timestep * mesh_element_count * coords_per_element;
-        const int timestep_color_stride = timestep * mesh_element_count * NODE_COORDINATES;
-
-        // Iterate over elements in the node
-        for (int element_idx = node_min_element_idx; element_idx < node_max_element_idx; ++element_idx){
-            // Get the index of the stored mesh element from the reshuffled vector of indices that was created in BLAS builder
-            int original_element_idx = mesh_element_indices[element_idx];
-            // Add element dimension stride to find min index of nodes comprising current mesh element
-            int original_element_idx_at_t = timestep_coords_stride + original_element_idx * coords_per_element; 
-
-            //std::cout << "\nOriginal element id: " << original_element_idx << std::endl;
-            //std::cout << "\tidx at t: " << original_element_idx_at_t << std::endl;
-            
-            // Copy all nodal coordinates
-            //std::cout << "\t Node normals for this element: \n\t";
-            for (int j = 0; j < coords_per_element; ++j){
-                //std:: cout << mesh_node_coords_expanded_ptr[element_min_index + j] << " ";
-                Node.node_coords.push_back(mesh_node_coords_expanded_ptr[original_element_idx_at_t + j]);
-                Node.node_normals.push_back(mesh_node_normals_expanded_ptr[original_element_idx_at_t + j]);
-                //std::cout << mesh_node_normals_expanded_ptr[original_element_idx_at_t + j] << " ";
-            }
-            // Copy all color (field) values for the mesh element
-            size_t face_color_idx_at_t = timestep_color_stride + original_element_idx * NODE_COORDINATES;
-            // Retrieve and copy 3 RGB values for this element to the BLAS node
-            Node.face_color.push_back(mesh_face_color_ptr[face_color_idx_at_t]);
-            Node.face_color.push_back(mesh_face_color_ptr[face_color_idx_at_t + 1]);
-            Node.face_color.push_back(mesh_face_color_ptr[face_color_idx_at_t + 2]);
-
-            //Node.material.push_back(mesh_material);
-            //Node.material.push_back(mesh_material);
-            //Node.material.push_back(mesh_material);
+        const int node_max_element_idx = node_min_element_idx + static_cast<int>(Node.element_count);
+        for (int element_idx = node_min_element_idx; element_idx < node_max_element_idx; ++element_idx) {
+            const size_t original_element_idx = static_cast<size_t>(mesh_element_indices[element_idx]);
+            const size_t src_coords = timestep_coords_stride + original_element_idx * coords_per_element;
+            const size_t src_color = timestep_color_stride + original_element_idx * NODE_COORDINATES;
+            mesh_bvh.leaf_coords.insert(mesh_bvh.leaf_coords.end(),
+                mesh_node_coords_expanded_ptr + src_coords,
+                mesh_node_coords_expanded_ptr + src_coords + coords_per_element);
+            mesh_bvh.leaf_normals.insert(mesh_bvh.leaf_normals.end(),
+                mesh_node_normals_expanded_ptr + src_coords,
+                mesh_node_normals_expanded_ptr + src_coords + coords_per_element);
+            mesh_bvh.leaf_attrs.insert(mesh_bvh.leaf_attrs.end(),
+                mesh_face_color_ptr + src_color,
+                mesh_face_color_ptr + src_color + NODE_COORDINATES);
+            ++leaf_elem_cursor;
         }
-        //std::cout << "Node coords size: " << Node.node_coords.size() << std::endl;
-       // std::cout << "Node element count: " << Node.element_count << std::endl;
     }
-    //std::cout << "Total BVH coordinate count: " << coord_count << std::endl;
 }
 
 void copy_data_to_TLAS(TLAS &tlas,
@@ -990,6 +896,7 @@ TLAS build_acceleration_structures(const FeebeeScene& scene, int shading_type,
         // 2. BLAS BVH builder functions - this part depends on the surface type
         build_BLAS(mesh_bvh, mesh_element_centroids, mesh_element_aabbs, mesh_element_indices, node_minimum_element_index, mesh_element_count, nodes_per_element);
         const int mesh_material = mesh.material;
+        mesh_bvh.material = mesh_material;
         set_BLAS_material(mesh_bvh, mesh_material, mesh.refractive_index,
                           static_cast<ObjectType>(mesh.object_type));
         mesh_bvh.priority = mesh.priority;

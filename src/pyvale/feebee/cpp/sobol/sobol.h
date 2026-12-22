@@ -21,6 +21,7 @@
 #ifndef SOBOL_H
 #define SOBOL_H
 
+#include <bit>
 #include <cassert>
 
 namespace sobol {
@@ -46,10 +47,12 @@ inline double sample(
     assert(dimension < Matrices::num_dimensions);
 
     unsigned long long result = scramble & ~-(1ULL << Matrices::size);
-    for (unsigned i = dimension * Matrices::size; index; index >>= 1, ++i)
+    const unsigned base = dimension * Matrices::size;
+    while (index != 0ULL)
     {
-        if (index & 1)
-            result ^= Matrices::matrices[i];
+        const unsigned bit = static_cast<unsigned>(std::countr_zero(index));
+        result ^= Matrices::matrices[base + bit];
+        index &= index - 1ULL;
     }
 
     return result * (1.0 / (1ULL << Matrices::size));

@@ -266,77 +266,46 @@ struct Texture {
 // Each vector: MAX_ELEMENTS_PER_LEAF (currently = 4) x  nodes_per_element (max. 9 for QUAD9) x 3 (x,y,z per node) x 8 (double) = 864 bytes
 // Rest: 48 + 8 (64-bit system) + 4 + 1
 // Total: 864 x 3 + 48 + 8 + 4 + 1 = 2653 bytes = 2.653 kB
-struct BLAS_Node {
-    std::vector<double> node_coords; // Coordinates of nodes comprising the mesh elements stored in the node
-    std::vector<double> node_normals; // Normals of nodes comprising the mesh elements stored in the node
-    std::vector<double> face_color; // Either per-face RGB values ([faces, 3] array) or per-node (u,v) coordinate pairs (textures)
-    AABB bounding_box {}; // Bounding box for all elements in this node
-    size_t element_count {0}; // Number of elements in this node; if not zero, this is the leaf
-    int left_child_idx {-1}; // Index of the left child. Right child is inferred as left_child_idx+1
-    enum ElementNodeCount nodes_per_element {ElementNodeCount::TRI3}; // Element type (TRI3, QUAD4, etc.)
+struct alignas(64) BLAS_Node {
+    AABB bounding_box {}; // 48 B: corner_min[3] + corner_max[3]
+    uint32_t first_child_or_elem {0}; // 4 B: left child idx if element_count == 0, else leaf elem offset
+    uint32_t element_count {0}; // 4 B: 0 => internal, >0 => leaf
+    // 8 B tail padding -> sizeof(BLAS_Node) == 64
 
-    /// @brief Default constructor for use with emplace_back.
-   BLAS_Node() = default;
-   /**
-     * @brief Constructs a BLAS node with given bounding box and element count
-     *
-     * @param[in] aabb (AABB) Node bounding box.
-     * @param[in] element_count (size_t) Number of elements stored in the node
-     * @param[in] left_child_idx (int) Index of the left child (-1 for leaf)
-     */
-   BLAS_Node(AABB aabb, size_t element_count, int left_child_idx):
-    bounding_box(aabb),
-    element_count(element_count),
-    left_child_idx(left_child_idx)
-    {}; 
+    bool is_leaf() const { return element_count > 0; }
+
+    BLAS_Node() = default;
+    BLAS_Node(AABB aabb, uint32_t elem_count, uint32_t child_or_elem)
+        : bounding_box(aabb),
+          first_child_or_elem(child_or_elem),
+          element_count(elem_count) {}
 };
+static_assert(sizeof(BLAS_Node) == 64, "BLAS_Node must fit in a 64-byte cache line");
 
-// Forward declaration (incomplete types) so we can use them in function pointers in BLAS while avoiding circular dependencies (since they depend on BLAS_Node defined here)
-struct IntersectionOutput; 
+struct IntersectionOutput;
 
-
-/**
- * @brief Bottom-level acceleration structure (BLAS) for a single mesh.
- *
- * Holds the BVH tree nodes and all state required for ray–mesh intersection,
- * including per-mesh texture data, material behaviour, and nested volume information.
- *
- */
-// Struct size (worst case):
-// Vector: number of elements in the mesh * 2653 bytes
-// Rest: 48 + 16 + 8 x 2 + 8 (64-bit system) x 3 + 4 x 3 = 116 bytes
 struct BLAS {
-    std::vector<BLAS_Node> tree_nodes; // Flat array of BVH nodes for this mesh
+    std::vector<BLAS_Node> tree_nodes; // Flat array of 64-byte BVH nodes for this mesh
+    std::vector<double> leaf_coords;   // Flat contiguous nodal coordinates in leaf order
+    std::vector<double> leaf_normals;  // Flat contiguous nodal normals in leaf order
+    std::vector<double> leaf_attrs;    // Flat contiguous face colors (3 doubles/elem) or nodal UVs (2*N doubles/elem)
     AABB bounding_box {}; // Bounding box of the entire mesh
-    // We cannot just copy relevant pieces of texture into different BLAS nodes, so keep it at the BLAS level. This will also allow us to do fewer if/else checks in intersection for coloring
-    Texture texture {}; // If texture.data is not a nullptr, face_color is (u,v). This logic saves us having to store surface type explicitly
-    double refractive_index {1.0}; // Refractive index of the mesh material; set to 1.0 to avoid bad division in case it somehow gets unitialised
-    double thickness {1.0}; // Thickness of a SHELL mesh; unused for solids
-    // Function pointer will be 8 bytes in 64-bit system, 4 in a 32x, so this should be the best positioning of those for memory alignment
-    // Function pointer for writing intersection data into a HitRecord. Allows specialising how intersection attributes are computed based on element type and surface representation (solid color, texture, etc.).
-    IntersectionOutput (*intersection_function_ptr)(const Ray&, const std::vector<double>& node_coords, const unsigned int bvh_node_element_count, const unsigned int element_offset) {nullptr}; // Ray-mesh element intersection check (TRI3, QUAD4, etc.) pointer
-    void (*overwrite_intersection_function_ptr)(HitRecord&,const BLAS_Node&, const Texture& texture, Eigen::Index min_row_idx) {nullptr}; 
-    // Function pointer for evaluating ray–mesh material interaction
+    Texture texture {}; // If texture.data is not nullptr, leaf_attrs stores nodal UVs
+    double refractive_index {1.0};
+    double thickness {1.0};
+    IntersectionOutput (*intersection_function_ptr)(const Ray&, const std::vector<double>& node_coords, const unsigned int bvh_node_element_count, const unsigned int element_offset) {nullptr};
+    void (*overwrite_intersection_function_ptr)(HitRecord&, const BLAS&, const Texture& texture, size_t elem_idx) {nullptr};
     void (*ray_material_ptr)(const RayState& current_state, HitRecord& intersection_record, const EiVector3d& albedo, std::vector<RayState>& stack, EiVector3d& total_color, const double offset) {nullptr};
-    // Uncomment the below 2 lines if deciding to go for switch-based dispatch in return_ray_color
-    //ObjectType object_type;
-    //int material;
-    int priority {0}; // Priority - tells us the ordering of nested volumes in the scene
-    int root_idx {-1}; // Index of the root BVH node (usually 0).
-    int blas_idx {-1}; // Index in TLAS, used for handling nested refractive volumes without OOP/pointers
+    ElementNodeCount nodes_per_element {ElementNodeCount::TRI3};
+    int material {0};
+    int priority {0};
+    int root_idx {-1};
+    int blas_idx {-1};
 
-    /// @brief Default constructor for use with emplace_back to avoid temporary copies
-    BLAS() = default; 
+    BLAS() = default;
 };
 
-/**
- * @brief BVH node in the top-level acceleration structure (TLAS).
- *
- * TLAS nodes group BLAS instances (meshes) into a hierarchy used for coarse-level culling before descending into BLAS trees.
- *
- * Struct size: 48 + 4 x 3 = 60 bytes.
- */
-struct TLAS_Node {
+struct alignas(64) TLAS_Node {
     AABB bounding_box {}; // Bounding box for the BLASes in this node
     int blas_count {0}; // Number of BLASes in this node (consecutive in the array)
     int left_child_idx {-1}; // Index of the left child (-1 for leaf)
@@ -455,8 +424,12 @@ static void process_element_data(size_t mesh_number_of_elements,
         // Create bounding volume for this element
         AABB element_aabb;
         element_aabb.build_for_element(&element_node_coords[0], nodes_per_element);
-        // element_aabb.expand(10);     // Buffer in absolute terms (old version)
-        element_aabb.expand(1e-1); // Buffer in relative terms, here 10% of largest edge
+        if constexpr (element_node_count == ElementNodeCount::TRI3 ||
+                      element_node_count == ElementNodeCount::QUAD4) {
+            element_aabb.expand(0.0); // Planar elements need only minimum_buffer
+        } else {
+            element_aabb.expand(1e-1); // Curved elements can bulge outside nodal hull
+        }
         mesh_element_aabbs.push_back(element_aabb);
         //std::cout << "AABB max " << element_aabb.corner_max[0] << " " << element_aabb.corner_max[1] << " " << element_aabb.corner_max[2] << std::endl;
         //std::cout << "AABB min " << element_aabb.corner_min[0] << " " << element_aabb.corner_min[1] << " " << element_aabb.corner_min[2] << std::endl;
