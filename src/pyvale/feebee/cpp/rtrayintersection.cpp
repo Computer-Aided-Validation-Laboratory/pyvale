@@ -535,54 +535,29 @@ template<ElementNodeCount element_node_count>
 InitialGuess compute_initial_guess_newton_solver(
     const Ray& ray,
     const RayProjectionBasis& basis,
-    const std::array<EiVector3d, element_node_count>& nodes)
+    const std::array<EiVector3d, element_node_count>& nodes,
+    const double diagonal)
 {
-    /*
-    Initial guess based on the projected adaptive hull:
-        1. Project the curved element into the plane normal to the ray
-        2. Approximate its boundary by a adaptive hull
-        3. Triangulate adaptive hull with a fan.
-        4. Find which fan triangle contains the projected ray
-        5. Compute barycentric coordinates in that fan triangle
-        6. Apply those same barycentric coordinates to the corresponding points in the reference triangle
-        7. Calculate t from projection on ray direction
-    */
-
     static constexpr int NODES_PER_ELEMENT = static_cast<int>(element_node_count);
-    static const Eigen::Vector2d* uv_nodes_ptr;
-    static const int (*edge_nodes_ptr)[3];
-    double (*compute_winding)(const EiVector2d*);
-    void (*boundary_limit)(Eigen::Vector2d&);
-    int edge_number; // number of edges in an element
+    static constexpr int EDGE_NUMBER = (element_node_count == ElementNodeCount::TRI6) ? 3 : 4;
+    static_assert(
+        element_node_count == ElementNodeCount::QUAD8 ||
+        element_node_count == ElementNodeCount::QUAD9 ||
+        element_node_count == ElementNodeCount::TRI6,
+        "Unsupported ElementNodeCount. Supported values are QUAD8, QUAD9, and TRI6."
+    );
+
+    const Eigen::Vector2d* uv_nodes_ptr = nullptr;
+    const int (*edge_nodes_ptr)[3] = nullptr;
     if constexpr (element_node_count == ElementNodeCount::QUAD8) {
         uv_nodes_ptr = uv_nodes_quad8;
         edge_nodes_ptr = edge_nodes_quad;
-        compute_winding = compute_winding_quad;
-        boundary_limit = boundary_limit_quad;
-        edge_number = 4;
-    }
-    else if constexpr (element_node_count == ElementNodeCount::QUAD9) {
+    } else if constexpr (element_node_count == ElementNodeCount::QUAD9) {
         uv_nodes_ptr = uv_nodes_quad9;
         edge_nodes_ptr = edge_nodes_quad;
-        compute_winding = compute_winding_quad;
-        boundary_limit = boundary_limit_quad;
-        edge_number = 4;
-    }
-    else if constexpr (element_node_count == ElementNodeCount::TRI6) {
+    } else {
         uv_nodes_ptr = uv_nodes_tri;
         edge_nodes_ptr = edge_nodes_tri;
-        compute_winding = compute_winding_tri;
-        boundary_limit = boundary_limit_tri;
-        edge_number = 3;
-    }
-    else {
-        static_assert(
-            element_node_count == ElementNodeCount::QUAD8 ||
-            element_node_count == ElementNodeCount::QUAD9 ||
-            element_node_count == ElementNodeCount::TRI6,
-            "Unsupported ElementNodeCount. Supported values are "
-            "QUAD8, QUAD9, and TRI6."
-        );
     }
 
     InitialGuess result;
@@ -590,16 +565,21 @@ InitialGuess compute_initial_guess_newton_solver(
     // Project nodes onto plane perpendicular to ray
     EiVector2d proj[NODES_PER_ELEMENT];
 
-    for(int i=0;i<NODES_PER_ELEMENT;i++)
+    for (int i = 0; i < NODES_PER_ELEMENT; ++i)
     {
-        EiVector3d d = nodes[i]-ray.origin;
+        const EiVector3d d = nodes[i] - ray.origin;
         proj[i] = EiVector2d(d.dot(basis.ex), d.dot(basis.ey));
     }
 
     // Determine element orientation
-    double winding = compute_winding(proj);
-    
-    const double diagonal = find_element_diagonal(&nodes[0], element_node_count);
+    const double winding = [&]() {
+        if constexpr (element_node_count == ElementNodeCount::TRI6) {
+            return compute_winding_tri(proj);
+        } else {
+            return compute_winding_quad(proj);
+        }
+    }();
+
     const double offset = offset_perc * diagonal; // offset_perc*100% of element size
 
     // Construct adaptive hull (fixed-capacity, max 4 edges * 3 points = 12)
@@ -607,7 +587,7 @@ InitialGuess compute_initial_guess_newton_solver(
     std::array<Eigen::Vector2d, MAX_HULL_POINTS> hull_uv;
     size_t hull_count = 0;
 
-    for(int e=0;e<edge_number;e++)
+    for (int e = 0; e < EDGE_NUMBER; ++e)
     {
         int a=edge_nodes_ptr[e][0];
         int m=edge_nodes_ptr[e][1];
@@ -720,7 +700,11 @@ InitialGuess compute_initial_guess_newton_solver(
               center_uv
             + alpha * (gh_bary - center_uv);
 
-        boundary_limit(result.gh);
+        if constexpr (element_node_count == ElementNodeCount::TRI6) {
+            boundary_limit_tri(result.gh);
+        } else {
+            boundary_limit_quad(result.gh);
+        }
 
         // t from projection on ray direction
 
@@ -773,7 +757,7 @@ double intersect_newton_solver(const Ray& ray,
     const double res_tol_sq = res_tol_local * res_tol_local;
 
     // Find initial guess and confirm that it is valid
-    InitialGuess guess = compute_initial_guess_newton_solver<element_node_count>(ray, basis, nodes);
+    InitialGuess guess = compute_initial_guess_newton_solver<element_node_count>(ray, basis, nodes, diagonal);
     if (!guess.valid) {
         if (iterations_out) *iterations_out = 0;
         return std::numeric_limits<double>::infinity();
