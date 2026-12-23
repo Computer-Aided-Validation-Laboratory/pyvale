@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.15)
 project(pyvale LANGUAGES C CXX)
 
 option(PYVALE_FEEBEE_C_ONLY "Build and install only the standalone Feebee C library" OFF)
-option(PYVALE_FEEBEE_BUILD_TESTS "Build Feebee's standalone C smoke test" ${PYVALE_FEEBEE_C_ONLY})
+option(PYVALE_FEEBEE_BUILD_TESTS "Build Feebee's standalone native tests" ${PYVALE_FEEBEE_C_ONLY})
 
 # -----------------------------------------------------------------------------
 # Source revision metadata
@@ -154,6 +154,13 @@ if(PYVALE_FEEBEE_BUILD_TESTS)
     set_target_properties(feebee_c_smoke PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED YES C_EXTENSIONS NO)
     target_link_libraries(feebee_c_smoke PRIVATE feebee)
     add_test(NAME feebee_c_smoke COMMAND feebee_c_smoke)
+
+    # The shared library exports only the C API, not the C++ intersection kernels.
+    add_executable(feebee_math tests/feebee/test_feebee_math.cpp
+        src/pyvale/feebee/cpp/rtrayintersection.cpp)
+    target_include_directories(feebee_math PRIVATE src/pyvale/feebee/cpp)
+    target_link_libraries(feebee_math PRIVATE Eigen3::Eigen OpenMP::OpenMP_CXX)
+    add_test(NAME feebee_math COMMAND feebee_math)
 endif()
 
 if(PYVALE_FEEBEE_C_ONLY)
