@@ -155,9 +155,13 @@ if(PYVALE_FEEBEE_BUILD_TESTS)
     target_link_libraries(feebee_c_smoke PRIVATE feebee)
     add_test(NAME feebee_c_smoke COMMAND feebee_c_smoke)
 
-    # The shared library exports only the C API, not the C++ intersection kernels.
+    # The shared library exports only the C API, not the C++ geometry kernels.
     add_executable(feebee_math tests/feebee/test_feebee_math.cpp
-        src/pyvale/feebee/cpp/rtrayintersection.cpp)
+        src/pyvale/feebee/cpp/rtrayintersection.cpp
+        src/pyvale/feebee/cpp/rtbvh.cpp
+        src/pyvale/feebee/cpp/rtmaterials.cpp
+        src/pyvale/feebee/cpp/rtcolorsampling.cpp
+        src/pyvale/feebee/cpp/sobol/sobol.cpp)
     target_include_directories(feebee_math PRIVATE src/pyvale/feebee/cpp)
     target_link_libraries(feebee_math PRIVATE Eigen3::Eigen OpenMP::OpenMP_CXX)
     add_test(NAME feebee_math COMMAND feebee_math)
