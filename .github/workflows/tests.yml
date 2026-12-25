@@ -8,7 +8,7 @@ on:
 
 jobs:
   feebee-c-smoke:
-    name: Feebee C ABI smoke test (${{ matrix.os }})
+    name: Feebee native tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -32,12 +32,12 @@ jobs:
           -DCMAKE_DISABLE_FIND_PACKAGE_Python=ON
           -DCMAKE_DISABLE_FIND_PACKAGE_Python3=ON
 
-      - name: Build C smoke test
-        run: cmake --build build-feebee --config Release --target feebee_c_smoke --parallel
+      - name: Build native tests
+        run: cmake --build build-feebee --config Release --target feebee_c_smoke feebee_math --parallel
 
-      - name: Run C smoke test
+      - name: Run native tests
         run: >-
-          ctest --test-dir build-feebee -C Release -R '^feebee_c_smoke$'
+          ctest --test-dir build-feebee -C Release -R '^feebee_'
           --no-tests=error --output-on-failure
 
   test:
