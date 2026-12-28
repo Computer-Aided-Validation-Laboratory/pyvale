@@ -128,8 +128,8 @@ def test_riley_rabbit_multimesh_golden_regression() -> None:
         result.images,
         np.load(golden_path),
         "riley_rabbit_multimesh",
-        rtol=0.0,
-        atol=0.0,
+        rtol=1e-10,
+        atol=1e-9,
     )
 
 

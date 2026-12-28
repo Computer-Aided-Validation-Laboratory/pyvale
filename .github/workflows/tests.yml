@@ -83,8 +83,7 @@ jobs:
         shell: bash -el {0}
         run: pytest -v tests/dic/. tests/sensorsim/. tests/strain/.
 
-      - name: Run render tests (skip macOS ARM)
-        if: ${{ !startsWith(matrix.os, 'macos') || contains(matrix.os, 'intel') }}
+      - name: Run render tests
         shell: bash -el {0}
         run: pytest -v tests/render/.
 
