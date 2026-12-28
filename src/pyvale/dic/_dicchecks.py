@@ -11,7 +11,9 @@ import sys
 from PIL import Image
 from pathlib import Path
 import pyvale.common.util as common_util
-from pyvale.dic.dicenum import EShape
+import pyvale.commoncpp.commoncpp as commoncpp
+import pyvale.dic.diccpp as diccpp
+from pyvale.dic.dicenum import ELayout, EScanMethod, EShape
 
 """
 This module contains functions for checking arguments passed to the 2D DIC
@@ -669,60 +671,95 @@ def _check_image_filter(kernel_size: int, sigma: float) -> None:
 
 
 
-def _print_config_summary(image_width: int,
-                         image_height: int,
-                         num_def_img: int,
-                         max_iterations: int,
-                         correlation_criteria: str,
-                         shape_function: str,
-                         interpolation_routine: str,
-                         fft_filter: bool,
-                         fft_filter_threshold: float,
-                         fft_filter_radius: int,
-                         fft_filter_corr_power: float,
-                         method: str,
-                         precision: float,
-                         threshold: float,
-                         max_displacement: int,
-                         subset_size: int,
-                         subset_step: int,
-                         num_threads: int | None,
-                         print_level: int,
-                         updated_seeds: list[int] | None = None,
-                         epi_search_distance: int | None = None,
-                         epi_distance_threshold: int | None = None) -> None:
-    if print_level <= 0:
+def _print_config_summary(
+    config: diccpp.Config,
+    multiwindow: diccpp.MultiwindowConfig,
+    save: commoncpp.SaveConfig,
+    *,
+    layout: str | ELayout,
+) -> None:
+    if config.debug_level <= 0:
         return
 
     common_util.print_title("Config")
-    common_util.info_out("Width of Images: ", f"{image_width} [px]")
-    common_util.info_out("Height of Images: ", f"{image_height} [px]")
-    common_util.info_out("Number of Deformed Images: ", num_def_img)
-    common_util.info_out("Max number of solver iterations: ", max_iterations)
-    common_util.info_out("Correlation Criterion: ", correlation_criteria)
-    common_util.info_out("Shape Function: ", shape_function)
-    common_util.info_out("Interpolation Routine: ", interpolation_routine)
-    common_util.info_out("FFT displacement filter enabled: ", fft_filter)
-    common_util.info_out("FFT displacement filter threshold: ", fft_filter_threshold)
-    common_util.info_out("FFT displacement filter radius: ", fft_filter_radius)
-    common_util.info_out("FFT displacement filter correlation power: ", fft_filter_corr_power)
-    common_util.info_out("Image Scan Method: ", method)
-    common_util.info_out("Optimization Precision:", precision)
-    common_util.info_out("Correlation Cutoff Threshold:", threshold)
-    common_util.info_out("Estimate for Max Displacement:", f"{max_displacement} [px]")
-    if epi_search_distance is not None:
-        common_util.info_out("Epipolar search distance:", f"{epi_search_distance} [px]")
-    if epi_distance_threshold is not None:
-        common_util.info_out("Epipolar distance threshold:", f"{epi_distance_threshold} [px]")
-    common_util.info_out("Subset Size:", f"{subset_size} [px]")
-    common_util.info_out("Subset Step:", f"{subset_step} [px]")
-    if num_threads is None:
-        import pyvale.commoncpp.commoncpp as commoncpp
-        num_threads = commoncpp.get_num_threads()
-    common_util.info_out("Number of OMP threads:", num_threads)
-    common_util.info_out("Print level: ", print_level)
-    if updated_seeds is not None and "RG" in method:
-        for i in range(0, len(updated_seeds), 2):
-            x, y = updated_seeds[i], updated_seeds[i + 1]
-            common_util.info_out(f"Reliability Guided Seed {i//2}:", f"({x}, {y})")
+    common_util.info_out("Width of Images:", f"{config.px_hori} [px]")
+    common_util.info_out("Height of Images:", f"{config.px_vert} [px]")
+    common_util.info_out("Number of Deformed Images:", config.num_def_img)
+    common_util.info_out("Max number of solver iterations:", config.max_iter)
+    common_util.info_out("Correlation Criterion:", config.corr_crit.name)
+    common_util.info_out("Shape Function:", config.shape_func.name)
+    common_util.info_out("Optimizer:", config.optimizer.name)
+    common_util.info_out("Interpolation Routine:", config.interp_routine.name)
+    common_util.info_out("Optimization Precision:", config.precision)
+    common_util.info_out("Correlation Cutoff Threshold:", config.threshold)
+    common_util.info_out("Estimate for Max Displacement:", f"{config.max_disp} [px]")
+    common_util.info_out(
+        "Image Gaussian filter kernel:", f"{config.image_filter_kernel} [px]"
+    )
+    common_util.info_out(
+        "Image Gaussian filter sigma:", f"{config.image_filter_sigma} [px]"
+    )
+    if config.stereo:
+        common_util.info_out("Stereo mode:", config.stereo_mode.name)
+        common_util.info_out(
+            "Epipolar search distance:", f"{config.epi_search_distance} [px]"
+        )
+        common_util.info_out(
+            "Epipolar distance threshold:", f"{config.epi_distance_threshold} [px]"
+        )
+
+    scan_method = EScanMethod[config.scan_method.name]
+    common_util.info_out("Image Scan Method:", scan_method.value)
+    common_util.info_out("Subset Size:", f"{config.ss_size} [px]")
+    common_util.info_out("Subset Step:", f"{config.ss_step} [px]")
+    common_util.info_out("Minimum subset ROI coverage:", config.partial_subset)
+    if scan_method in (EScanMethod.MULTIWINDOW, EScanMethod.MULTIWINDOW_RG):
+        common_util.info_out(
+            "Multiwindow minimum ROI coverage:", config.partial_subset_multiwindow
+        )
+        common_util.info_out("Multiwindow subset sizes [px]:", multiwindow.subset_size)
+        common_util.info_out("Multiwindow search areas [px]:", multiwindow.search_area)
+        common_util.info_out("Multiwindow steps [px]:", multiwindow.overlap)
+    if scan_method in (EScanMethod.SINGLEWINDOW_RG, EScanMethod.MULTIWINDOW_RG):
+        seeds = config.rg_seeds
+        for i in range(0, len(seeds), 2):
+            common_util.info_out(
+                f"Reliability Guided Seed {i // 2}:", f"({seeds[i]}, {seeds[i + 1]})"
+            )
+
+    update_mode = config.incremental_update_cond.name if config.incremental else "OFF"
+    common_util.info_out("Incremental reference update:", update_mode)
+    if config.incremental:
+        common_util.info_out(
+            "Incremental reference update value:", config.incremental_update_val
+        )
+    common_util.info_out("FFT precision:", config.fft_precision.name)
+    common_util.info_out("FFT displacement filter enabled:", multiwindow.fft_filter)
+    common_util.info_out(
+        "FFT displacement filter threshold:", multiwindow.fft_filter_threshold
+    )
+    common_util.info_out("FFT displacement filter radius:", multiwindow.fft_filter_radius)
+    common_util.info_out(
+        "FFT displacement filter correlation power:", multiwindow.fft_filter_corr_power
+    )
+    common_util.info_out("Save FFT displacement estimates:", multiwindow.fft_save)
+
+    common_util.info_out(
+        "Result layout:", layout.value if isinstance(layout, ELayout) else layout
+    )
+    common_util.info_out("Residual output mode:", config.residual_mode.name)
+    common_util.info_out("Write result files:", save.output_results)
+    if save.output_results:
+        common_util.info_out("Output directory:", save.basepath)
+        common_util.info_out("Output prefix:", save.prefix)
+        common_util.info_out("Binary output:", save.binary)
+        if not save.binary:
+            common_util.info_out("Output delimiter:", repr(save.delimiter))
+            common_util.info_out("Output precision:", save.precision)
+        common_util.info_out(
+            "Output subsets below correlation threshold:", save.output_below_threshold
+        )
+        common_util.info_out("Output shape parameters:", save.shape_params)
+    common_util.info_out("Number of OMP threads:", commoncpp.get_num_threads())
+    common_util.info_out("Print level:", config.debug_level)
 

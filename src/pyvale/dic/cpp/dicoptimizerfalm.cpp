@@ -152,9 +152,8 @@ void OptimizerFALM::ssd(const Subset<double> &ss_ref,
         // apply shape function parameters to deformed subset
         get_pixel(ss_def.x[i], ss_def.y[i], ss_ref.x[i], ss_ref.y[i], p);
 
-        // x and y coordinates of reference subset
-        double def_x = ss_def.x[i];
-        double def_y = ss_def.y[i];
+        const double def_x = ss_def.x[i];
+        const double def_y = ss_def.y[i];
 
         // get the subset value and derivitives
         interp_vals = interp_def.eval_and_derivs(cx, cy, def_x+cx, def_y+cy);
@@ -164,8 +163,8 @@ void OptimizerFALM::ssd(const Subset<double> &ss_ref,
         dfdx_ssd = interp_vals.dfdx;
         dfdy_ssd = interp_vals.dfdy;
 
-        // derivative of shape function with repsect to parameters
-        get_dfdp(dfdp, def_x, def_y, dfdx_ssd, dfdy_ssd);
+        // The additive warp Jacobian uses reference coordinates.
+        get_dfdp(dfdp, ss_ref.x[i], ss_ref.y[i], dfdx_ssd, dfdy_ssd);
 
         // Upper triangle of Hessian Matrix
         for (int row = 0; row < num_params; row++) {
@@ -255,13 +254,11 @@ void OptimizerFALM::nssd(const Subset<double> &ss_ref,
     // loop over the subset values
     for (int i = 0; i < num_px; i++){
 
-        const double def_x_i = ss_def.x[i];
-        const double def_y_i = ss_def.y[i];
         const double dfdx_i = dfdx[i];
         const double dfdy_i = dfdy[i];
 
-        // derivative of shape function with repsect to parameters
-        get_dfdp(dfdp, def_x_i, def_y_i, dfdx_i, dfdy_i);
+        // The additive warp Jacobian uses reference coordinates.
+        get_dfdp(dfdp, ss_ref.x[i], ss_ref.y[i], dfdx_i, dfdy_i);
 
         const double dCostdf = - inv_sum_squared_def * (ss_ref.vals[i] * inv_sum_squared_ref - ss_def.vals[i] * inv_sum_squared_def);
 
@@ -381,13 +378,11 @@ void OptimizerFALM::znssd(const Subset<double> &ss_ref,
     // loop over the subset values
     for (int i = 0; i < num_px; i++){
 
-        const double def_x_i = ss_def.x[i];
-        const double def_y_i = ss_def.y[i];
         const double dfdx_i = dfdx[i];
         const double dfdy_i = dfdy[i];
 
-        // derivative of shape function with repsect to parameters
-        get_dfdp(dfdp, def_x_i, def_y_i, dfdx_i, dfdy_i);
+        // The additive warp Jacobian uses reference coordinates.
+        get_dfdp(dfdp, ss_ref.x[i], ss_ref.y[i], dfdx_i, dfdy_i);
 
         const double dCost_df = - inv_sum_squared_def * ((ss_ref.vals[i] - mean_ref) * inv_sum_squared_ref - (ss_def.vals[i] - mean_def) * inv_sum_squared_def);
 

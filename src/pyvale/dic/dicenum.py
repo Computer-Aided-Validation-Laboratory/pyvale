@@ -17,6 +17,10 @@ class EScanMethod(str, Enum):
     MULTIWINDOW = "MULTIWINDOW"
     RASTER = "RASTER"
 
+class EStereoMode(str, Enum):
+    SEPARATE = "SEPARATE"
+    JOINT = "JOINT"
+
 class EShape(str, Enum):
     RIGID = "RIGID"
     AFFINE = "AFFINE"

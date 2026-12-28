@@ -194,7 +194,7 @@ namespace stereo {
                         const Eigen::Matrix3d &K0,
                         const Eigen::Matrix3d &K1,
                         const Eigen::Matrix3d &R, 
-                        const int ss_size,
+                        const int max_epipolar_error_px,
                         const bool first_frame=false);
 
 

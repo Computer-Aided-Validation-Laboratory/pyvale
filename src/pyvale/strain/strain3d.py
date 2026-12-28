@@ -112,6 +112,8 @@ def calculate_3d(data: dicResults | str | Path | list[Path],
         raise ValueError(f"Invalid strain window size: '{window_size}'. Must be a positive odd number.")
 
 
+    check_output_directory(str(output_basepath), output_prefix, 0)
+
     if isinstance(data, (str, Path, list)):
         filenames = check_strain_files(strain_files=data)
 
@@ -146,7 +148,6 @@ def calculate_3d(data: dicResults | str | Path | list[Path],
     nimg = dicresults.u_px.shape[0]
 
 
-    check_output_directory(str(output_basepath), output_prefix, 0)
 
     # assigning c++ struct vals for save config
     strain_save_conf = commoncpp.SaveConfig()
