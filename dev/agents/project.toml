@@ -1,0 +1,36 @@
+[project]
+name = "PyVale"
+summary = "Python-first scientific engineering library for sensor simulation, DIC, rendering, experimental design, and validation/UQ, with C++/Cython/pybind11 native extensions."
+docs = ["README.md", "dev/README.md", "dev/TESTING.md", "dev/AGENT_TESTING.md", "dev/MESHCONVENTION.md", "dev/ABBREVIATIONS.md"]
+
+[[commands]]
+title = "Agent-driven testing (mandatory wrapper)"
+commands = [
+    "python scripts/test_agent.py tests/sensorsim",
+    "python scripts/test_agent.py tests/render -k conformance",
+    "python scripts/test_agent.py tests/render/test_imagetools.py::test_image_crop_analytic",
+    "uv run --no-sync -- python scripts/test_agent.py <pytest-args>",
+]
+
+[[rules]]
+id = "PYVALE-001"
+priority = "mandatory"
+instruction = "Always use `scripts/test_agent.py` for agent-driven pytest runs (prefix with `uv run --no-sync --` under uv); run the smallest relevant test selection first, inspect full retained logs only when bounded output is insufficient, and never dump full logs into the conversation."
+compact = "Always run pytest via `scripts/test_agent.py` (smallest selection first; never dump full logs; use `--agent-max-lines`/`--agent-max-chars` only if needed)."
+
+[[rules]]
+id = "PYVALE-002"
+priority = "mandatory"
+instruction = "Keep user-facing APIs Python-first, typed, and clear; use native C++/Cython (`src/pyvale/dic/cpp/`, `CMakeLists.txt`, `pybind11`) only for justified performance-critical paths with explicit types, ownership, lifetime, and memory layout at the boundary."
+compact = "Keep APIs Python-first and typed; keep Python/C++/Cython boundaries explicit on types, ownership, lifetime, and layout."
+
+[[rules]]
+id = "PYVALE-003"
+priority = "mandatory"
+instruction = "Preserve scientific meaning across sensor simulation, DIC, rendering, experimental design, and validation/UQ: units, coordinate/mesh conventions (`dev/MESHCONVENTION.md`), array shapes, numerical assumptions, and uncertainty definitions."
+compact = "Preserve scientific meaning: units, coordinate/mesh conventions (`dev/MESHCONVENTION.md`), shapes, numerical assumptions, and UQ definitions."
+
+[[rules]]
+id = "PYVALE-004"
+priority = "recommended"
+instruction = "Prefer user-specified reference modules and examples as the source of local patterns; consult `dev/README.md`, `dev/TESTING.md`, and `dev/ABBREVIATIONS.md` only when needed rather than loading them automatically."
