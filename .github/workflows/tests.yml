@@ -76,6 +76,17 @@ jobs:
           uv pip install --system -e ".[blender]" -v
           uv pip install --system pytest pytest-mock
 
+      - name: Cache pyvale-data (Pooch)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pyvale
+            ~/Library/Caches/pyvale
+            ~/AppData/Local/pyvale/pyvale/Cache
+          key: pyvale-data-${{ hashFiles('src/pyvale/data/registry.txt') }}
+          restore-keys: |
+            pyvale-data-
+
       - name: Smoke test
         run: python -c "import pyvale"
 
@@ -83,8 +94,7 @@ jobs:
         shell: bash -el {0}
         run: pytest -v tests/dic/. tests/sensorsim/. tests/strain/.
 
-      - name: Run render tests (skip macOS ARM)
-        if: ${{ !startsWith(matrix.os, 'macos') || contains(matrix.os, 'intel') }}
+      - name: Run render tests
         shell: bash -el {0}
         run: pytest -v tests/render/.
 
