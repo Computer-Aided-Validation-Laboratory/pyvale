@@ -8,6 +8,7 @@
 This module contains utility functions used for creating pyvale visualisations.
 """
 
+import os
 from copy import deepcopy
 from pathlib import Path
 import numpy as np
@@ -38,10 +39,18 @@ def create_pv_plotter(vis_opts: VisOptsSimSensors) -> pv.Plotter:
     """
     theme = deepcopy(pv.global_theme)
     theme.font.color = vis_opts.font_colour
-    with _configure_windows_headless_backend(off_screen=not vis_opts.interactive):
+    env_off_screen = os.environ.get("PYVISTA_OFF_SCREEN", "").lower() in (
+        "1",
+        "true",
+        "yes",
+    )
+    off_screen = (
+        (not vis_opts.interactive) or bool(pv.OFF_SCREEN) or env_off_screen
+    )
+    with _configure_windows_headless_backend(off_screen=off_screen):
         pv_plot = pv.Plotter(
             window_size=vis_opts.window_size_px,
-            off_screen=not vis_opts.interactive,
+            off_screen=off_screen,
             theme=theme,
         )
     pv_plot.set_background(vis_opts.background_colour)
