@@ -1,0 +1,15 @@
+[lagoagents]
+version = "2026.12.0"
+profile = "python"
+
+[modules]
+scientific = true
+performance = true
+verification = true
+benchmarking = false
+cython = true
+lagobind = false
+hip = false
+
+[project]
+rules = "dev/agents/project.toml"
