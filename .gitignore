@@ -291,3 +291,4 @@ src/pyvale/examples/**/pyvale-output/
 src/pyvale/examples/**/out-riley-py/
 src/pyvale/examples/**/deformed_images/
 src/pyvale/examples/**/tmp_dic/
+AGENTS.override.md
