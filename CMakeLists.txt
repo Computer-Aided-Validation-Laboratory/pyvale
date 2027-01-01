@@ -54,15 +54,11 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # ----------------------------
-# Ensure CMAKE_BUILD_TYPE and install config
+# Default build type for single-config generators
 # ----------------------------
-if(NOT CMAKE_BUILD_TYPE)
+if(NOT CMAKE_CONFIGURATION_TYPES AND NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE "Release" CACHE STRING "Build type" FORCE)
 endif()
-set(CMAKE_INSTALL_CONFIG_NAME ${CMAKE_BUILD_TYPE})
-
-message(STATUS "CMake build type: ${CMAKE_BUILD_TYPE}")
-message(STATUS "CMake install config name: ${CMAKE_INSTALL_CONFIG_NAME}")
 
 # ----------------------------
 # Dependencies
@@ -70,39 +66,15 @@ message(STATUS "CMake install config name: ${CMAKE_INSTALL_CONFIG_NAME}")
 find_package(Python COMPONENTS Interpreter Development.Module REQUIRED)
 set(PYBIND11_FINDPYTHON ON)
 find_package(pybind11 CONFIG REQUIRED)
-message(STATUS "Python executable: ${Python_EXECUTABLE}")
-message(STATUS "Python version: ${Python_VERSION}")
-message(STATUS "Python SOABI: ${Python_SOABI}")
-
-find_package(OpenMP REQUIRED)
-message(STATUS "OpenMP_FOUND = ${OpenMP_FOUND}")
-message(STATUS "OpenMP_CXX_FOUND = ${OpenMP_CXX_FOUND}")
-message(STATUS "OpenMP_CXX_VERSION = ${OpenMP_CXX_VERSION}")
-message(STATUS "OpenMP_CXX_FLAGS = ${OpenMP_CXX_FLAGS}")
-message(STATUS "OpenMP_CXX_LIBRARIES = ${OpenMP_CXX_LIBRARIES}")
-
-#find_package(OpenCV REQUIRED)
+find_package(OpenMP REQUIRED COMPONENTS CXX)
 find_package(TIFF REQUIRED)
-message(STATUS "TIFF_FOUND = ${TIFF_FOUND}")
-message(STATUS "TIFF_INCLUDE_DIR = ${TIFF_INCLUDE_DIR}")
-message(STATUS "TIFF_LIBRARIES = ${TIFF_LIBRARIES}")
 
 # ----------------------------
 # Eigen3
 # ----------------------------
 find_package(Eigen3 3.4 QUIET)
-
-if (Eigen3_FOUND)
-    message(STATUS "Using system-installed Eigen3")
-    if (TARGET Eigen3::Eigen)
-        get_target_property(EIGEN_INC Eigen3::Eigen INTERFACE_INCLUDE_DIRECTORIES)
-        message(STATUS "Eigen3 include dir: ${EIGEN_INC}")
-    endif()
-    if (DEFINED Eigen3_DIR)
-        message(STATUS "Eigen3 CMake config located at: ${Eigen3_DIR}")
-    endif()
-else()
-    message(STATUS "System Eigen3 not found. fetching with FetchContent")
+if(NOT Eigen3_FOUND)
+    message(STATUS "Eigen3 not found, fetching with FetchContent")
     include(FetchContent)
 
     FetchContent_Declare(
@@ -111,40 +83,12 @@ else()
         GIT_TAG 3.4.0
     )
     FetchContent_MakeAvailable(eigen)
-
-    message(STATUS "Using Eigen3 from FetchContent")
-    message(STATUS "Eigen3 source dir: ${eigen_SOURCE_DIR}")
-    message(STATUS "Eigen3 binary dir: ${eigen_BINARY_DIR}")
 endif()
 
-# -----------------------------------------------------------------------------
-# compile/link flags based on platform
-# -----------------------------------------------------------------------------
-function(apply_compile_flags target_name)
-    if(MSVC)
-        # Windows (MSVC)
-        target_compile_options(${target_name} PRIVATE /openmp)
-        if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-            message(STATUS "Applying MSVC debug flags for ${target_name}")
-            target_compile_options(${target_name} PRIVATE /Od /Zi)
-        else()
-            message(STATUS "Applying MSVC release flags for ${target_name}")
-            target_compile_options(${target_name} PRIVATE /O2)
-        endif()
-    else()
-        # Linux / macOS
-        target_compile_options(${target_name} PRIVATE -fopenmp)
-        if(CMAKE_BUILD_TYPE STREQUAL "Debug")
-            message(STATUS "Applying debug flags for ${target_name}")
-            target_compile_options(${target_name} PRIVATE -O0 -g)
-            target_link_options(${target_name} PRIVATE -fopenmp -g)
-        else()
-            message(STATUS "Applying release flags for ${target_name}")
-            target_compile_options(${target_name} PRIVATE -O3)
-            target_link_options(${target_name} PRIVATE -fopenmp)
-        endif()
-    endif()
-endfunction()
+# All four pybind11 modules compile the common C++ sources.
+add_library(pyvale_common_deps INTERFACE)
+target_include_directories(pyvale_common_deps INTERFACE src/pyvale/commoncpp)
+target_link_libraries(pyvale_common_deps INTERFACE OpenMP::OpenMP_CXX TIFF::TIFF)
 
 # ----------------------------
 # COMMON_CPP module
@@ -152,13 +96,11 @@ endfunction()
 file(GLOB COMMON_SRC_FILES src/pyvale/commoncpp/*.cpp)
 
 pybind11_add_module(commoncpp MODULE ${COMMON_SRC_FILES})
-target_include_directories(commoncpp PRIVATE src/pyvale/commoncpp ${TIFF_INCLUDE_DIR})
-target_link_libraries(commoncpp PRIVATE OpenMP::OpenMP_CXX Eigen3::Eigen ${TIFF_LIBRARIES})
+target_link_libraries(commoncpp PRIVATE pyvale_common_deps)
 target_compile_definitions(commoncpp PRIVATE
     PYVALE_GIT_COMMIT="${PYVALE_GIT_COMMIT}"
     PYVALE_GIT_BRANCH="${PYVALE_GIT_BRANCH}"
     PYVALE_GIT_CLEAN=${PYVALE_GIT_CLEAN})
-apply_compile_flags(commoncpp)
 install(TARGETS commoncpp LIBRARY DESTINATION pyvale/commoncpp)
 
 # ----------------------------
@@ -167,9 +109,8 @@ install(TARGETS commoncpp LIBRARY DESTINATION pyvale/commoncpp)
 file(GLOB DIC_SRC_FILES src/pyvale/dic/cpp/*.cpp)
 
 pybind11_add_module(diccpp MODULE ${DIC_SRC_FILES} ${COMMON_SRC_FILES})
-target_include_directories(diccpp PRIVATE src/pyvale/commoncpp src/pyvale/dic ${TIFF_INCLUDE_DIR})
-target_link_libraries(diccpp PRIVATE OpenMP::OpenMP_CXX Eigen3::Eigen ${TIFF_LIBRARIES})
-apply_compile_flags(diccpp)
+target_include_directories(diccpp PRIVATE src/pyvale/dic)
+target_link_libraries(diccpp PRIVATE pyvale_common_deps Eigen3::Eigen)
 install(TARGETS diccpp LIBRARY DESTINATION pyvale/dic)
 
 # ----------------------------
@@ -178,9 +119,8 @@ install(TARGETS diccpp LIBRARY DESTINATION pyvale/dic)
 file(GLOB CALIB_SRC_FILES src/pyvale/calib/cpp/*.cpp)
 
 pybind11_add_module(calibcpp MODULE ${CALIB_SRC_FILES} ${COMMON_SRC_FILES})
-target_include_directories(calibcpp PRIVATE src/pyvale/commoncpp src/pyvale/calib ${TIFF_INCLUDE_DIR})
-target_link_libraries(calibcpp PRIVATE OpenMP::OpenMP_CXX Eigen3::Eigen ${TIFF_LIBRARIES})
-apply_compile_flags(calibcpp)
+target_include_directories(calibcpp PRIVATE src/pyvale/calib)
+target_link_libraries(calibcpp PRIVATE pyvale_common_deps Eigen3::Eigen)
 install(TARGETS calibcpp LIBRARY DESTINATION pyvale/calib)
 
 # ----------------------------
@@ -189,9 +129,8 @@ install(TARGETS calibcpp LIBRARY DESTINATION pyvale/calib)
 file(GLOB STRAIN_SRC_FILES src/pyvale/strain/cpp/*.cpp)
 
 pybind11_add_module(strain_cpp MODULE ${STRAIN_SRC_FILES} ${COMMON_SRC_FILES})
-target_include_directories(strain_cpp PRIVATE src/pyvale/commoncpp src/pyvale/strain ${TIFF_INCLUDE_DIR})
-target_link_libraries(strain_cpp PRIVATE OpenMP::OpenMP_CXX Eigen3::Eigen ${TIFF_LIBRARIES})
-apply_compile_flags(strain_cpp)
+target_include_directories(strain_cpp PRIVATE src/pyvale/strain)
+target_link_libraries(strain_cpp PRIVATE pyvale_common_deps Eigen3::Eigen)
 install(TARGETS strain_cpp LIBRARY DESTINATION pyvale/strain)
 
 # ----------------------------
